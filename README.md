@@ -17,6 +17,51 @@ is painted by this repository, pixel by pixel, in plain Java.*
 
 ---
 
+## Quick start
+
+### Windows
+
+Download `AlienBreed3D2-TKG-Full-<version>-windows.zip` from the
+[Releases](https://github.com/guillaumemonet/ab3d2-tkg-full-java/releases/latest), unzip it and run
+**`AlienBreed3D2-TKG.exe`**. Java is included, there is nothing to install.
+
+### Android
+
+Download `AlienBreed3D2-TKG-Full-<version>-android.apk` from the
+[Releases](https://github.com/guillaumemonet/ab3d2-tkg-full-java/releases/latest) and open it on the phone
+(Android 8 or later; allow installation from that source).
+
+### From source (PC)
+
+Requirement: **Java 21** (JDK); the Gradle wrapper is provided. The shared library
+[amiga-port-kit](https://github.com/guillaumemonet/amiga-port-kit) is built with the game and must sit two folders up, as in the studio's
+working folder:
+
+```bash
+git clone https://github.com/guillaumemonet/amiga-port-kit.git ports/amiga-port-kit
+git clone https://github.com/guillaumemonet/ab3d2-tkg-full-java.git ports/ab3d2-tkg-java/ab3d2-tkg-full-java
+cd ports/ab3d2-tkg-java/ab3d2-tkg-full-java
+./gradlew run          # Windows: gradlew.bat run
+```
+
+### The disks
+
+On launch, the Eloane Studio logo is shown while the disks are looked for (common start-up screen
+of [amiga-port-kit](https://github.com/guillaumemonet/amiga-port-kit)). If they are missing, a screen offers to:
+
+- **Download**: the archive <https://dream17.abime.net/download.php?id=50> from [Dream17](https://dream17.abime.net/), which hosts Team17's Amiga back
+  catalogue with the permission of Team17 co-founder Martyn Brown, for non-commercial use.
+  Nothing is downloaded without your click;
+- **Import files…**: pick the `.adf` files (or `.adz`, `.zip`), or drop them on the window. They
+  are copied to `~/.amiga-ports/ab3d2-tkg/adf`, shared by the three AB3D2 projects;
+- **Open folder**, **Retry**, **Quit**.
+
+The disks are recognised by their content (volume name and a marker file, see `config_adf.json`),
+whatever their names. Disks 2, 3 and 5 are needed; the game reads them **directly**, mounted in
+memory, without extracting anything.
+
+---
+
 ## The three readings
 
 | repository | what it is |
@@ -94,12 +139,12 @@ table of offsets. Eight steps, from almost sharp to unreadable.*
 | lighting: sectors, dynamic lamps, shading | **done** |
 | status panel, weapon in hand, messages | **done** |
 | audio: Paula engine, sound effects, music | **done** |
-| playable game loop | **done** — `gradle game` |
+| playable game loop | **done** — `./gradlew game` |
 | menu, fire, font, submenus | **done** — 0 mismatches |
 | sequence of the sixteen levels | **done** |
 | saves and settings | **done** |
-| portable Windows release | **done** — `gradle packageApp` |
-| Android release (APK) | **done** — `gradle apk` |
+| portable Windows release | **done** — `./gradlew packageApp` |
+| Android release (APK) | **done** — `./gradlew -p android assembleRelease` |
 | intro story text | to do |
 | two-player mode | to do |
 
@@ -113,7 +158,7 @@ About **41,300 lines** of Java, split as follows:
 | `render` | 36 | 10,753 | the complete software rasteriser |
 | `sound` | 7 | 2,355 | the Paula audio engine, the music player, the mixer |
 | `menu` | 8 | 1,502 | the menu: the fire, the font, the pages, the saves |
-| `boot` | 6 | 1,064 | the disks: mounting, unpacking, downloading |
+| `boot` | 3 | 522 | the disks: mounted in memory from the `.adf` images (`AdfVolume`, with the kit) |
 | `view` | 10 | 2,328 | the window, the loop, the screenshot |
 | `android` | 3 | 705 | the surface, the fingers, the `AudioTrack` |
 | root | 36 | 8,090 | `M68k`, the byte readers, and the **36 checkers** |
@@ -123,10 +168,10 @@ About **41,300 lines** of Java, split as follows:
 ## Playing
 
 ```bash
-gradle game                   # the menu, then the game
-gradle game -Plevel=c         # straight into a level, skipping the menu
-gradle game -Pscale=4         # a bigger window
-gradle game -Pmute            # without sound
+./gradlew game                   # the menu, then the game
+./gradlew game -Plevel=c         # straight into a level, skipping the menu
+./gradlew game -Pscale=4         # a bigger window
+./gradlew game -Pmute            # without sound
 ```
 
 On first launch, if it cannot find the data, the game **offers** to fetch the
@@ -152,11 +197,10 @@ Two lighting settings, to see what the shading brings: `-Psimple` turns off the 
 walls, `-Pflatshade` the one on floors.
 
 ```bash
-gradle shot -Plevel=o -Pzone=55 -Pangle=7168 -Pframes=30 -Pout=une_image.png
-gradle shot -Pshimmer=5       # the same image, dematerialising
-gradle menuShot -Pframes=120  # a frame of the menu (the text only arrives at the 35th)
-gradle play -Plevel=c         # the simulation alone, seen from above
-gradle unpack                 # unpack the disks by hand
+./gradlew shot -Plevel=o -Pzone=55 -Pangle=7168 -Pframes=30 -Pout=une_image.png
+./gradlew shot -Pshimmer=5       # the same image, dematerialising
+./gradlew menuShot -Pframes=120  # a frame of the menu (the text only arrives at the 35th)
+./gradlew play -Plevel=c         # the simulation alone, seen from above
 ```
 
 ---
@@ -164,23 +208,25 @@ gradle unpack                 # unpack the disks by hand
 ## Packaging
 
 ```bash
-gradle packageApp             # Windows: build/jpackage/AlienBreed3D2-TKG/
-gradle apk                    # Android: build/android/ab3d2-tkg.apk
-gradle installApk             # … and install it on the connected device
+./gradlew packageApp                    # Windows: build/jpackage/AlienBreed3D2-TKG/
+./gradlew -p android assembleRelease    # Android: android/build/outputs/apk/release/
+./gradlew -p android installDebug       # … or a debug build on the connected device
 ```
 
 **Neither one contains any game data at all.** The Windows application is 152 MB
-— that is the embedded JRE — and the APK **286 KB**. Both fetch the disks on first
-launch, if asked to.
+— that is the embedded JRE — and the APK about **1.4 MB**. On first launch, the shared launch
+screen of [amiga-port-kit](https://github.com/guillaumemonet/amiga-port-kit) (the studio logo)
+looks for the disks and offers to import them or to download them from Dream17.
 
-The Android release is built **without the Android plugin**: the SDK tools are enough, and this
-repository still has no dependencies. Five steps, each one readable — `javac` against `android.jar`,
-`d8`, `aapt2`, a zip, `apksigner`.
+The Android release is built with the Android Gradle plugin, like the other ports of the studio:
+`android/` compiles the shared game of `src/` (minus the desktop-only window, sound and capture
+classes) with its touch layer, and the kit's launcher activity starts first. The release is
+signed when `android/keystore.properties` exists.
 
 ### What makes Android possible
 
-Nothing in the game knows its platform. `render`, `sim`, `level`, `menu` and `boot`
-import only `java.*`, and `view.Shell` takes one intent per frame and returns a byte
+Nothing in the game knows its platform. `render`, `sim`, `level` and `menu`
+import only `java.*` (`boot` adds the kit's pure-Java disk reading), and `view.Shell` takes one intent per frame and returns a byte
 buffer. All that is left to write, per platform, is three things:
 
 | | Windows | Android |
@@ -200,7 +246,7 @@ looking at your thumbs — and the right thumb turns and aims by dragging, like 
 ## Checking
 
 ```bash
-gradle checkAll               # all 51 tasks, in one go
+./gradlew checkAll               # all 51 tasks, in one go
 ```
 
 Each one can be run on its own. They fall into five families.
@@ -296,15 +342,17 @@ the game does, not what it should have done.**
 
 Nothing is invented, and nothing executable is supplied. Two origins, two roots.
 
-- `medias/original/` — what comes from the five disks: the levels and `Includes/test.lnk`.
-  The game can produce them itself, by mounting the `.adf` images and unpacking what is
-  packed; it offers to download them if it cannot find them.
+- the disks — the levels and `Includes/test.lnk` come from the `.adf` images, **read
+  directly**: disks 3, 2 and 5 are mounted in memory in that order, `=SB=` files unpacked on
+  the fly, names case-insensitive as under AmigaDOS. Nothing is extracted to disk. The disks
+  are looked for in `-Dab3d2.adf=…`, `~/.amiga-ports/ab3d2-tkg/adf`, `adf/` and `../adf`.
 - `data/incbin/` — the tables the assembly built into the executable. The sine table is
   one of them, and it is **read** rather than recomputed: the trajectories depend on its
   rounding. They travel **inside the archive**, because an installed application has no
   current directory that means anything, and a phone has no directory at all.
 
-The reference corpus is the one the remake extracts. If the reading **without flat memory**
+The reference corpus is the one the remake extracts (`../ab3d2-tkg-rebirth/assets`, or
+`-Pref=<folder>`). If the reading **without flat memory**
 finds the same values, the conversion is right.
 
 ---
@@ -314,8 +362,8 @@ finds the same values, the conversion is right.
 JDK 21 and Gradle. No other dependency for the game — Gson is only used by the checkers.
 
 ```bash
-gradle build
-gradle game
+./gradlew build
+./gradlew game
 ```
 
 For the APK, you also need an Android SDK (found through `ANDROID_HOME`, or at its usual
@@ -335,13 +383,13 @@ The engine has been developed from the original source code (68000 assembly and 
 
 ### Original Game Files
 
-This project requires original game files, such as the game's five Amiga ADF disk images, to run.
+This project requires original game files, the Amiga ADF disk images of the game, to run.
 
 **Original game files are not included in this project.**
 
 Users must obtain and provide their own game files from a legally authorized source. Before downloading or using this engine, users are required to confirm that they possess a legally obtained copy of the original game.
 
-The game offers to download them when it cannot find them. Only the tables the assembler compiled into the executable (`data/incbin/`) travel with the code.
+On first launch the game asks the user for their own disk images, or offers to download them from [Dream17](https://dream17.abime.net/), which distributes Team17's classic Amiga games for non-commercial preservation with Team17's permission; nothing is downloaded without the user's consent. Neither the repository, the Windows package nor the APK contains the game data. The screenshots in this README only illustrate the project. Only the tables the assembler compiled into the executable (`data/incbin/`) travel with the code.
 
 Eloane Studio does not host, distribute, or provide unauthorized copies of copyrighted game assets.
 
@@ -351,6 +399,8 @@ All original game names, trademarks, graphics, music, and other proprietary asse
 
 This project is an independent, unofficial implementation and is not affiliated with, endorsed by, or sponsored by the original game's developers or publishers.
 
+This project is strictly non-commercial; if a rights holder wishes it to be taken down, just open an issue or contact the author.
+
 ### Preservation
 
 The purpose of this project is to preserve the technical behavior and gameplay experience of classic video games while making them accessible on modern systems.
@@ -359,4 +409,4 @@ The engine is provided for compatibility, preservation, and educational purposes
 
 ### Credits
 
-Original engine: Team17 (Andy Clitheroe et al.). Reference ASM/C sources: [mheyer32/alienbreed3d2](https://github.com/mheyer32/alienbreed3d2). Java conversion: **Guillaume Monet**.
+Original game: **Team17** (1996), engine by Andy Clitheroe et al. Reference ASM/C sources: [mheyer32/alienbreed3d2](https://github.com/mheyer32/alienbreed3d2). Java conversion: **Guillaume Monet**, [Eloane Studio](https://studio.eloane.fr/en/). Start-up screen, disk reading and download: [amiga-port-kit](https://github.com/guillaumemonet/amiga-port-kit).

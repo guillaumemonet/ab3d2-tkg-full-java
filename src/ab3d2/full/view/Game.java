@@ -1,8 +1,8 @@
 package ab3d2.full.view;
 
+import ab3d2.full.Data;
+import ab3d2.full.boot.AdfVolume;
 import ab3d2.full.boot.AppDirs;
-import ab3d2.full.boot.Boot;
-import ab3d2.full.boot.DiskFetch;
 import ab3d2.full.defs.Database;
 import ab3d2.full.sim.World;
 
@@ -18,7 +18,15 @@ import java.awt.Graphics;
 import java.awt.event.KeyAdapter;
 import java.awt.event.KeyEvent;
 import java.awt.image.BufferedImage;
+import java.io.IOException;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+
+import fr.eloane.kit.data.DataDirs;
+import fr.eloane.kit.data.DiskSet;
+import fr.eloane.kit.data.PortConfig;
+import fr.eloane.kit.launcher.PortLauncher;
 
 /**
  * LE JEU : une fenetre, un clavier, et {@link Shell} entre les deux.
@@ -76,72 +84,38 @@ public final class Game {
     }
 
     /**
-     * Les donnees du jeu, avant tout le reste.
-     *
-     * <p>Une application qu'on installe ne peut pas supposer qu'un dossier depaque l'attend
-     * quelque part. Si les donnees manquent, {@link Boot} propose d'aller chercher les
-     * disquettes — et ne fait rien sans un oui.
+     * Les donnees du jeu, avant tout le reste : l'ecran du lanceur commun (le logo du studio),
+     * qui cherche les cinq disquettes, propose de les importer ou de les telecharger depuis
+     * Dream17, puis les monte en memoire. Rien n'est extrait sur le disque.
      *
      * @return vrai si l'on peut jouer
      */
     private static boolean amorcer() {
-        Path media = Path.of(System.getProperty("ab3d2.media", "medias/original"));
-        Path adf = Path.of(System.getProperty("ab3d2.adf", "adf"));
-        Path pret = Boot.ensure(adf, media, SWING);
-        if (pret == null) {
-            SWING.error("Sans les donnees du jeu, il n'y a rien a jouer."
-                    + System.lineSeparator() + System.lineSeparator()
-                    + "Placez les cinq fichiers .adf dans :" + System.lineSeparator()
-                    + adf.toAbsolutePath());
-            return false;
-        }
-        System.setProperty("ab3d2.media", pret.toString());
-        return true;
-    }
-
-    /** Un message de plusieurs lignes, sur une seule, pour le journal. */
-    private static String aplatir(String message) {
-        return message.replace("\r", " ").replace("\n", " ");
-    }
-
-    /** Comment cette plateforme-ci pose la question : une boite de dialogue, ou le terminal. */
-    private static final DiskFetch.Ask SWING = new DiskFetch.Ask() {
-        @Override
-        public boolean confirm(String message) {
-            if (GraphicsEnvironment.isHeadless()) {
-                System.out.println(message);
-                System.out.print("Telecharger ? [o/N] ");
-                try {
-                    int c = System.in.read();
-                    return c == 'o' || c == 'O' || c == 'y' || c == 'Y';
-                } catch (java.io.IOException e) {
-                    return false;
-                }
+        try {
+            PortConfig config = AdfVolume.config();
+            DataDirs base = DataDirs.desktop(config);
+            List<Path> search = new ArrayList<>();
+            String forced = System.getProperty("ab3d2.adf");
+            if (forced != null) {
+                search.add(Path.of(forced).toAbsolutePath().normalize());
             }
-            return JOptionPane.showConfirmDialog(null, message,
-                    "Alien Breed 3D II — donnees du jeu",
-                    JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE)
-                    == JOptionPane.YES_OPTION;
-        }
-
-        @Override
-        public void info(String message) {
-            System.out.println("[disquettes] " + aplatir(message));
-            if (!GraphicsEnvironment.isHeadless()) {
-                JOptionPane.showMessageDialog(null, message, "Alien Breed 3D II",
-                        JOptionPane.INFORMATION_MESSAGE);
+            search.addAll(base.search());
+            DiskSet set = PortLauncher.launch(config, PortLauncher.Options.defaults()
+                    .withDirs(new DataDirs(base.storage(), search)).withExitOnQuit(false));
+            if (set == null || set.isEmpty()) {
+                return false;
             }
-        }
-
-        @Override
-        public void error(String message) {
-            System.err.println("[disquettes] " + aplatir(message));
+            Data.useMedia(AdfVolume.mount(set));
+            return true;
+        } catch (IOException e) {
+            System.err.println("[disquettes] " + e.getMessage());
             if (!GraphicsEnvironment.isHeadless()) {
-                JOptionPane.showMessageDialog(null, message, "Alien Breed 3D II",
+                JOptionPane.showMessageDialog(null, e.getMessage(), "Alien Breed 3D II",
                         JOptionPane.ERROR_MESSAGE);
             }
+            return false;
         }
-    };
+    }
 
     /** La fenetre : une image par top, et le clavier qui la conduit. */
     private static final class Vue extends JPanel {

@@ -1,1 +1,4 @@
 rootProject.name = 'ab3d2-tkg-full'
+
+// Bibliotheque commune des portages (ports/amiga-port-kit), compilee avec le jeu.
+includeBuild('../../amiga-port-kit')

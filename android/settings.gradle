@@ -1,0 +1,17 @@
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+dependencyResolutionManagement {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+rootProject.name = 'ab3d2-tkg-full-android'
+
+// Bibliotheque commune des portages (ports/amiga-port-kit), compilee avec le jeu.
+includeBuild('../../../amiga-port-kit')

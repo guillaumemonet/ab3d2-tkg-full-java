@@ -30,7 +30,7 @@ public final class LevelCheck {
     }
 
     public static void main(String[] args) throws IOException {
-        Path media = Path.of(System.getProperty("ab3d2.media", "medias/original"));
+        Path media = Data.media();
         Path ref = Path.of(System.getProperty("ab3d2.ref", ""));
         System.out.println("donnees : " + media);
         System.out.println("reference : " + ref);

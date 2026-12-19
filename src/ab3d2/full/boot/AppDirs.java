@@ -17,7 +17,7 @@ import java.nio.file.Path;
  * <p>Trois regles, dans cet ordre :
  *
  * <ol>
- *   <li>ce que l'on a explicitement demande ({@code -Dab3d2.media}, {@code -Dab3d2.adf},
+ *   <li>ce que l'on a explicitement demande ({@code -Dab3d2.adf},
  *       {@code -Dab3d2.save}) l'emporte toujours ;</li>
  *   <li>si le code tourne depuis une application empaquetee, tout est relatif au dossier de
  *       l'application, qui reste donc DEPLACABLE ;</li>
@@ -72,7 +72,6 @@ public final class AppDirs {
         if (racine == null) {
             return;                                    // depuis les sources : rien a faire
         }
-        defautSi("ab3d2.media", racine.resolve("medias").resolve("original"));
         defautSi("ab3d2.adf", racine.resolve("adf"));
         defautSi("ab3d2.save", racine.resolve("run"));
         journal(racine.resolve("run"));
@@ -100,7 +99,6 @@ public final class AppDirs {
             System.setOut(out);
             System.setErr(out);
             System.out.println("=== Alien Breed 3D II : The Killing Grounds — conversion Java");
-            System.out.println("    donnees   " + System.getProperty("ab3d2.media"));
             System.out.println("    disquettes " + System.getProperty("ab3d2.adf"));
             System.out.println("    reglages  " + System.getProperty("ab3d2.save"));
         } catch (IOException e) {

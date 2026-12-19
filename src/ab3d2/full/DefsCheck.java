@@ -30,7 +30,7 @@ public final class DefsCheck {
     private static final List<String> remarques = new ArrayList<>();
 
     public static void main(String[] args) throws IOException {
-        Path media = Path.of(System.getProperty("ab3d2.media", "medias/original"));
+        Path media = Data.media();
         Path ref = Path.of(System.getProperty("ab3d2.glf", ""));
         System.out.println("donnees : " + media);
         System.out.println("reference : " + ref);

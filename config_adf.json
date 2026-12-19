@@ -1,0 +1,27 @@
+{
+    "$schema": "../../amiga-port-kit/schema/config_adf.schema.json",
+    "game": "Alien Breed 3D II - The Killing Grounds",
+    "id": "ab3d2-tkg",
+    "data": {
+        "required": true,
+        "format": "ADF",
+        "localImport": true,
+        "disks": [
+            { "id": "disk1", "label": "Disk 1 (2MB Boot)", "volume": "TKG1", "optional": true, "files": ["c/assign"] },
+            { "id": "disk2", "label": "Disk 2 (Levels)", "volume": "TKG2", "files": ["levels/level_a/twolev.bin"] },
+            { "id": "disk3", "label": "Disk 3 (4MB Boot)", "volume": "TKG1", "files": ["hqn/guard.wad"] },
+            { "id": "disk4", "label": "Disk 4 (Edit)", "volume": "Edit", "optional": true, "files": ["leved"] },
+            { "id": "disk5", "label": "Disk 5 (Sfx)", "volume": "SFX", "files": ["samples/backhowl.fib"] }
+        ],
+        "download": {
+            "enabled": true,
+            "url": "https://dream17.abime.net/",
+            "type": "external",
+            "description": "Alien Breed 3D II - The Killing Grounds — Dream17, distributed with Team17's permission",
+            "license": "permission",
+            "files": [
+                { "url": "https://dream17.abime.net/download.php?id=50" }
+            ]
+        }
+    }
+}

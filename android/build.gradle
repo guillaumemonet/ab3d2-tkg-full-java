@@ -1,0 +1,136 @@
+// LA RELEASE ANDROID : le jeu de ../src, avec sa surface, son son et ses commandes tactiles.
+//   ./gradlew -p android assembleDebug      (SDK Android : ANDROID_HOME ou android/local.properties)
+//   ./gradlew -p android assembleRelease    (signee si android/keystore.properties existe)
+//   ./gradlew -p android installDebug       pose l'APK sur l'appareil branche
+//
+// Au demarrage, l'ecran commun du kit (amiga-port-kit) cherche les disquettes, propose de les
+// importer ou de les telecharger depuis Dream17 ; le jeu les lit ensuite directement, montees
+// en memoire. Aucune donnee du jeu n'est embarquee dans l'APK.
+plugins {
+    id 'com.android.application' version '9.5.3'
+}
+
+def signing = new Properties()
+def signingFile = file('keystore.properties')
+if (signingFile.exists()) signingFile.withInputStream { signing.load(it) }
+
+android {
+    namespace = 'ab3d2.full.android'
+    compileSdk = 36
+
+    defaultConfig {
+        applicationId = 'io.github.guillaumemonet.ab3d2'
+        // java.nio.file : Android 8 au minimum
+        minSdk = 26
+        targetSdk = 36
+        versionCode = 2
+        versionName = '0.2.0'
+    }
+
+    sourceSets {
+        // les tables incorporees a l'executable d'origine (incbin/...), lues sur le classpath
+        main { resources.directories.add('../data') }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_21
+        targetCompatibility = JavaVersion.VERSION_21
+        coreLibraryDesugaringEnabled = true
+    }
+
+    signingConfigs {
+        if (signingFile.exists()) {
+            release {
+                storeFile = file(signing.storeFile)
+                storePassword = signing.storePassword
+                keyAlias = signing.keyAlias
+                keyPassword = signing.keyPassword
+            }
+        }
+    }
+
+    buildTypes {
+        debug { applicationIdSuffix = '.debug' }       // a cote de la version publiee
+        release {
+            minifyEnabled = false
+            if (signingFile.exists()) signingConfig = signingConfigs.release
+        }
+    }
+
+    lint {
+        fatal.add('NewApi')
+        abortOnError = true
+    }
+}
+
+dependencies {
+    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs_nio:2.1.5'
+    // lanceur commun : logo, recherche des ADF, import et telechargement (config_adf.json)
+    implementation 'fr.eloane.kit:kit-launcher-android:0.3.0'
+}
+
+/**
+ * Le jeu commun (../src), SANS ce qui ne vit que sur le bureau : la fenetre, le son et les
+ * captures s'appuient sur AWT, Swing ou javax.sound, absents d'Android. Les harnais de
+ * verification (*Check, *Test) ne servent pas a jouer.
+ */
+def desktopOnly = ['**/view/Game.java', '**/view/Play.java', '**/view/Shot.java',
+                   '**/view/MenuShot.java', '**/view/StoryShot.java', '**/view/Speaker.java',
+                   '**/*Check.java', '**/*Test.java']
+abstract class GameSources extends DefaultTask {
+    @InputDirectory
+    abstract DirectoryProperty getSource()
+
+    @Input
+    abstract ListProperty<String> getExcludes()
+
+    @OutputDirectory
+    abstract DirectoryProperty getOutputDir()
+
+    @javax.inject.Inject
+    abstract FileSystemOperations getFs()
+
+    @TaskAction
+    void sync() {
+        List<String> skip = getExcludes().get()
+        File src = getSource().get().asFile
+        File out = getOutputDir().get().asFile
+        fs.sync {
+            from(src) { exclude(skip) }
+            into(out)
+        }
+    }
+}
+
+def gameSources = tasks.register('gameSources', GameSources) {
+    source = file('../src')
+    excludes = desktopOnly
+}
+
+/** Copie config_adf.json (racine du depot) dans les assets, ou le lanceur commun le lit. */
+abstract class PortConfigAsset extends DefaultTask {
+    @InputFile
+    abstract RegularFileProperty getConfig()
+
+    @OutputDirectory
+    abstract DirectoryProperty getOutputDir()
+
+    @TaskAction
+    void copy() {
+        File out = outputDir.get().asFile
+        out.mkdirs()
+        java.nio.file.Files.copy(config.get().asFile.toPath(), new File(out, 'config_adf.json').toPath(),
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+    }
+}
+
+def portConfigAsset = tasks.register('portConfigAsset', PortConfigAsset) {
+    config = file('../config_adf.json')
+}
+
+androidComponents {
+    onVariants(selector().all()) { variant ->
+        variant.sources.assets?.addGeneratedSourceDirectory(portConfigAsset, { it.outputDir })
+        variant.sources.java?.addGeneratedSourceDirectory(gameSources, { it.outputDir })
+    }
+}

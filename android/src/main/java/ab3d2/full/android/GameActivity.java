@@ -1,13 +1,13 @@
 package ab3d2.full.android;
 
-import ab3d2.full.boot.Boot;
-import ab3d2.full.boot.DiskFetch;
+import ab3d2.full.Data;
+import ab3d2.full.boot.AdfVolume;
 import ab3d2.full.defs.Database;
 import ab3d2.full.sim.World;
 import ab3d2.full.view.Shell;
 
 import android.app.Activity;
-import android.app.AlertDialog;
+import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -21,6 +21,11 @@ import android.view.SurfaceView;
 import android.view.View;
 import android.view.WindowManager;
 
+import fr.eloane.kit.data.DiskSet;
+import fr.eloane.kit.launcher.android.PortDisks;
+import fr.eloane.kit.launcher.android.PortLauncherActivity;
+
+import java.io.IOException;
 import java.nio.file.Path;
 
 /**
@@ -54,6 +59,8 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     private static final long PERIODE_MS = 20;
 
     private SurfaceView surface;
+    /** La surface vue du fil de jeu : lockCanvas est fait pour etre appele hors de l'interface. */
+    private volatile SurfaceHolder porteur;
     private Pad pad;
     private Shell shell;
     private Track son;
@@ -77,16 +84,26 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         plongee();
 
-        // Les trois dossiers, dans l'espace prive de l'application.
+        // Les disquettes ont ete trouvees par le lanceur commun (PortLauncherActivity,
+        // amiga-port-kit). Processus recree directement sur le jeu, disquettes effacees
+        // entre-temps : retour au lanceur.
+        DiskSet disques = PortDisks.get(this);
+        for (String id : AdfVolume.MOUNT_ORDER) {
+            if (disques.disk(id).isEmpty()) {
+                startActivity(new Intent(this, PortLauncherActivity.class));
+                finish();
+                return;
+            }
+        }
+
+        // Ce que le jeu ECRIT (reglages, sauvegardes), dans l'espace prive de l'application.
         Path racine = getFilesDir().toPath();
-        System.setProperty("ab3d2.media",
-                racine.resolve("medias").resolve("original").toString());
-        System.setProperty("ab3d2.adf", racine.resolve("adf").toString());
         System.setProperty("ab3d2.save", racine.resolve("run").toString());
 
         pad = new Pad();
         surface = new SurfaceView(this);
-        surface.getHolder().addCallback(this);
+        porteur = surface.getHolder();
+        porteur.addCallback(this);
         surface.setOnTouchListener((v, e) -> {
             pad.touch(e);
             return true;
@@ -102,7 +119,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         raster = new int[320 * 256];
         source.set(0, 0, 320, 256);
 
-        new Thread(this::amorcer, "amorcage").start();
+        new Thread(() -> amorcer(disques), "amorcage").start();
     }
 
     /**
@@ -145,20 +162,16 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     }
 
     /**
-     * Les donnees, avant le jeu.
-     *
-     * <p>Le telechargement et le depackage prennent plusieurs secondes : ils ne peuvent pas
-     * avoir lieu sur le fil de l'interface, que le systeme tuerait. D'ou ce fil a part, et la
-     * question posee en revenant sur celui de l'interface — une boite de dialogue n'existe que
-     * la.
+     * Les donnees, avant le jeu : les disquettes trouvees par le lanceur commun, montees en
+     * memoire (depaquetees, fusionnees dans l'ordre 3, 2, 5). Rien n'est extrait. Le montage
+     * prend un instant : il a son propre fil, celui de l'interface doit rester libre.
      */
-    private void amorcer() {
-        Path media = Path.of(System.getProperty("ab3d2.media"));
-        Path adf = Path.of(System.getProperty("ab3d2.adf"));
+    private void amorcer(DiskSet disques) {
         message = "Donnees du jeu...";
-        Path pretes = Boot.ensure(adf, media, new Demande());
-        if (pretes == null) {
-            message = "Sans les cinq disquettes (.adf), il n'y a rien a jouer.";
+        try {
+            Data.useMedia(AdfVolume.mount(disques));
+        } catch (IOException e) {
+            message = "Disquettes illisibles : " + e.getMessage();
             return;
         }
         message = "Chargement...";
@@ -169,54 +182,6 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         shell = s;
         pret = true;
         demarrer();
-    }
-
-    /** Comment un telephone pose la question. */
-    private final class Demande implements DiskFetch.Ask {
-
-        @Override
-        public boolean confirm(String texte) {
-            final boolean[] reponse = {false};
-            final Object verrou = new Object();
-            runOnUiThread(() -> new AlertDialog.Builder(GameActivity.this)
-                    .setTitle("Donnees du jeu")
-                    .setMessage(texte)
-                    .setCancelable(false)
-                    .setPositiveButton("Telecharger", (d, w) -> rendre(verrou, reponse, true))
-                    .setNegativeButton("Non", (d, w) -> rendre(verrou, reponse, false))
-                    .show());
-            synchronized (verrou) {
-                while (!attendu) {
-                    try {
-                        verrou.wait();
-                    } catch (InterruptedException e) {
-                        Thread.currentThread().interrupt();
-                        return false;
-                    }
-                }
-            }
-            return reponse[0];
-        }
-
-        @Override
-        public void info(String texte) {
-            message = texte;
-        }
-
-        @Override
-        public void error(String texte) {
-            message = texte;
-        }
-    }
-
-    private volatile boolean attendu;
-
-    private void rendre(Object verrou, boolean[] reponse, boolean valeur) {
-        synchronized (verrou) {
-            reponse[0] = valeur;
-            attendu = true;
-            verrou.notifyAll();
-        }
     }
 
     private void demarrer() {
@@ -268,7 +233,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     private boolean precedentFeu;
 
     private void dessiner() {
-        SurfaceHolder holder = surface.getHolder();
+        SurfaceHolder holder = porteur;
         Canvas c = holder.lockCanvas();
         if (c == null) {
             return;

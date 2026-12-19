@@ -28,7 +28,8 @@ import java.util.Map;
  * Ou trouver les donnees du jeu, et comment les ouvrir.
  *
  * <p>Deux racines, pour deux provenances. Les niveaux et la base de liaison viennent des
- * disquettes, depackees ailleurs, et leur chemin se regle par {@code ab3d2.media}. Les tables
+ * disquettes, lues directement dans les images ADF et montees en memoire
+ * ({@link ab3d2.full.boot.AdfVolume}). Les tables
  * que l'assembleur incorporait dans l'executable — la table de sinus notamment — vivent avec le
  * depot, sous {@code data/}.
  *
@@ -64,9 +65,36 @@ public final class Data {
     private Data() {
     }
 
-    /** La racine des donnees depackees des disquettes. */
+    /** Les disquettes montees en memoire ; null tant que rien ne les a montees. */
+    private static volatile Path media;
+
+    /**
+     * La racine des donnees des disquettes : un volume en memoire, monte depuis les ADF.
+     *
+     * <p>Le lanceur la pose par {@link #useMedia} ; a defaut (outils, verifications), les
+     * disquettes sont cherchees et montees au premier appel ({@link ab3d2.full.boot.AdfVolume#find}).
+     */
     public static Path media() {
-        return Path.of(System.getProperty("ab3d2.media", "medias/original"));
+        Path m = media;
+        if (m == null) {
+            synchronized (Data.class) {
+                m = media;
+                if (m == null) {
+                    try {
+                        m = ab3d2.full.boot.AdfVolume.find();
+                    } catch (IOException e) {
+                        throw new UncheckedIOException("donnees du jeu illisibles", e);
+                    }
+                    media = m;
+                }
+            }
+        }
+        return m;
+    }
+
+    /** Pose la racine des donnees : les disquettes montees par le lanceur. */
+    public static void useMedia(Path root) {
+        media = root;
     }
 
     /**
