@@ -859,7 +859,34 @@ public final class Shots {
         int d1 = s16(newX - oldX);
         int d2 = s16(newZ - oldZ);
         int d = muls(d1, d1) + muls(d2, d2);
-        return d == 0 ? 0 : sqrt(d);
+        return d == 0 ? 0 : newton2(d);
+    }
+
+    /**
+     * La racine de CalcDist et de HeadTowards : DEUX passes de Newton seulement
+     * (source_4000/objectmove, CalcDist exe $41012c, HeadTowards exe $41002c ;
+     * objectmove.s:888-916 et 981-1013). Seule HeadTowardsAng en fait trois. L'original
+     * surestime donc un peu la distance (1000 donne 1022), et c'est elle qui regle l'avance du
+     * tir et sa vitesse verticale.
+     */
+    private static int newton2(int d2) {
+        int d0 = 31;                                   // move.w #31,d0
+        while (d0 >= 0 && (d2 & (1 << d0)) == 0) {     // .findhigh : btst d0,d2 ; dbra
+            d0--;
+        }
+        d0 = 1 << (d0 >> 1);                           // asr.w #1,d0 ; bset d0,d3
+        for (int i = 0; i < 2; i++) {                  // .stillnot0, .stillnot02
+            int d1 = s16(d0);                          // move.w d0,d1
+            d1 = muls(d1, d1);                         // muls d1,d1
+            d1 -= d2;                                  // sub.l d2,d1
+            d1 >>= 1;                                  // asr.l #1,d1
+            d1 = divs(d1, d0);                         // divs d0,d1
+            d0 = s16(d0 - d1);                         // sub.w d1,d0 ; bgt
+            if (s16(d0) <= 0) {
+                d0 = 1;                                // move.w #1,d0
+            }
+        }
+        return s16(d0);                                // move.w d0,distaway
     }
 
     /**
@@ -873,7 +900,7 @@ public final class Shots {
         if (d2 == 0) {
             return new int[] { newX, newZ };
         }
-        int d0 = sqrt(d2);
+        int d0 = newton2(d2);
         if (s16(d0) <= s16(range)) {
             int d1 = divs(muls(xdiff, range), d0);
             int dz = divs(muls(zdiff, range), d0);
