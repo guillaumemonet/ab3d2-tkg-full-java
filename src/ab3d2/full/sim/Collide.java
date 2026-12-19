@@ -59,6 +59,8 @@ public final class Collide {
     private final Database glf;
     /** Le decor solide du niveau (ODefT_Behaviour_w >= 2), avec son etat vivant. */
     private final List<ObjectRuntime.Thing> solids = new ArrayList<>();
+    /** Toutes les choses du niveau, dans l'ordre de la table (cf. {@link #things()}). */
+    private final List<ObjectRuntime.Thing> things;
 
     /** Les monstres (ObjT_TypeID_b = 0) ; null = niveau sans IA. */
     public Aliens aliens;
@@ -66,12 +68,21 @@ public final class Collide {
     public Collide(LevelSim lvl, Database glf, ObjectRuntime objects) {
         this.lvl = lvl;
         this.glf = glf;
+        this.things = objects.things();
         for (ObjectRuntime.Thing t : objects.things()) {
             Database.ObjectDef def = glf == null ? null : glf.object(t.entity.def());
             if (def != null && def.behaviour() >= 2) { // cmp.w #2,ODefT_Behaviour_w ; blt skip
                 solids.add(t);
             }
         }
+    }
+
+    /**
+     * Toutes les choses du niveau (objets de type 1), avec leur etat vivant : l'Obj_DoCollision
+     * des monstres parcourt la table entiere, et non le seul decor solide du joueur.
+     */
+    public List<ObjectRuntime.Thing> things() {
+        return things;
     }
 
     /**

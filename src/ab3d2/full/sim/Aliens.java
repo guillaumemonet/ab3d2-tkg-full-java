@@ -86,6 +86,14 @@ public final class Aliens {
         public int auxFrame = -1;
         /** ShotT_AuxOffsetX_w / AuxOffsetY_w : decalage ECRAN (x2) du graphique auxiliaire. */
         public int auxX, auxY;
+        /**
+         * {@code ObjT_ZoneID_w+ENT_PREV(a0)} : la zone de l'entite AUXILIAIRE qui precede le
+         * monstre dans la table. {@code ai_DoAttackAnim} la libere (-1) puis la remet a celle du
+         * monstre si l'image porte un auxiliaire ; les {@code .no_copy_in} la recopient tant
+         * qu'elle n'est pas negative. Obj_DoCollision la lit quand le point d'un autre monstre
+         * tombe sur ce rang.
+         */
+        int auxZone = -1;
 
         // Workspace d'animation (ObjectWorkspace, 8 octets par entité) :
         int wsAction;                    // (a5)   : action de la frame (mordre / tirer)
@@ -130,6 +138,12 @@ public final class Aliens {
     }
 
     private final LevelSim lvl;
+    /** Le niveau : la table d'objets (rangs, points, types) que parcourt Obj_DoCollision. */
+    private final Level data;
+    /** Les monstres par RANG dans la table d'objets (ceux du niveau et le pool des engendres). */
+    private final Alien[] alienAtRank;
+    /** Les objets par rang, construits a la premiere collision (cf. {@link #thingAt}). */
+    private ObjectRuntime.Thing[] thingAtRank;
     /** ZoneT_PotVisibleZoneList_vw, par zone. */
     private final int[][] pvs;
     /** Tampon reutilise par {@link #updateWorry} : les zones visibles cette frame. */
@@ -216,6 +230,7 @@ public final class Aliens {
 
     public Aliens(LevelSim lvl, Level data, Database glf, SinCos sinCos, Nav nav, Los los) {
         this.levelMessages = data.messages();
+        this.data = data;
         // Liste des zones POTENTIELLEMENT VISIBLES depuis chaque zone : c'est elle qui reveille
         // les aliens (cf. updateWorry).
         pvs = new int[lvl.zones.length][];
@@ -285,6 +300,13 @@ public final class Aliens {
             a.zone = -1;
             a.alive = false;
             list.add(a);
+        }
+        alienAtRank = new Alien[Math.max(idx, data.entities().size()) + 1];
+        for (Alien a : list) {
+            int r = a.alive ? a.index : data.alienShotEntity() + SPAWN_POOL + (a.index - data.entities().size());
+            if (r >= 0 && r < alienAtRank.length) {
+                alienAtRank[r] = a;
+            }
         }
         work = new Work[idx + 1];
         damageAccum = new int[idx + 1];                // CLRDAM : a zero au chargement, et la
@@ -730,7 +752,15 @@ public final class Aliens {
             }
         }
 
-        moveAlien(a);                                  // MoveObject + zone
+        // .notnextcpt : une entite sur le chemin et il ne bouge pas (source_4000/airoutine.s:639-655,
+        // exe $4177aa-$4177f6 ; ai.s:598-613).
+        if (doCollision(a, p)) {                       // jsr Collision ; tst.b hitwall  exe $4177bc
+            newx = oldx;                               // move.w oldx,newx
+            newz = oldz;                               // move.w oldz,newz ; bra .hitathing
+        } else {
+            moveAlien(a);                              // clr.b wallbounce ; jsr MoveObject  exe $4177ec
+        }
+        copyAuxZone(a);                                // .hitathing                    exe $4177fe
         // Un volant garde son altitude : elle est sauvee AVANT ai_GetRoomStats, qui la recale
         // sur le sol, et rendue avant ai_FlyToCPTHeight (source_4000/airoutine.s:665-672,
         // exe $417810-$417826 ; ai.s:624-631).
@@ -864,6 +894,7 @@ public final class Aliens {
                 moveAlien(a);
                 a.angle = angRet;
             }
+            copyAuxZone(a);                            // .hit_something (ai.s:794)
         }
 
         if (!noMunch && gotThere && doAction != 0) {   // .no_munch : la morsure
@@ -1155,6 +1186,7 @@ public final class Aliens {
                 moveAlien(a);
                 a.angle = angRet;
             }
+            copyAuxZone(a);                            // .hit_something (ai.s:1460)
         }
 
         storePlayerPosition(a, p);
@@ -1206,6 +1238,7 @@ public final class Aliens {
             a.timer2 = 0;
         }
         doTorch(a);                                    // .still_hurting
+        copyAuxZone(a);                                // ai.s:60
         newx = s16(p.xOff >> 16);
         newz = s16(p.zOff >> 16);
         oldx = a.x;
@@ -1225,6 +1258,17 @@ public final class Aliens {
             a.zone = -1;
         }
         a.hitPoints = 0;
+        copyAuxZone(a);                                // .still_dying (ai.s:104)
+    }
+
+    /**
+     * {@code .no_copy_in} : tant que l'auxiliaire n'est pas libre, il suit la zone du monstre
+     * ({@code tst.w 12-64(a0) ; blt.s .nocopyin ; move.w 12(a0),12-64(a0)}).
+     */
+    private static void copyAuxZone(Alien a) {
+        if (a.auxZone >= 0) {
+            a.auxZone = a.zone;
+        }
     }
 
     /**
@@ -1438,7 +1482,9 @@ public final class Aliens {
         // FREE_ENT_2 a0,ENT_PREV : l'entite auxiliaire est LIBEREE a chaque passage, et remplie
         // seulement si la definition en a une (AUXOBJ >= 0) et que la frame la demande (octet 8).
         a.auxFrame = -1;
+        a.auxZone = -1;                                  // FREE_ENT_2 a0,ENT_PREV
         if (auxObj >= 0 && f.aux() >= 0) {               // move.w AUXOBJ,d3 ; blt .noaux
+            a.auxZone = a.zone;                          // move.w 12(a0),12-64(a0)
             a.auxFrame = f.aux();
             a.auxX = s16(f.auxX()) * 2;                  // add.w d4,d4
             a.auxY = s16(f.auxY()) * 2;                  // add.w d5,d5
@@ -1795,67 +1841,183 @@ public final class Aliens {
     }
 
     /**
-     * Obj_DoCollision (Objectmove.java:1246) : y a-t-il une entité là où l'on veut aller ?
-     * Le jeu teste les objets de la MÊME zone, au même étage, dans une boîte de 80 unités, et
-     * ne retient que ceux dont on se rapproche. Le drapeau Obj_CollideFlags_l n'est pas testé
-     * (le {@code btst} est commenté dans l'original) : les deux appels successifs sont donc
-     * identiques, le premier servant à détecter la morsure, le second à bloquer.
+     * ColBoxTable (source_4000/objectmove:1987, exe $410a16) : les boites de collision, quatre
+     * mots par {@code ObjT_TypeID_b}. Seuls les types 0 (monstre) et 1 (objet) atteignent
+     * {@code .ycol}, et seules leurs deux premieres lignes comptent.
+     *
+     * <p>L'exe de 1996 charge lui-meme {@code move.l #ColBoxTable,a2} (exe $4108d6) avant de
+     * lire {@code 2(a2,d3.w*8)} et {@code 4(a2,d3.w*8)}. C'est Rebuilt qui a retire cette ligne
+     * et laisse a2 herite de l'appelant (la table des sinus apres HeadTowardsAng) : le registre
+     * herite n'existe pas dans l'exe.
      */
-    private boolean doCollision(Alien self, PlayerSim p) {
-        int d4 = newy >> 7;
-        int d5 = (newy + thingHeight) >> 7;
-        // Le joueur d'abord (il est une entité du tableau d'objets côté jeu).
-        if (p.zone == zonePtr && p.stoodInTop == stoodInTop) {
-            int py = s16((p.yOff + (p.height >> 1)) >> 7);
-            if (near(s16(p.snapXOff >> 16), s16(p.snapZOff >> 16), d4, d5, py)) {
-                return true;
-            }
+    private static final int[][] COL_BOX = {
+        {40, 60, 120, 0},                              // red scurrying alien (type 0)
+        {40, 20, 40, 0},                               // Medipack (type 1)
+    };
+
+    /**
+     * La zone d'une entree de la TABLE D'OBJETS, par rang : ce que lit
+     * {@code move.w 12(a0,d0.w),MYROOM} (exe $4108be).
+     *
+     * <p>Le jeu y range monstres, objets, auxiliaires, projectiles et joueurs dans une seule
+     * table ; ce portage les tient dans des listes separees, qu'on interroge ici dans l'ordre :
+     * monstre, objet, auxiliaire d'un monstre, projectile, joueur, puis la valeur du fichier.
+     */
+    private int tableZone(int rank, PlayerSim p) {
+        List<Level.Entity> es = data.entities();
+        if (rank < 0 || rank >= es.size()) {
+            return -1;                                 // au-dela : la fin de table, -1
         }
-        for (Alien o : list) {
-            if (o == self || !o.alive || o.zone != zonePtr || o.upperZone != stoodInTop
-                    || o.hitPoints == 0) {
-                continue;
-            }
-            if (near(o.x, o.z, d4, d5, o.height)) {
-                return true;
-            }
+        Alien al = alienAtRank[rank];
+        if (al != null) {
+            return al.zone;
         }
-        return false;
+        ObjectRuntime.Thing t = thingAt(rank, p);
+        if (t != null) {
+            return t.zone;
+        }
+        if (rank + 1 < alienAtRank.length && alienAtRank[rank + 1] != null) {
+            return alienAtRank[rank + 1].auxZone;      // l'auxiliaire, ENT_PREV du monstre
+        }
+        int slot = Shots.poolSlot(data, rank);
+        if (slot >= 0 && shots != null) {
+            Shots.Shot s = shots.shots().get(slot);
+            return s.active ? s.zone : -1;
+        }
+        if (rank == data.playerEntity() && p != null) {
+            return p.zone;                             // Plr1_Use : move.w (a1),ObjT_ZoneID_w(a0)
+        }
+        return es.get(rank).zone();
     }
 
-    /** Test de proximité commun à {@link #doCollision} (boîte 80 puis « on se rapproche »). */
-    private boolean near(int ox, int oz, int d4, int d5, int oy) {
-        // Extents verticaux : le jeu les lit dans AlienShootDefs (quirk du registre hérité).
-        Database.Shoot sh = glf == null ? null : glf.alienShot(0);
-        int lo = sh == null ? 0 : s16(sh.delay());
-        int hi = sh == null ? 0 : s16(sh.bulletCount());
-        int d1 = s16(oy - lo);
-        if (s16(d5) < d1) {
-            return false;
+    /** Les objets du niveau par rang, pris au decor solide du joueur (null : aucun branche). */
+    private ObjectRuntime.Thing thingAt(int rank, PlayerSim p) {
+        if (thingAtRank == null) {
+            if (p == null || p.collide == null) {
+                return null;
+            }
+            thingAtRank = new ObjectRuntime.Thing[data.entities().size()];
+            for (ObjectRuntime.Thing t : p.collide.things()) {
+                if (t.rank >= 0 && t.rank < thingAtRank.length) {
+                    thingAtRank[t.rank] = t;
+                }
+            }
         }
-        d1 = s16(d1 + hi);
-        if (s16(d4) > d1) {
-            return false;
+        return rank >= 0 && rank < thingAtRank.length ? thingAtRank[rank] : null;
+    }
+
+    /**
+     * Collision (source_4000/objectmove:1862-1985, exe $4108b0 ; Obj_DoCollision,
+     * objectmove.s:1665) : y a-t-il une entite la ou l'on veut aller ?
+     *
+     * <p>Ligne a ligne, avec ce qu'en fait l'exe :
+     * <ul>
+     *   <li>la zone de reference n'est PAS celle de l'alien : c'est celle de l'entree de la table
+     *       dont le RANG vaut {@code CollId}, c'est-a-dire le numero de POINT de l'alien. Pour tous
+     *       les monstres des seize niveaux c'est une autre entree (son auxiliaire, un monstre ou un
+     *       objet qui le precede) ;</li>
+     *   <li>la table est parcourue dans l'ordre, en sautant soi-meme (meme point), les zones
+     *       negatives ou differentes, les points de vie nuls, l'autre etage ; seuls les monstres
+     *       (type 0) et les objets de comportement &gt;= 2 (cassable debout, decor) sont testes —
+     *       ni joueurs, ni projectiles ;</li>
+     *   <li>bornes verticales : {@link #COL_BOX} ;</li>
+     *   <li>quand l'ecart en Z domine, {@code hitwall} est pose sans autre test ; en X, seulement
+     *       si le mouvement rapproche, et un refus ECRASE d6 (l'etage de reference) par le carre
+     *       de l'ecart en X, ce qui fait sauter presque toutes les entites suivantes ;</li>
+     *   <li>le premier choc arrete la boucle. Le drapeau {@code CollideFlags} n'est jamais lu
+     *       (son {@code btst} est en commentaire) : deux appels de suite rendent la meme chose.</li>
+     * </ul>
+     */
+    private boolean doCollision(Alien self, PlayerSim p) {
+        int collId = self.point;                       // ItsAnAlien : move.w (a0),CollId
+        int myRoom = tableZone(collId, p);             // move.w 12(a0,d0.w),MYROOM      exe $4108be
+        int d6 = stoodInTop ? 0xFF : 0;                // move.b StoodInTop,d6           exe $4108e6
+        int d4 = newy;                                 // move.l newy,d4
+        int d5 = d4;                                   // move.l d4,d5
+        d5 += thingHeight;                             // add.l thingheight,d5
+        d4 >>= 7;                                      // asr.l #7,d4
+        d5 >>= 7;                                      // asr.l #7,d5
+        hitwall = false;                               // clr.b hitwall
+        List<Level.Entity> es = data.entities();
+        for (int rank = 0; rank < es.size(); rank++) { // checkcol : add.w #64,a0
+            Alien al = alienAtRank[rank];
+            ObjectRuntime.Thing t = al == null ? thingAt(rank, p) : null;
+            if (al == null && t == null) {
+                continue;                              // ni monstre ni objet : type ni 0 ni 1
+            }
+            int point = al != null ? al.point : t.entity.point();
+            if (point == collId) {                     // cmp.w CollId,d0 ; beq.s checkcol
+                continue;
+            }
+            int zone = al != null ? al.zone : t.zone;
+            if (zone < 0) {                            // tst.w 12(a0) ; blt.s checkcol
+                continue;
+            }
+            if (s16(myRoom) != s16(zone)) {            // cmp.w 12(a0),d1 ; bne.s checkcol
+                continue;
+            }
+            int hp = al != null ? al.hitPoints & 0xFF : t.hitPoints & 0xFF;
+            if (hp == 0) {                             // tst.b numlives(a0) ; beq.s checkcol
+                continue;
+            }
+            int top = al != null ? (al.upperZone ? 0xFF : 0) : t.entity.upperZone() & 0xFF;
+            if (((top ^ d6) & 0xFF) != 0) {            // move.b ObjInTop(a0),d1 ; eor.b d6,d1 ; bne
+                continue;
+            }
+            int d3 = al != null ? 0 : 1;               // move.b 16(a0),d3 ; beq .ycol
+            if (d3 == 1) {
+                Database.ObjectDef def = glf == null ? null : glf.object(t.entity.def());
+                int behaviour = def == null ? 0 : def.behaviour();
+                if (behaviour < 2) {                   // cmp.w #2,O_Behaviour(a4,d1.w) ; blt checkcol
+                    continue;
+                }
+                if (behaviour == 2 && (byte) hp <= 0) { // bgt .ycol ; tst.b numlives(a0) ; ble
+                    continue;
+                }
+            }
+            // .ycol
+            int height = al != null ? al.height : t.height;
+            int d1 = s16(height - COL_BOX[d3][1]);     // move.w 4(a0),d1 ; sub.w 2(a2,d3.w*8),d1
+            if (s16(d5) < d1) {                        // cmp.w d1,d5 ; blt checkcol
+                continue;
+            }
+            d1 = s16(d1 + COL_BOX[d3][2]);             // add.w 4(a2,d3.w*8),d1
+            if (s16(d4) > d1) {                        // cmp.w d1,d4 ; bgt checkcol
+                continue;
+            }
+            int ox = al != null ? al.x : t.entity.x(); // move.w (a1,d0.w*8),d1
+            int oz = al != null ? al.z : t.entity.z(); // move.w 4(a1,d0.w*8),d2
+            int dx = s16(ox - s16(newx));              // sub.w newx,d1
+            if (dx < 0) {
+                dx = s16(-dx);                         // neg.w d1
+            }
+            int dz = s16(oz - s16(newz));              // sub.w newz,d2
+            if (dz < 0) {
+                dz = s16(-dz);                         // neg.w d2
+            }
+            if (dz > dx) {                             // cmp.w d1,d2 ; ble.s .checkx
+                if (s16(dz - 80) > 80) {               // sub.w #80,d2 ; cmp.w #80,d2 ; bgt checkcol
+                    continue;
+                }
+                hitwall = true;                        // st hitwall ; bra checkedallcol
+                return true;
+            }
+            if (s16(dx - 80) > 80) {                   // .checkx : sub.w #80,d1 ; cmp.w #80,d1 ; bgt
+                continue;
+            }
+            int nx = s16(ox - s16(newx));              // move.w d1,d6 ; sub.w newx,d6
+            int nz = s16(oz - s16(newz));              // move.w d2,d7 ; sub.w newz,d7
+            d6 = muls(nx, nx);                         // muls d6,d6
+            int d7 = muls(nz, nz) + d6;                // muls d7,d7 ; add.l d6,d7
+            int ux = s16(ox - s16(oldx));              // sub.w oldx,d1
+            int uz = s16(oz - s16(oldz));              // sub.w oldz,d2
+            int d2 = muls(ux, ux) + muls(uz, uz);      // muls d1,d1 ; muls d2,d2 ; add.l d1,d2
+            if (d7 > d2) {                             // cmp.l d2,d7 ; bgt checkcol (d6 reste ecrase)
+                continue;
+            }
+            hitwall = true;                            // st hitwall ; bra checkedallcol
+            return true;
         }
-        int dx = s16(ox - s16(newx));
-        if (dx < 0) {
-            dx = -dx;
-        }
-        int dz = s16(oz - s16(newz));
-        if (dz < 0) {
-            dz = -dz;
-        }
-        if (dz > dx) {
-            return s16(dz - 80) <= 80;
-        }
-        if (s16(dx - 80) > 80) {
-            return false;
-        }
-        // On ne bloque que si le déplacement RAPPROCHE de l'entité.
-        int nd = muls(s16(ox - s16(newx)), s16(ox - s16(newx)))
-                + muls(s16(oz - s16(newz)), s16(oz - s16(newz)));
-        int od = muls(s16(ox - s16(oldx)), s16(ox - s16(oldx)))
-                + muls(s16(oz - s16(oldz)), s16(oz - s16(oldz)));
-        return nd <= od;
+        return false;                                  // checkedallcol : rts
     }
 }
