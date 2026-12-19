@@ -731,10 +731,15 @@ public final class Aliens {
         }
 
         moveAlien(a);                                  // MoveObject + zone
-        getRoomStats(a);
-        if (flyABit) {
-            a.height = s16(a.height);                  // la hauteur de vol est gérée à part
-            flyToCPtHeight(a);
+        // Un volant garde son altitude : elle est sauvee AVANT ai_GetRoomStats, qui la recale
+        // sur le sol, et rendue avant ai_FlyToCPTHeight (source_4000/airoutine.s:665-672,
+        // exe $417810-$417826 ; ai.s:624-631).
+        int saved = a.height;                          // move.w 4(a0),-(a7)            exe $417810
+        getRoomStats(a);                               // bsr GETROOMSTATS              exe $417814
+        int d0h = saved;                               // move.w (a7)+,d0               exe $417818
+        if (flyABit) {                                 // tst.b FLYABIT ; beq.s .noflymove
+            a.height = d0h;                            // move.w d0,4(a0)               exe $417822
+            flyToCPtHeight(a);                         // bsr FLYTOCPTHEIGHT            exe $417826
         }
         doTorch(a);
 
