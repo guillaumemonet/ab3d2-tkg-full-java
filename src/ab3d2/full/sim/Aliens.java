@@ -889,7 +889,7 @@ public final class Aliens {
         }
         doAttackAnim(a, p);
 
-        boolean noMunch = checkTeleport(a);
+        boolean noMunch = checkTeleport(a, p);
         if (!noMunch) {
             newx = s16(p.xOff >> 16);
             newz = s16(p.zOff >> 16);
@@ -1179,7 +1179,7 @@ public final class Aliens {
         }
         doWalkAnim(a, p);
 
-        boolean tel = checkTeleport(a);
+        boolean tel = checkTeleport(a, p);
         if (!tel) {
             oldx = a.x;
             oldz = a.z;
@@ -1758,26 +1758,39 @@ public final class Aliens {
         a.height = s16(d3 - d4);
     }
 
-    /** CheckTeleport : la zone de départ téléporte-t-elle ? */
-    private boolean checkTeleport(Alien a) {
-        okTel = false;
+    /**
+     * CheckTeleport (source_4000/objectmove, exe $410ac4 ; objectmove.s:1792-1834) : la zone de
+     * depart teleporte-t-elle, et la place est-elle libre a l'arrivee ?
+     *
+     * <p>L'arrivee est eprouvee par Collision, avec ce que les globales contiennent a ce
+     * moment : {@code newy} (plus l'ecart des sols), {@code StoodInTop}, {@code oldx}/{@code oldz}
+     * sont ceux du dernier qui les a poses — ici l'alien precedent, l'appelant ne les ayant pas
+     * encore reecrits. Reussie, elle laisse newx/newz sur l'arrivee et Obj_ZonePtr_l sur la zone
+     * cible ; c'est ai_GetRoomStats qui les commettra. L'appelant ajoute l'ecart a 4(a0).
+     */
+    private boolean checkTeleport(Alien a, PlayerSim p) {
+        okTel = false;                                 // clr.b OKTEL
         if (a.zone < 0 || a.zone >= lvl.zones.length) {
             return false;
         }
-        LevelSim.Zone z = lvl.zones[a.zone];
-        if (z.telZone < 0) {
-            return false;
+        LevelSim.Zone z = lvl.zones[a.zone];           // move.w ObjT_ZoneID_w(a0),FromZone
+        if (z.telZone < 0) {                           // tst.w ZoneT_TelZone_w(a2) ; bge.s ITSATEL
+            return false;                              // rts
         }
+        floorTemp = z.floorH;                          // move.l ZoneT_Floor_l(a2),floortemp
         LevelSim.Zone to = lvl.zones[z.telZone];
-        floorTemp = to.floorH - z.floorH;
-        // Le jeu vérifie qu'il y a la place à l'arrivée (Obj_DoCollision) ; sans les autres
-        // entités à l'arrivée on considère que oui.
-        okTel = true;
-        a.x = z.telX;
-        a.z = z.telZ;
-        a.zone = z.telZone;
-        zonePtr = z.telZone;
-        a.height = s16(a.height + (floorTemp >> 7));
+        floorTemp = to.floorH - floorTemp;             // sub.l floortemp,d0 ; move.l d0,floortemp
+        newy += floorTemp;                             // add.l d0,newy
+        newx = s16(z.telX);                            // move.w ZoneT_TelX_w(a2),newx
+        newz = s16(z.telZ);                            // move.w ZoneT_TelZ_w(a2),newz
+        boolean hit = doCollision(a, p);               // bsr Collision
+        newy -= floorTemp;                             // sub.l d0,newy
+        okTel = !hit;                                  // tst.b hitwall ; seq OKTEL
+        if (hit) {
+            return false;                              // rts
+        }
+        zonePtr = z.telZone;                           // .teleport : move.l a2,Obj_ZonePtr_l
+        a.height = s16(a.height + (floorTemp >> 7));   // appelant : asr.l #7,d0 ; add.w d0,4(a0)
         return true;
     }
 
