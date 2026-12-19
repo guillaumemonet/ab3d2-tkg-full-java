@@ -170,6 +170,18 @@ public final class Aliens {
     private final int[][] zoneBrights;   // pointBrights par zone (pour ai_CheckForDark)
     private final int[][] zoneBorder;    // borderPoints par zone
 
+    /**
+     * {@code exitfirst} (objectmove.s:867) tel que la boucle le laisse en entrant dans
+     * ObjectHandler. C'est une GLOBALE que MoveObject lit et que l'IA ne pose jamais avant le
+     * MoveObject d'un alien : vraie, l'alien s'arrete au premier mur au lieu de glisser.
+     * Plr1_Control la remet a zero (hires.s:2969) sauf quand le joueur bute sur une entite, et
+     * Plr1_Shot la met a vrai quand il tire (newplayershoot.s:288, 620). C'est a la boucle de
+     * jeu de la poser avant {@link #run} ; faux par defaut (le joueur n'a pas tire).
+     */
+    public boolean exitFirstIn;
+    /** La globale {@code exitfirst} pendant ObjectHandler : SHOOTPLAYER1 la met a vrai. */
+    private boolean exitFirst;
+
     /** Anim_TempFrames_w : pas fixe, donc 1. */
     public int tempFrames = 1;
     /** File de bruitages (null = muet). */
@@ -347,6 +359,7 @@ public final class Aliens {
         // L'ordre compte : le drapeau d'inquietude se CONSOMME dans itsAnAlien, donc il faut le
         // poser avant, et DOALLANIMS le teste lui aussi (Objectloop2, hires.s:6029).
         updateWorry(player);
+        exitFirst = exitFirstIn;
         doAllAnims();
         for (Alien a : list) {
             if (a.alive && a.zone >= 0) {
@@ -1039,10 +1052,11 @@ public final class Aliens {
                 }
                 p.impactX = s16(p.impactX - divs(muls(ddx, shotPower), d2));
                 p.impactZ = s16(p.impactZ - divs(muls(ddz, shotPower), d2));
-            } else if (shots != null) {                // .missed_player
-                if (shots.shootPlayer1(a, p)) {        // l'impact part sur ce qu'il y a derriere
+            } else {                                   // jsr SHOOTPLAYER1 ; .missed_player
+                if (shots != null && shots.shootPlayer1(a, p)) { // l'impact part derriere
                     missedShots++;
                 }
+                exitFirst = true;                      // SHOOTPLAYER1 : st exitfirst (newaliencontrol.s:1076)
             }
         }
 
@@ -1861,8 +1875,10 @@ public final class Aliens {
         move.zone = zonePtr;
         move.stoodInTop = stoodInTop;
         move.awayFromWall = awayFromWall;
-        move.exitFirst = false;
-        move.wallBounce = false;
+        // L'IA ne pose pas exitfirst : MoveObject prend ce que la boucle a laisse
+        // (source_4000/airoutine.s:652-653, exe $4177e6-$4177ec : seul wallbounce est efface).
+        move.exitFirst = exitFirst;
+        move.wallBounce = false;                       // clr.b wallbounce
         move.extLen = extLen;
         move.stepUp = stepUp;
         move.stepDown = stepDown;
