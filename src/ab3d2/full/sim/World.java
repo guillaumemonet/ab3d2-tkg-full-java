@@ -238,27 +238,10 @@ public final class World {
             light.frame(player.zone);
         }
 
-        // Un objet encore au sol VERROUILLE les portes dont il tient la cle : ramasser, c'est
-        // ouvrir.
-        // Anim_DoorAndLiftLocks_l est UN SEUL LONG, et les deux routines n'en lisent pas la
-        // meme moitie : DoorRoutine fait « move.w Anim_DoorAndLiftLocks_l,d5 », soit le mot
-        // FORT, et LiftRoutine « move.w anim_LiftOnlyLocks_w,d5 », soit le mot FAIBLE qui le
-        // suit. Donner le long entier aux portes revenait a les verrouiller avec les cles des
-        // ascenseurs, et a ne verrouiller aucun ascenseur.
-        int verrous = objects.run(player, tap) | aliens.doorLocks();
-        anims.doorLocks = (verrous >>> 16) & 0xFFFF;
-        anims.liftLocks = verrous & 0xFFFF;
+        player.floorDamage();                          // les sols qui rongent (dosomething, au balayage)
 
-        shots.tempFrames = 1;
-        if (shots.fire(player, objects.inventory, gun, in.fire, in.aim / 100f)) {
-            weapon.fire();                             // newplayershoot.s:165, quand la balle PART
-        }
-        shots.update();                                // le vol des balles
-
-        aliens.tempFrames = 1;
-        aliens.run(player);                            // l'IA, apres les balles
-
-        player.floorDamage();                          // les sols qui rongent
+        // Plr1_Use (hires.s:2263), AVANT objmoveanim : les degats recus s'appliquent, avec
+        // leur tirage GetRand pour la secousse.
         int hurt = player.applyDamage(objects.inventory, nav);
         if (hurt != 0) {
             // hires.s:2308 : le cri du joueur touche.
@@ -267,10 +250,40 @@ public final class World {
             sfx.here(19, 60, 0, 0);                    // le cri
         }
 
+        // objmoveanim, dans l'ordre de l'exe (source_4000/newanims:806-819, exe $41170e-
+        // $411736) : BACKSFX, Player1Shot, ObjectHandler, DoorRoutine, LiftRoutine,
+        // brightanim. Le bruit d'ambiance tire au hasard AVANT les tirs et l'IA.
         anims.playerZone = player.zone;
         anims.playerSpaceTap = tap;
         anims.tempFrames = 1;
-        anims.run();                                   // les ascenseurs, puis les portes
+        anims.ambience();                              // bsr BACKSFX (exe $41170e)
+
+        shots.tempFrames = 1;
+        if (shots.fire(player, objects.inventory, gun, in.fire, in.aim / 100f)) { // bsr Player1Shot
+            weapon.fire();                             // newplayershoot.s:165, quand la balle PART
+        }
+
+        // bsr ObjectHandler (exe $41171a). L'exe fait UNE passe sur la liste des objets, dans
+        // l'ordre du niveau, ou objets, balles et monstres sont intercales ; ici ce sont
+        // encore trois passes (objets, balles, monstres), faute d'un pas par monstre dans
+        // Aliens.
+        // Un objet encore au sol VERROUILLE les portes dont il tient la cle : ramasser, c'est
+        // ouvrir.
+        // Anim_DoorAndLiftLocks_l est UN SEUL LONG, et les deux routines n'en lisent pas la
+        // meme moitie : DoorRoutine fait « move.w Anim_DoorAndLiftLocks_l,d5 », soit le mot
+        // FORT, et LiftRoutine « move.w anim_LiftOnlyLocks_w,d5 », soit le mot FAIBLE qui le
+        // suit. Donner le long entier aux portes revenait a les verrouiller avec les cles des
+        // ascenseurs, et a ne verrouiller aucun ascenseur.
+        int verrous = objects.run(player, tap);
+        shots.update();                                // le vol des balles
+
+        aliens.tempFrames = 1;
+        aliens.run(player);                            // l'IA, apres les balles
+        verrous |= aliens.doorLocks();                 // or.l DoorsHeld,DoorLocks, pendant la passe
+        anims.doorLocks = (verrous >>> 16) & 0xFFFF;
+        anims.liftLocks = verrous & 0xFFFF;
+
+        anims.doorsAndLifts();                         // bsr DoorRoutine ; bsr LiftRoutine
         player.floorSpd = anims.playerFloorSpd;        // le sol qui se derobe sous les pieds
 
         // objmoveanim de 1996 (source_4000/newanims.s:819, exe $411736) : bsr brightanim a

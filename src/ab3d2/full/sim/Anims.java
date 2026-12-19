@@ -274,6 +274,19 @@ public final class Anims {
      */
     public void run() {
         backSfx();
+        doorsAndLifts();
+    }
+
+    /**
+     * BACKSFX seul : dans objmoveanim, il passe AVANT les tirs du joueur et ObjectHandler
+     * (exe $41170e), et son tirage {@code GetRand} avec lui.
+     */
+    public void ambience() {
+        backSfx();
+    }
+
+    /** DoorRoutine puis LiftRoutine (exe $41171e-$411732), apres ObjectHandler. */
+    public void doorsAndLifts() {
         doorRoutine();
         playerFloorSpd = 0;                            // move.w #0,Plr1_FloorSpd_w
         liftRoutine();
