@@ -183,6 +183,10 @@ public final class Aliens {
     private final List<String> levelMessages;
     /** Nombre d'emplacements gardes pour les aliens engendres a la mort d'un gros. */
     private static final int SPAWN_POOL = 10;
+    /** NUM_ALIEN_SHOT_DATA (defs.i:364) : les entrees du pool de tir des aliens. */
+    private static final int NUM_ALIEN_SHOT_DATA = 20;
+    /** AI_OtherAlienDataPtrs_vl : les emplacements des engendres, dans l'ordre de la table. */
+    private final List<Alien> pool = new ArrayList<>();
 
     /**
      * Le registre a2 qu'{@code Obj_DoCollision} herite de son appelant sans jamais l'initialiser
@@ -286,27 +290,30 @@ public final class Aliens {
             a.displayText = o.message();
             list.add(a);
         }
-        // AI_OtherAlienDataPtrs_vl : emplacements libres pour les aliens ENGENDRES a la mort
-        // d'un gros (SplatType >= NUM_BULLET_DEFS).
-        // AI_OtherAlienDataPtrs_vl suit le pool de tir des aliens dans la table : leurs
-        // points sont donc ceux de ces emplacements-la.
+        // AI_OtherAlienDataPtrs_vl : les emplacements des aliens ENGENDRES a la mort d'un gros
+        // (SplatType >= NUM_BULLET_DEFS). hires.s:398 le pose VINGT entrees apres le debut du pool
+        // de tir des aliens (NUM_ALIEN_SHOT_DATA), et ai_JustDied commence par NEXT_OBJ puis
+        // avance de deux entrees (ENT_NEXT_2) : chaque emplacement est precede de son auxiliaire.
+        // Ce sont donc les rangs alienShotEntity + 21, 23, ... 39 ; leurs points sont les leurs.
         for (int i = 0; i < SPAWN_POOL; i++) {
-            Alien a = new Alien();
-            a.index = idx++;
-            int slot = data.alienShotEntity() + SPAWN_POOL + i;
-            if (slot >= 0 && slot < data.entities().size()) {
-                a.point = data.entities().get(slot).point();
+            int slot = data.alienShotEntity() + NUM_ALIEN_SHOT_DATA + 1 + 2 * i;
+            if (slot < 0 || slot >= data.entities().size()) {
+                break;
             }
-            a.zone = -1;
+            Level.Entity o = data.entities().get(slot);
+            Alien a = new Alien();
+            a.index = slot;                            // son rang dans la table
+            a.point = o.point();
+            a.zone = -1;                               // libre au depart
+            a.hitPoints = o.hitPoints() & 0xFF;
             a.alive = false;
             list.add(a);
+            pool.add(a);
+            idx = Math.max(idx, slot + 1);
         }
         alienAtRank = new Alien[Math.max(idx, data.entities().size()) + 1];
         for (Alien a : list) {
-            int r = a.alive ? a.index : data.alienShotEntity() + SPAWN_POOL + (a.index - data.entities().size());
-            if (r >= 0 && r < alienAtRank.length) {
-                alienAtRank[r] = a;
-            }
+            alienAtRank[a.index] = a;
         }
         work = new Work[idx + 1];
         damageAccum = new int[idx + 1];                // CLRDAM : a zero au chargement, et la
@@ -1353,35 +1360,51 @@ public final class Aliens {
         if (def == null) {
             return;
         }
-        int spawned = 0;
-        for (Alien a : list) {
-            if (spawned >= 3) {
-                return;                                // move.w #2,d7 : trois au total
+        // ai.s:208-259 (= exe) : trois essais d'engendrement (d7 = 2), mais DIX emplacements
+        // examines au total (d3 = 9, jamais remis) et SEULEMENT dans le pool. Un emplacement
+        // est libre si sa zone est negative OU si ses points de vie sont nuls (un engendre en
+        // train de mourir). Apres un engendrement on reteste le MEME emplacement.
+        int k = 0;                                     // move.l AI_OtherAlienDataPtrs_vl,a2 ; NEXT_OBJ a2
+        int d3 = 9;                                    // move.w #9,d3
+        for (int d7 = 2; d7 >= 0; d7--) {              // move.w #2,d7 ... dbra d7,.spawn_loop
+            while (true) {                             // .find_one_free
+                if (k >= pool.size()) {
+                    return;                            // (au-dela du pool : rien n'est porte)
+                }
+                Alien a = pool.get(k);
+                if (a.zone < 0 || (a.hitPoints & 0xFF) == 0) {
+                    break;                             // blt.s / beq.s .found_one_free
+                }
+                k++;                                   // adda.w #ENT_NEXT_2,a2
+                if (--d3 < 0) {                        // dbra d3,.find_one_free
+                    return;                            // bra .cant_shoot
+                }
             }
-            if (a.alive && a.zone >= 0) {
-                continue;                              // .find_one_free
-            }
+            Alien a = pool.get(k);                     // .found_one_free
             a.alive = true;
-            a.type = type;
-            a.hitPoints = def.hitPoints() & 0xFF;
-            a.damageTaken = 0;
-            a.x = parent.x;
-            a.z = parent.z;
-            a.height = parent.height;
-            a.zone = parent.zone;
-            a.upperZone = parent.upperZone;
+            a.hitPoints = def.hitPoints() & 0xFF;      // move.b AlienT_HitPoints_w+1(a4),EntT_HitPoints_b(a2)
+            a.type = type;                             // move.b Anim_SplatType_w,EntT_Type_b(a2)
+            a.displayText = -1;                        // move.b #-1,EntT_DisplayText_w(a2) : mot negatif
+            a.x = parent.x;                            // move.l d0,(a1,d4.w*8)
+            a.z = parent.z;                            // move.l d1,4(a1,d4.w*8)
+            a.height = parent.height;                  // move.w 4(a0),4(a2)
+            a.zone = parent.zone;                      // move.w ObjT_ZoneID_w(a0),ObjT_ZoneID_w(a2)
+            a.auxZone = -1;                            // move.w #-1,ObjT_ZoneID_w+ENT_PREV(a2)
             a.currentCPt = parent.currentCPt;
             a.targetCPt = parent.currentCPt;
             a.team = -1;                               // move.b #-1,EntT_TeamNumber_b
             a.angle = parent.angle;
             a.mode = 0;
             a.whichAnim = 0;
-            a.timer1 = 0;
             a.timer2 = 0;
+            a.damageTaken = 0;
+            a.timer1 = 0;
+            a.impactX = 0;                             // move.w #0,EntT_ImpactX_w(a2)
+            a.impactZ = 0;                             // move.w #0,EntT_ImpactZ_w(a2)
             a.doorsHeld = parent.doorsHeld;
-            a.seePlayer = false;
-            a.velocityY = 0;
-            spawned++;
+            a.upperZone = parent.upperZone;            // move.b ShotT_InUpperZone_b(a0),...(a2)
+            // Ni AI_Damaged_vw, ni le workspace d'animation, ni ObjT_SeePlayer_b, ni
+            // EntT_VelocityY_w ne sont touches : l'emplacement garde ceux de son occupant precedent.
         }
     }
 
