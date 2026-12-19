@@ -247,7 +247,10 @@ public final class AlienTest {
         int reacted = 0;
         int alienShots = 0;
         int auxFrames = 0;
-        for (int f = 0; f < 300; f++) {
+        // Six cents images : en 1996 ai_CheckForDark compare le POINT de l'alien a la zone du
+        // joueur, si bien que le tirage « noir » a lieu meme dans sa zone, et chaque echec rearme
+        // le delai de reaction. Les aliens reagissent donc plus lentement qu'avant.
+        for (int f = 0; f < 600; f++) {
             p.beginFrame(1);
             al.run(p);
             for (Aliens.Alien a : list) {              // graphique auxiliaire (eclats de tir)

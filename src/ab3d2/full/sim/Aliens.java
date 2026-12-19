@@ -784,8 +784,14 @@ public final class Aliens {
         lookForPlayer(a, p);
         a.whichAnim = 0;
         if (a.seePlayer && checkInFront(a, p) != 0) {
-            a.timer1 = s16(a.timer1 - tempFrames);
-            if (a.timer1 <= 0 && checkForDark(a, p) != 0) {
+            a.timer1 = s16(a.timer1 - tempFrames);     // sub.w d0,ObjTimer(a0) ; bgt.s .notreacted
+            if (a.timer1 > 0) {
+                a.angle = s16(a.angle + animFacing);   // .notreacted
+                return;
+            }
+            // Dans le noir, retour a .nosee, qui REARME le delai de reaction : un seul tirage par
+            // periode (source_4000/airoutine.s:689-691, exe $417858-$41785e ; ai.s:649-651).
+            if (checkForDark(a, p) != 0) {             // bsr CHECKFORDARK ; tst.b d0 ; beq.s .nosee
                 boolean attack;
                 if (flyABit || responseMode == 2 || responseMode == 5) {
                     attack = true;
@@ -796,15 +802,13 @@ public final class Aliens {
                     a.timer2 = 0;
                     a.mode = 1;
                     a.whichAnim = 1;
-                } else {
-                    storePlayerPosition(a, p);         // il le voit mais ne peut pas l'atteindre
-                    a.timer1 = reactionTime;
+                    a.angle = s16(a.angle + animFacing);
+                    return;
                 }
+                storePlayerPosition(a, p);             // il le voit mais ne peut pas l'atteindre
             }
-            a.angle = s16(a.angle + animFacing);
-            return;
         }
-        a.timer1 = reactionTime;
+        a.timer1 = reactionTime;                       // .nosee : move.w REACTIONTIME,ObjTimer(a0)
         a.angle = s16(a.angle + animFacing);
     }
 
@@ -1581,9 +1585,16 @@ public final class Aliens {
         return muls(d0, d3) + muls(d1, d4) > 0 ? 0xFF : 0;
     }
 
-    /** ai_CheckForDark : dans une pièce sombre, le joueur peut passer inaperçu. */
+    /**
+     * ai_CheckForDark : dans une pièce sombre, le joueur peut passer inaperçu.
+     *
+     * <p>Le jeu compare le NUMERO DE POINT de l'alien, {@code (a0)}, au numero de zone du
+     * joueur, {@code (a3)} avec a3 = Plr1_ZonePtr_l (source_4000/airoutine.s:1791-1795, exe
+     * $418606-$418612 ; ai.s:1667-1671) : le tirage « noir » a donc lieu presque toujours, meme
+     * dans la zone du joueur. C'est la regle de 1996.
+     */
     private int checkForDark(Alien a, PlayerSim p) {
-        if (p.zone != a.zone) {
+        if (s16(a.point) != s16(p.zone)) {            // move.w (a0),d0 ; cmp.w d1,d0 ; beq.s NOTINDARK
             int d0 = nav.rand() & 31;
             if (s16(d0) < s16(roomBright(p))) {
                 return 0;                              // il est dans le noir
@@ -1609,7 +1620,10 @@ public final class Aliens {
                 break;
             }
             n++;
-            int v = i * 4 < br.length ? br[i * 4] : 0;
+            // move.w (a1)+,d2 : des mots CONSECUTIFS a partir du debut du secteur (quatre par
+            // point dans CurrentPointBrights), et non le premier mot de chaque point
+            // (source_4000/hires.s:2505-2518, findaverage).
+            int v = i < br.length ? br[i] : 0;
             if (v < 0) {
                 v = -v;
             }
