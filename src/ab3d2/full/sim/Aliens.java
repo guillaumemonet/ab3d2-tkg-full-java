@@ -673,9 +673,8 @@ public final class Aliens {
             a.borTimer = s16(a.borTimer - 1);
             if (a.borTimer <= 0) {                     // il tourne en rond : nouveau but au hasard
                 getRoomCPt(a);
-                int t = randomReachableCPt(a);
-                a.targetCPt = t;
-                a.borTimer = 50;
+                randomReachableCPt(a);                 // pose EntT_TargetControlPoint_w
+                a.borTimer = 50;                       // .okaway2 : move.w #50,(a1)
             }
         }
 
@@ -694,16 +693,21 @@ public final class Aliens {
         if ((byte) a.team >= 0 && a.team < teamWork.length) {
             Work tw = teamWork[a.team];
             if (tw.seenBy >= 0) {
-                if (a.index == tw.seenBy) {
+                if (s16(a.point) == s16(tw.seenBy)) {      // move.w (a0),d0 ; cmp.w AI_WorkT_SeenBy_w(a2),d0
                     tw.seenBy = -1;
                 } else {
                     Work w = work[a.index];
-                    w.damageDone = 0;
-                    w.damageTaken = 0;
+                    w.damageDone = 0;                  // move.w #0,AI_WorkT_DamageDone_w(a1)
+                    w.damageTaken = 0;                 // move.w #0,AI_WorkT_DamageTaken_w(a1)
+                    // move.l (a2),(a1) ... move.l 12(a2),12(a1) : le bloc d'equipe ENTIER, ce qui
+                    // recouvre aussi SeenBy et les deux mots de degats juste remis a zero.
                     w.lastX = tw.lastX;
                     w.lastY = tw.lastY;
                     w.lastZone = tw.lastZone;
                     w.lastCPt = tw.lastCPt;
+                    w.seenBy = tw.seenBy;
+                    w.damageDone = tw.damageDone;
+                    w.damageTaken = tw.damageTaken;
                     a.targetCPt = w.lastCPt;
                     w.lastZone = -1;
                     seen = true;
@@ -731,9 +735,7 @@ public final class Aliens {
             yesRand = nav.onlySee;
         }
         if (yesRand) {
-            d0 = randomReachableCPt(a);
-            a.targetCPt = d0;
-            d0 = nav.nextCPt(a.currentCPt, a.targetCPt, flyABit);
+            d0 = randomReachableCPt(a);                // .yes_rand : d0 = le dernier GetNextCPt
         }
         middleCPt = d0;
 
@@ -827,21 +829,30 @@ public final class Aliens {
         a.angle = s16(a.angle + animFacing);
     }
 
-    /** Tire un point de contrôle au hasard, en cherchant jusqu'à 8 fois un but ATTEIGNABLE. */
+    /**
+     * Tire un point de contrôle au hasard, en cherchant jusqu'à 8 fois un but ATTEIGNABLE
+     * (.try_again, source_4000/airoutine.s ; ai.s:376-410 et 491-519, = exe).
+     *
+     * <p>Le but est ecrit dans {@code EntT_TargetControlPoint_w} a chaque essai, et la boucle
+     * rend dans d0 le resultat du DERNIER GetNextCPt. Apres huit echecs le but reste donc le
+     * dernier point essaye (le « + 1 » n'est calcule que pour l'essai suivant) et d0 vaut le
+     * point courant ou $7f.
+     */
     private int randomReachableCPt(Alien a) {
-        int d1 = randomCPt();
-        for (int d7 = 7; d7 >= 0; d7--) {
-            a.targetCPt = d1;
-            int d0 = nav.nextCPt(a.currentCPt, d1, flyABit);
+        int d1 = randomCPt();                          // jsr GetRand ; divs ; swap d1
+        int d0 = 0;
+        for (int d7 = 7; d7 >= 0; d7--) {              // move.w #7,d7
+            a.targetCPt = d1;                          // .try_again : move.w d1,TargCPt(a0)
+            d0 = nav.nextCPt(a.currentCPt, d1, flyABit); // jsr GetNextCPt
             if ((short) d0 != (short) a.currentCPt && (byte) d0 != Nav.NO_WAY) {
-                return d1;
+                return d0;                             // bne.s .okaway2
             }
-            d1 = s16(a.targetCPt + 1);
-            if (d1 >= nav.count) {
+            d1 = s16(a.targetCPt + 1);                 // .plus_again
+            if (d1 >= nav.count) {                     // cmp.w NumCPts,d1 ; blt .no_bin
                 d1 = 0;
             }
-        }
-        return d1;
+        }                                              // dbra d7,.try_again
+        return d0;
     }
 
     /**
@@ -1690,7 +1701,7 @@ public final class Aliens {
             tw.lastY = w.lastY;
             tw.lastZone = p.zone;
             tw.lastCPt = w.lastCPt;
-            tw.seenBy = a.index;
+            tw.seenBy = a.point;                       // move.w (a0),AI_WorkT_SeenBy_w(a2)
         }
     }
 
