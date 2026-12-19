@@ -61,8 +61,6 @@ public final class World {
      */
     public ZoneLight light;
 
-    /** Anim_Timer_w : le compte a rebours du clignotement, decremente a chaque image. */
-    private int brightTimer;
     public final Messages messages = new Messages();
 
     /** L'arme en main. */
@@ -212,7 +210,6 @@ public final class World {
      */
     public void frame(Input in) {
         frame++;
-        brightTimer--;                                 // Anim_Timer_w, au balayage
 
         // L'action se prend au FRONT montant : rester appuye n'actionne qu'une fois.
         boolean tap = in.action && !previousAction;
@@ -276,11 +273,13 @@ public final class World {
         anims.run();                                   // les ascenseurs, puis les portes
         player.floorSpd = anims.playerFloorSpd;        // le sol qui se derobe sous les pieds
 
-        // newanims.s:801 : une image sur cinq, les sequences de clignotement avancent. Elles
-        // touchent la table de DEPART, donc leur effet n'arrive qu'a l'image suivante.
-        if (light != null && brightTimer <= 0) {
-            light.tick();
-            brightTimer = 5;                           // move.w #5,Anim_Timer_w
+        // objmoveanim de 1996 (source_4000/newanims.s:819, exe $411736) : bsr brightanim a
+        // CHAQUE image, apres les portes et les ascenseurs. Rebuilt ne l'appelait qu'une fois
+        // sur cinq (Anim_Timer_w decompte au balayage, « was 2 AL »). Le animtimer de 1996
+        // (exe $41173a-$411760) ne sert plus qu'a echanger RipTear et otherrip, que rien ne lit.
+        // Les sequences touchent la table de DEPART : leur effet arrive a l'image suivante.
+        if (light != null) {
+            light.tick();                              // bsr brightanim
         }
 
         // Plr1_Use puis objmoveanim (hires.s:1668 et 1724) : l'arme en main se repose

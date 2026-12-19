@@ -14,8 +14,9 @@ package ab3d2.full.sim;
  *       tous, et aucune lumiere mobile ne se verrait jamais ;</li>
  *   <li>{@link #tick} ({@code brightanim}) fait avancer les sept sequences de clignotement.
  *       Il ne touche pas la table de l'image en cours mais celle de DEPART, de sorte que son
- *       effet n'arrive qu'a l'image suivante. L'original l'appelle apres les portes et les
- *       ascenseurs, <b>une image sur cinq</b> ({@code Anim_Timer_w}, newanims.s:801).</li>
+ *       effet n'arrive qu'a l'image suivante. L'exe de 1996 l'appelle apres les portes et les
+ *       ascenseurs, <b>a chaque image</b> ({@code objmoveanim}, exe $411736) ; Rebuilt ne le
+ *       faisait plus qu'une image sur cinq.</li>
  * </ul>
  *
  * <p>Un niveau peut se jouer sans : laisser le champ a {@code null} et rien ne clignote.
