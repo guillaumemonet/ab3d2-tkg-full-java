@@ -152,6 +152,9 @@ public final class Shell {
         if (mode != Mode.GAME || session == null) {
             return;
         }
+        if (back) {
+            session.back();
+        }
         session.frame(in, dessiner);
         if (session.done()) {
             // La suite de Game_Start : l'inventaire n'est emporte que si le niveau a ete fini,
@@ -206,7 +209,7 @@ public final class Shell {
             return story.argb(rang);
         }
         if (mode == Mode.GAME && session != null) {
-            return 0xFF000000 | session.palette().at(rang);
+            return session.argb(rang);
         }
         return 0xFF000000 | menu.palette().at(rang, menu.fade());
     }

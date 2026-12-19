@@ -37,6 +37,8 @@ public final class Session {
         PLAYING,
         /** Le niveau est fini : l'image est figee, la musique finit de se jouer. */
         ENDING,
+        /** Le niveau P est gagne : l'epilogue defile ({@code ENDGAMESCROLL}), jusqu'a Echap. */
+        EPILOGUE,
         /** La musique s'est tue : il n'y a plus rien a faire ici. */
         OVER
     }
@@ -48,6 +50,9 @@ public final class Session {
 
     private Phase phase = Phase.PLAYING;
     private Campaign.Outcome outcome;
+
+    /** L'epilogue, monte quand le niveau P est gagne. */
+    private Epilogue epilogue;
 
     /** Le pas de la dematerialisation pour l'image en cours, ou -1 si l'image est nette. */
     private int shimmerFrame = -1;
@@ -130,6 +135,7 @@ public final class Session {
         switch (phase) {
             case PLAYING -> jouer(in, dessiner);
             case ENDING -> finir();
+            case EPILOGUE -> viewer.epilogueFrame(epilogue.frame());
             default -> { }
         }
     }
@@ -167,8 +173,34 @@ public final class Session {
     /** {@code playwelldone} / {@code playgameover} : l'image est figee, la musique court. */
     private void finir() {
         if (viewer.endMusicFrame()) {
+            // wevewon, apres playwelldone (exe $40c416) : cmp.b #'n',mors ; bne.s wevelost ;
+            // cmp.w #16,MAXLEVEL ; bne.s wevelost ; jmp ENDGAMESCROLL.
+            if (outcome == Campaign.Outcome.WON && campaign.level() == Campaign.LEVELS) {
+                epilogue = new Epilogue();
+                viewer.epilogueMusic();                // move.l LEVELMUSIC,mt_data ; clr.b UseAllChannels ; jsr mt_init
+                phase = Phase.EPILOGUE;
+                return;
+            }
             phase = Phase.OVER;
         }
+    }
+
+    /**
+     * Echap. L'exe ne revient jamais d'{@code ENDGAMESCROLL} : l'Amiga demandait un
+     * redemarrage. Ici Echap en sort, et la partie repart du niveau A, comme le portage.
+     */
+    public void back() {
+        if (phase == Phase.EPILOGUE) {
+            phase = Phase.OVER;
+        }
+    }
+
+    /** La couleur d'un rang, dans la palette qui vaut pour la phase courante. */
+    public int argb(int rang) {
+        if (phase == Phase.EPILOGUE) {
+            return epilogue.argb(rang);
+        }
+        return 0xFF000000 | palette().at(rang);
     }
 
     /**
@@ -176,6 +208,9 @@ public final class Session {
      * dematerialisation est en cours.
      */
     public byte[] pixels() {
+        if (phase == Phase.EPILOGUE) {
+            return epilogue.pixels();
+        }
         byte[] brut = viewer.screen().pixels();
         return shimmerFrame < 0 ? brut : shimmer.apply(brut, shimmerFrame);
     }

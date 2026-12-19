@@ -138,9 +138,10 @@ public final class Campaign {
      * La suite de {@code wevewon}, apres que la musique s'est tue : le seizieme niveau ramene au
      * premier.
      *
-     * <p>« back to the start for now :( », dit le commentaire d'origine — l'ecran de victoire
-     * ({@code ENDGAMESCROLL}) n'a jamais ete ecrit : la routine se termine par un {@code rts}
-     * precede de « better than blundering ».
+     * <p>« back to the start for now :( », dit le commentaire de Rebuilt, qui avait retire
+     * l'epilogue. En 1996, {@code ENDGAMESCROLL} existe et se joue apres la musique de victoire
+     * du niveau P (exe $40c416 → $40c454) : c'est {@code Session} qui le montre, et l'on ne
+     * revient ici qu'une fois qu'Echap l'a quitte.
      */
     public void wrapIfFinished() {
         if (levelCounter == LEVELS) {                      // cmp.w #NUM_LEVELS,...

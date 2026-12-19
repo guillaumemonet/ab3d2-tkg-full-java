@@ -183,6 +183,26 @@ public final class Viewer {
      */
     private Music fin;
 
+    /**
+     * {@code ENDGAMESCROLL} : la musique du NIVEAU repart du debut, sur sa seule voie
+     * ({@code move.l LEVELMUSIC,mt_data ; clr.b UseAllChannels ; jsr mt_init}).
+     */
+    public void epilogueMusic() {
+        fin = null;
+        if (music != null) {
+            music.useAllChannels = false;              // clr.b UseAllChannels
+            music.init(paula);                         // jsr mt_init
+        }
+    }
+
+    /** Une image de l'epilogue : la musique avance si {@code tick} (fadeupp : jsr mt_music). */
+    public void epilogueFrame(boolean tick) {
+        if (tick && music != null && playMusic) {
+            music.tick(paula);
+        }
+        speaker.pump();
+    }
+
     /** Arme la musique de fin ; {@code null} la coupe. */
     public void endMusic(byte[] module) {
         if (module == null) {
