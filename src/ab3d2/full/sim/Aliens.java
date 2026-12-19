@@ -739,11 +739,13 @@ public final class Aliens {
 
         newx = nav.x(d0);
         newz = nav.z(d0);
-        // Frétillement pseudo-aléatoire autour du point (pour ne pas marcher en file indienne).
-        int w = setw(0, s16(d0 << 2) + s16(a.index));
-        w = muls(w, 0x1347) & 4095;
-        int wobX = sinCos.value(w * 2) << 4;
-        int wobZ = sinCos.value(w * 2 + 2048 * 2) << 4;
+        // Frétillement pseudo-aléatoire autour du point (pour ne pas marcher en file indienne),
+        // tire du POINT de l'alien ; le cosinus est lu 2048 OCTETS plus loin, un quart de tour
+        // (source_4000/airoutine.s:565-580, exe $4176ac-$4176de ; ai.s:527-542).
+        int w = setw(0, s16(d0 << 2) + s16(a.point)); // asl.w #2,d0 ; add.w (a0),d0
+        w = muls(w, 0x1347) & 4095;                    // muls #$1347,d0 ; and.w #4095,d0
+        int wobX = sinCos.value(w * 2) << 4;           // move.w (a1,d0.w*2),d1 ; ext.l ; asl.l #4
+        int wobZ = sinCos.value(w * 2 + 2048) << 4;    // move.l #SineTable+2048,a1 ; move.w (a1,d0.w*2),d2
         newx = s16(newx + (wobX >> 16));
         newz = s16(newz + (wobZ >> 16));
 
