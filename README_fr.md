@@ -29,7 +29,13 @@ Télécharger `AlienBreed3D2-TKG-Full-<version>-windows.zip` dans les
 
 Télécharger `AlienBreed3D2-TKG-Full-<version>-android.apk` dans les
 [Releases](https://github.com/guillaumemonet/ab3d2-tkg-full-java/releases/latest) et l'ouvrir sur le téléphone
-(Android 8 ou plus récent ; autoriser l'installation depuis cette source).
+(Android 8 ou plus récent ; autoriser l'installation depuis cette source). On joue en paysage, sur
+un pad tactile habillé en Amiga 1200 autour de l'image : la croix à gauche (un interrupteur en
+haut à gauche la change en stick flottant) avec STEP L et JUMP dessous, FIRE, USE, RUN et WEAPON à
+droite avec STEP R et ESC dessous, OPTIONS en haut à droite. OPTIONS ouvre les réglages par-dessus
+le jeu, mis en attente : le thème du pad (Amiga 1200, Workbench 1.3, CD32, Copper néon, boutons
+transparents sur une image plein écran), sa taille et son opacité, le rendu. Retour les referme.
+Une manette ou un clavier marchent aussi ; le pad tactile s'efface quand on joue à la manette.
 
 ### Depuis les sources (PC)
 
@@ -160,8 +166,8 @@ Environ **41 300 lignes** de Java, réparties ainsi :
 | `sound` | 7 | 2 355 | le moteur audio Paula, le lecteur de musique, le mélangeur |
 | `menu` | 8 | 1 502 | le menu : le feu, la police, les pages, les sauvegardes |
 | `boot` | 3 | 522 | les disquettes : montées en mémoire depuis les images `.adf` (`AdfVolume`, avec le kit) |
-| `view` | 10 | 2 328 | la fenêtre, la boucle, la prise d'image |
-| `android` | 3 | 705 | la surface, les doigts, l'`AudioTrack` |
+| `view` | 10 | 2 328 | la boucle sur l'affichage du kit, la fenêtre, la prise d'image |
+| `android` | 2 | 705 | l'écran de jeu du kit, l'`AudioTrack` |
 | racine | 36 | 8 090 | `M68k`, les lecteurs d'octets, et les **36 vérificateurs** |
 
 ---
@@ -171,13 +177,23 @@ Environ **41 300 lignes** de Java, réparties ainsi :
 ```bash
 ./gradlew game                   # le menu, puis le jeu
 ./gradlew game -Plevel=c         # tout de suite un niveau, sans passer par le menu
-./gradlew game -Pscale=4         # une fenêtre plus grande
 ./gradlew game -Pmute            # sans le son
 ```
 
 Au premier lancement, s'il ne trouve pas les données, le jeu **propose** d'aller chercher les
 cinq disquettes chez [Dream17](https://dream17.abime.net), le site de préservation du catalogue
 Amiga de Team17. Rien n'est téléchargé sans un oui explicite.
+
+Le jeu s'affiche dans la fenêtre d'[amiga-port-kit](https://github.com/guillaumemonet/amiga-port-kit)
+(OpenGL, LWJGL 3), dans le rendu choisi dans les Options : pixels nets, lissé, lignes de balayage
+ou écran cathodique. Il tourne à 50 images par seconde, comme sur un Amiga PAL : sur un écran à un
+multiple de 50 Hz il suit l'écran, à 60 Hz il avance 5 fois toutes les 6 images, toujours calé
+sur l'écran.
+
+L'écran **Options** du lanceur (cliquer sur « Options » ou appuyer sur O pendant le logo) choisit
+fenêtre ou plein écran, l'écran et sa résolution, la taille de la fenêtre, le rendu,
+l'agrandissement, pixels carrés ou image 4:3, le rythme et les manettes ; les choix sont gardés
+dans `~/.amiga-ports/ab3d2-tkg/display.properties`.
 
 Dans le menu : **haut** et **bas** pour choisir, **ENTRÉE** pour valider, **ÉCHAP** pour
 reculer.
@@ -193,6 +209,13 @@ reculer.
 | **C** | s'accroupir |
 | **F** | actionner — la touche qui ouvre les portes à serrure |
 | **1**–**9** | changer d'arme |
+| **F11** ou **ALT** + **ENTRÉE** | plein écran |
+| **F12** | rendu suivant : pixels nets, lissé, lignes de balayage, écran cathodique |
+
+Les manettes marchent dès qu'on les branche (Xbox, PlayStation, 8BitDo…) : stick ou croix pour
+marcher et tourner, A pour tirer (et valider dans le menu), B pour actionner, X pour courir, Y
+pour l'arme suivante, LB / RB pour les pas de côté, Select pour sauter, Start pour reculer dans le
+menu.
 
 Deux réglages d'éclairage, pour voir ce que le dégradé apporte : `-Psimple` éteint celui des
 murs, `-Pflatshade` celui des sols.
@@ -201,7 +224,7 @@ murs, `-Pflatshade` celui des sols.
 ./gradlew shot -Plevel=o -Pzone=55 -Pangle=7168 -Pframes=30 -Pout=une_image.png
 ./gradlew shot -Pshimmer=5       # la même image, en train de se dématérialiser
 ./gradlew menuShot -Pframes=120  # une image du menu (le texte n'arrive qu'à la 35e)
-./gradlew play -Plevel=c         # la simulation seule, vue de dessus
+./gradlew play -Plevel=c         # la simulation seule, vue de dessus (au clavier)
 ```
 
 ---
@@ -221,26 +244,29 @@ les disquettes et propose de les importer ou de les télécharger depuis Dream17
 
 La release Android se construit avec le plugin Android Gradle, comme les autres portages du
 studio : `android/` compile le jeu commun de `src/` (sans la fenêtre, le son et les captures du
-bureau) avec sa couche tactile, et l'activité de démarrage du kit passe en premier. La release
+bureau) dans l'écran de jeu du kit, et l'activité de démarrage du kit passe en premier. La release
 est signée si `android/keystore.properties` existe.
 
 ### Ce qui rend l'Android possible
 
 Rien, dans le jeu, ne connaît sa plateforme. `render`, `sim`, `level` et `menu`
 n'importent que `java.*` (`boot` y ajoute la lecture des disquettes du kit, en Java pur), et `view.Shell` prend une intention par image et rend un tampon
-d'octets. Il ne reste à écrire, par plateforme, que trois choses :
+d'octets ; `view.KitGame` confie ce tampon à l'affichage
+d'[amiga-port-kit](https://github.com/guillaumemonet/amiga-port-kit) et fait de sa manette logique l'intention du joueur. Il ne
+reste à écrire, par plateforme, que trois choses :
 
 | | Windows | Android |
 | --- | --- | --- |
-| montrer l'image | `BufferedImage` + Swing | `Bitmap` + `SurfaceView` |
-| lire les commandes | clavier | stick virtuel, glisser pour viser |
+| montrer l'image | `KitWindow` du kit (OpenGL) | `GameScreen` du kit (OpenGL ES) |
+| lire les commandes | clavier, manettes | pad tactile, manettes |
 | pousser le son | `javax.sound` | `AudioTrack` |
 
 Le `classes.dex` de l'APK contient **209 classes du jeu et pas une seule référence** à AWT, à
 Swing ou à `javax.sound`. C'est la preuve que la séparation tient.
 
-Sur Android, le pouce gauche pose un **stick qui naît là où on le pose** — on joue sans
-regarder ses pouces — et le pouce droit tourne et vise au glissement, comme une souris.
+Sur Android, le pad tactile est celui du kit, commun à tous les portages du studio : une croix
+ou un stick pour marcher et tourner, de gros boutons ronds à droite, habillés en console autour de
+l'image.
 
 ---
 

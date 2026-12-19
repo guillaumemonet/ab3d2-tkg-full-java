@@ -8,22 +8,25 @@ import ab3d2.full.sim.ObjectRuntime;
 import ab3d2.full.sim.Shots;
 import ab3d2.full.sim.World;
 
-import javax.swing.JFrame;
-import javax.swing.JPanel;
-import javax.swing.Timer;
 import java.awt.BasicStroke;
 import java.awt.Color;
-import java.awt.Dimension;
 import java.awt.Font;
-import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
-import java.awt.event.KeyAdapter;
-import java.awt.event.KeyEvent;
+import java.awt.image.BufferedImage;
+import java.awt.image.DataBufferInt;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
+
+import fr.eloane.kit.display.Frame;
+import fr.eloane.kit.display.Game;
+import fr.eloane.kit.display.Geometry;
+import fr.eloane.kit.display.Pad;
+import fr.eloane.kit.display.desktop.KitWindow;
+
+import static org.lwjgl.glfw.GLFW.*;
 
 /**
  * De quoi JOUER la simulation, vue de dessus.
@@ -31,6 +34,8 @@ import java.util.List;
  * <p>Ce n'est pas le rendu du jeu — celui-la reste a porter — mais c'est ce qui manquait pour
  * essayer la simulation autrement qu'en lisant des chiffres : on conduit le joueur au clavier,
  * les portes s'ouvrent, les monstres viennent, les balles volent, et tout se voit.
+ *
+ * <p>La vue est dessinee dans une image, que montre la fenetre du kit (amiga-port-kit).
  *
  * <p>La boucle bat a <b>cinquante fois par seconde</b> parce que tous les compteurs du jeu sont
  * en images de balayage : une porte met tant d'images a s'ouvrir, un monstre tant d'images a
@@ -50,26 +55,31 @@ public final class Play {
                 .toLowerCase().charAt(0);
         World world = World.of(letter);
 
-        JFrame frame = new JFrame("Alien Breed 3D II — niveau " + Character.toUpperCase(letter));
+        KitWindow frame = KitWindow.open("Alien Breed 3D II — niveau "
+                + Character.toUpperCase(letter), "ab3d2-tkg", Geometry.of(LARGEUR, HAUTEUR));
         Map map = new Map(world);
-        frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        frame.add(map);
-        frame.pack();
-        frame.setLocationRelativeTo(null);
-        frame.setVisible(true);
-        map.requestFocusInWindow();
-
-        // Un top toutes les vingt millisecondes : le rythme du balayage PAL.
-        new Timer(20, e -> map.step()).start();
+        frame.onKey((key, scancode, pressed, mods) -> map.touche(key, pressed));
+        // Un pas cinquante fois par seconde, que le kit cale sur l'ecran : le rythme du
+        // balayage PAL.
+        frame.run(map);
+        System.exit(0);
     }
 
+    private static final int LARGEUR = 1100;
+    private static final int HAUTEUR = 760;
+
     /** La vue, et le clavier qui va avec. */
-    private static final class Map extends JPanel {
+    private static final class Map implements Game {
 
         private static final int TOUR = 8192;
 
+        private final BufferedImage image = new BufferedImage(LARGEUR, HAUTEUR,
+                BufferedImage.TYPE_INT_RGB);
+        private final int[] raster = ((DataBufferInt) image.getRaster().getDataBuffer()).getData();
+        private boolean neuve = true;
+
         private final World world;
-        private final boolean[] keys = new boolean[256];
+        private final boolean[] keys = new boolean[GLFW_KEY_LAST + 1];
         private final Deque<String> journal = new ArrayDeque<>();
         private final World.Input input = new World.Input();
 
@@ -81,20 +91,6 @@ public final class Play {
 
         Map(World world) {
             this.world = world;
-            setPreferredSize(new Dimension(1100, 760));
-            setBackground(new Color(12, 14, 18));
-            setFocusable(true);
-            addKeyListener(new KeyAdapter() {
-                @Override
-                public void keyPressed(KeyEvent e) {
-                    touche(e.getKeyCode(), true);
-                }
-
-                @Override
-                public void keyReleased(KeyEvent e) {
-                    touche(e.getKeyCode(), false);
-                }
-            });
             dire("niveau " + Character.toUpperCase(world.level.letter())
                     + " : " + world.level.zones().size() + " secteurs, "
                     + world.aliens.aliens().size() + " emplacements de monstres, "
@@ -103,21 +99,22 @@ public final class Play {
                     + " F pour actionner");
         }
 
-        private void touche(int code, boolean enfoncee) {
+        /** Une touche, par sa PLACE (codes GLFW, clavier QWERTY) : ZQSD et WASD sont liees. */
+        void touche(int code, boolean enfoncee) {
             if (code >= 0 && code < keys.length) {
                 keys[code] = enfoncee;
             }
             if (!enfoncee) {
                 return;
             }
-            if (code == KeyEvent.VK_ADD || code == KeyEvent.VK_PLUS || code == KeyEvent.VK_EQUALS) {
+            if (code == GLFW_KEY_KP_ADD || code == GLFW_KEY_EQUAL) {
                 echelle = Math.min(1.6, echelle * 1.25);
-            } else if (code == KeyEvent.VK_SUBTRACT || code == KeyEvent.VK_MINUS) {
+            } else if (code == GLFW_KEY_KP_SUBTRACT || code == GLFW_KEY_MINUS) {
                 echelle = Math.max(0.03, echelle / 1.25);
-            } else if (code == KeyEvent.VK_TAB) {
+            } else if (code == GLFW_KEY_TAB) {
                 suitLeJoueur = !suitLeJoueur;
-            } else if (code >= KeyEvent.VK_1 && code <= KeyEvent.VK_9) {
-                world.gun = code - KeyEvent.VK_1;
+            } else if (code >= GLFW_KEY_1 && code <= GLFW_KEY_9) {
+                world.gun = code - GLFW_KEY_1;
                 Database.Gun g = world.glf.gun(world.gun);
                 dire("arme " + (world.gun + 1) + " : " + (g == null ? "?" : g.name()));
             }
@@ -132,23 +129,24 @@ public final class Play {
             return false;
         }
 
-        /** Une image de jeu, puis un rafraichissement. */
-        void step() {
-            input.forward = on(KeyEvent.VK_UP, KeyEvent.VK_Z, KeyEvent.VK_W);
-            input.backward = on(KeyEvent.VK_DOWN, KeyEvent.VK_S);
-            input.stepLeft = on(KeyEvent.VK_Q, KeyEvent.VK_A) && on(KeyEvent.VK_SHIFT);
-            input.stepRight = on(KeyEvent.VK_D, KeyEvent.VK_E) && on(KeyEvent.VK_SHIFT);
-            input.run = on(KeyEvent.VK_CONTROL);
-            input.jump = on(KeyEvent.VK_SPACE) && on(KeyEvent.VK_ALT);
-            input.duck = on(KeyEvent.VK_C);
-            input.fire = on(KeyEvent.VK_SPACE) && !on(KeyEvent.VK_ALT);
-            input.action = on(KeyEvent.VK_F);
+        /** Une image de jeu ; le dessin attend que le kit la demande. */
+        @Override
+        public void step(Pad pad) {
+            input.forward = on(GLFW_KEY_UP, GLFW_KEY_Z, GLFW_KEY_W);
+            input.backward = on(GLFW_KEY_DOWN, GLFW_KEY_S);
+            input.stepLeft = on(GLFW_KEY_Q, GLFW_KEY_A) && on(GLFW_KEY_LEFT_SHIFT, GLFW_KEY_RIGHT_SHIFT);
+            input.stepRight = on(GLFW_KEY_D, GLFW_KEY_E) && on(GLFW_KEY_LEFT_SHIFT, GLFW_KEY_RIGHT_SHIFT);
+            input.run = on(GLFW_KEY_LEFT_CONTROL, GLFW_KEY_RIGHT_CONTROL);
+            input.jump = on(GLFW_KEY_SPACE) && on(GLFW_KEY_LEFT_ALT, GLFW_KEY_RIGHT_ALT);
+            input.duck = on(GLFW_KEY_C);
+            input.fire = on(GLFW_KEY_SPACE) && !on(GLFW_KEY_LEFT_ALT, GLFW_KEY_RIGHT_ALT);
+            input.action = on(GLFW_KEY_F);
             input.turn = 0;
-            if (!on(KeyEvent.VK_SHIFT)) {
-                if (on(KeyEvent.VK_LEFT, KeyEvent.VK_Q, KeyEvent.VK_A)) {
+            if (!on(GLFW_KEY_LEFT_SHIFT, GLFW_KEY_RIGHT_SHIFT)) {
+                if (on(GLFW_KEY_LEFT, GLFW_KEY_Q, GLFW_KEY_A)) {
                     input.turn -= 60;
                 }
-                if (on(KeyEvent.VK_RIGHT, KeyEvent.VK_D, KeyEvent.VK_E)) {
+                if (on(GLFW_KEY_RIGHT, GLFW_KEY_D, GLFW_KEY_E)) {
                     input.turn += 60;
                 }
             }
@@ -174,7 +172,7 @@ public final class Play {
                 images = 0;
                 dernierTop = maintenant;
             }
-            repaint();
+            neuve = true;
         }
 
         private void dire(String texte) {
@@ -190,9 +188,22 @@ public final class Play {
         private double camZ;
 
         @Override
-        protected void paintComponent(Graphics g0) {
-            super.paintComponent(g0);
-            Graphics2D g = (Graphics2D) g0;
+        public Frame frame() {
+            if (neuve) {
+                neuve = false;
+                Graphics2D g = image.createGraphics();
+                try {
+                    g.setColor(new Color(12, 14, 18));
+                    g.fillRect(0, 0, LARGEUR, HAUTEUR);
+                    dessiner(g);
+                } finally {
+                    g.dispose();
+                }
+            }
+            return new Frame(raster, LARGEUR, HAUTEUR);
+        }
+
+        private void dessiner(Graphics2D g) {
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
 
             double px = world.player.xOff >> 16;
@@ -212,11 +223,11 @@ public final class Play {
         }
 
         private int sx(double x) {
-            return (int) Math.round(getWidth() / 2.0 + (x - camX) * echelle);
+            return (int) Math.round(LARGEUR / 2.0 + (x - camX) * echelle);
         }
 
         private int sy(double z) {
-            return (int) Math.round(getHeight() / 2.0 - (z - camZ) * echelle);
+            return (int) Math.round(HAUTEUR / 2.0 - (z - camZ) * echelle);
         }
 
         /** Les aretes : pleines pour un mur, pales pour un passage. */
@@ -372,7 +383,7 @@ public final class Play {
             g.drawString(world.dead() ? "MORT — relancer pour recommencer"
                     : "TAB camera   +/- zoom   1-9 arme", 10, 74);
 
-            int y = getHeight() - 14;
+            int y = HAUTEUR - 14;
             List<String> lignes = new ArrayList<>(journal);
             for (int i = 0; i < lignes.size(); i++) {
                 int alpha = Math.max(40, 235 - i * 18);

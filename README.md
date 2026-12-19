@@ -29,7 +29,13 @@ Download `AlienBreed3D2-TKG-Full-<version>-windows.zip` from the
 
 Download `AlienBreed3D2-TKG-Full-<version>-android.apk` from the
 [Releases](https://github.com/guillaumemonet/ab3d2-tkg-full-java/releases/latest) and open it on the phone
-(Android 8 or later; allow installation from that source).
+(Android 8 or later; allow installation from that source). The game is played in landscape on a
+touch pad dressed as an Amiga 1200 around the picture: D-pad on the left (a switch at the top left
+turns it into a floating stick) with STEP L and JUMP under it, FIRE, USE, RUN and WEAPON on the
+right with STEP R and ESC under them, OPTIONS at the top right. OPTIONS opens the settings over the
+game, which waits: the pad's theme (Amiga 1200, Workbench 1.3, CD32, Copper neon, see-through
+buttons over a full screen picture), its size and opacity, the rendering. Back closes them. A
+gamepad or a keyboard work too; the touch pad hides while a gamepad is used.
 
 ### From source (PC)
 
@@ -159,8 +165,8 @@ About **41,300 lines** of Java, split as follows:
 | `sound` | 7 | 2,355 | the Paula audio engine, the music player, the mixer |
 | `menu` | 8 | 1,502 | the menu: the fire, the font, the pages, the saves |
 | `boot` | 3 | 522 | the disks: mounted in memory from the `.adf` images (`AdfVolume`, with the kit) |
-| `view` | 10 | 2,328 | the window, the loop, the screenshot |
-| `android` | 3 | 705 | the surface, the fingers, the `AudioTrack` |
+| `view` | 10 | 2,328 | the loop on the kit's display, the window, the screenshot |
+| `android` | 2 | 705 | the kit's game screen, the `AudioTrack` |
 | root | 36 | 8,090 | `M68k`, the byte readers, and the **36 checkers** |
 
 ---
@@ -170,13 +176,22 @@ About **41,300 lines** of Java, split as follows:
 ```bash
 ./gradlew game                   # the menu, then the game
 ./gradlew game -Plevel=c         # straight into a level, skipping the menu
-./gradlew game -Pscale=4         # a bigger window
 ./gradlew game -Pmute            # without sound
 ```
 
 On first launch, if it cannot find the data, the game **offers** to fetch the
 five disks from [Dream17](https://dream17.abime.net), the preservation site for Team17's Amiga
 catalogue. Nothing is downloaded without an explicit yes.
+
+The game is shown in the window of [amiga-port-kit](https://github.com/guillaumemonet/amiga-port-kit)
+(OpenGL, LWJGL 3), in the rendering chosen in the Options: sharp pixels, smooth, scanlines or CRT
+screen. It runs at 50 frames a second, as on a PAL Amiga: on a screen at a multiple of 50 Hz it
+follows the screen, at 60 Hz it steps 5 times every 6 pictures, still in step with the screen.
+
+The **Options** screen of the launcher (click "Options" or press O while the logo is shown)
+chooses window or full screen, the screen and its resolution, the window size, the rendering, the
+scaling, square pixels or a 4:3 picture, the pace and the gamepads; the choices are kept in
+`~/.amiga-ports/ab3d2-tkg/display.properties`.
 
 In the menu: **up** and **down** to choose, **ENTER** to confirm, **ESC** to
 go back.
@@ -192,6 +207,12 @@ go back.
 | **C** | crouch |
 | **F** | operate — the key that opens locked doors |
 | **1**–**9** | change weapon |
+| **F11** or **ALT** + **ENTER** | full screen |
+| **F12** | next rendering: sharp pixels, smooth, scanlines, CRT screen |
+
+Gamepads work as they are plugged in (Xbox, PlayStation, 8BitDo…): stick or D-pad to walk and
+turn, A to fire (and confirm in the menu), B to operate, X to run, Y for the next weapon, LB / RB
+to sidestep, Select to jump, Start to go back in the menu.
 
 Two lighting settings, to see what the shading brings: `-Psimple` turns off the one on
 walls, `-Pflatshade` the one on floors.
@@ -200,7 +221,7 @@ walls, `-Pflatshade` the one on floors.
 ./gradlew shot -Plevel=o -Pzone=55 -Pangle=7168 -Pframes=30 -Pout=une_image.png
 ./gradlew shot -Pshimmer=5       # the same image, dematerialising
 ./gradlew menuShot -Pframes=120  # a frame of the menu (the text only arrives at the 35th)
-./gradlew play -Plevel=c         # the simulation alone, seen from above
+./gradlew play -Plevel=c         # the simulation alone, seen from above (keyboard only)
 ```
 
 ---
@@ -220,26 +241,28 @@ looks for the disks and offers to import them or to download them from Dream17.
 
 The Android release is built with the Android Gradle plugin, like the other ports of the studio:
 `android/` compiles the shared game of `src/` (minus the desktop-only window, sound and capture
-classes) with its touch layer, and the kit's launcher activity starts first. The release is
+classes) in the kit's game screen, and the kit's launcher activity starts first. The release is
 signed when `android/keystore.properties` exists.
 
 ### What makes Android possible
 
 Nothing in the game knows its platform. `render`, `sim`, `level` and `menu`
 import only `java.*` (`boot` adds the kit's pure-Java disk reading), and `view.Shell` takes one intent per frame and returns a byte
-buffer. All that is left to write, per platform, is three things:
+buffer; `view.KitGame` hands that buffer to the display of
+[amiga-port-kit](https://github.com/guillaumemonet/amiga-port-kit) and turns its logical pad into the intent. All that is left
+to write, per platform, is three things:
 
 | | Windows | Android |
 | --- | --- | --- |
-| show the image | `BufferedImage` + Swing | `Bitmap` + `SurfaceView` |
-| read the controls | keyboard | virtual stick, drag to aim |
+| show the image | the kit's `KitWindow` (OpenGL) | the kit's `GameScreen` (OpenGL ES) |
+| read the controls | keyboard, gamepads | touch pad, gamepads |
 | push the sound | `javax.sound` | `AudioTrack` |
 
 The APK's `classes.dex` contains **209 game classes and not a single reference** to AWT,
 Swing or `javax.sound`. That is the proof that the separation holds.
 
-On Android, the left thumb places a **stick that appears wherever you put it down** — you play without
-looking at your thumbs — and the right thumb turns and aims by dragging, like a mouse.
+On Android, the touch pad is the kit's, shared by all the studio's ports: a D-pad or a stick to
+walk and turn, big round buttons on the right, dressed as a console around the picture.
 
 ---
 
