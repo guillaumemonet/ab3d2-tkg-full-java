@@ -286,10 +286,16 @@ public final class Viewer {
             // Ecrire le bas des deux cotes fait bouger la porte et laisse l'ascenseur sur
             // place : son plancher monte, ses murs restent.
             int borne = ab3d2.full.sim.Anims.deformBottom(position);
-            int texture = (d[1] + ab3d2.full.sim.Anims.deformTexture(position)) & 0xFFFF;
+            // 1996 (exe $411f6c, $412434…) : move.l (a0)+,a2 ; adda.w d0,a2 ; move.l a2,10(a1).
+            // Le LONG entier est recopie : son mot fort devient l'abscisse de depart (fromtile,
+            // +10), son mot faible le decalage vertical (+12). Rebuilt n'ecrivait que le mot
+            // faible (move.w a2,12(a1)) et gardait le fromtile du pan.
+            int ecrit = d[1] + ab3d2.full.sim.Anims.deformTexture(position);
+            int depart = (short) (ecrit >>> 16);
+            int texture = ecrit & 0xFFFF;
             return new Level.Wall(wall.tag(), wall.offset(), wall.leftPoint(),
                     wall.rightPoint(), wall.leftSlot(), wall.rightSlot(), wall.length(),
-                    wall.fromTile(), texture, wall.texture(), wall.heightMask(),
+                    depart, texture, wall.texture(), wall.heightMask(),
                     wall.heightShift(), wall.widthMask(), wall.brightRow(),
                     porte ? wall.top() : borne,
                     porte ? borne : wall.bottom(),

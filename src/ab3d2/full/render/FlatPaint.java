@@ -67,9 +67,12 @@ public final class FlatPaint {
     /** Le masque qui tient l'ordonnee et l'abscisse chacune de son cote du mot double. */
     private static final int BOTH = 0x3FFF3FFF;
 
-    /** Ce que la distance ajoute au miroitement, et la borne ou cet ajout s'arrete. */
-    private static final int GLARE_MASK = 0x3F00;
-    private static final int GLARE_MAX = 5 * 512;
+    /**
+     * La borne de la teinte de l'eau : dix paliers, du clair au sombre. Teinte de 1996
+     * (source_4000/hires.s:10528-10535, exe $42d934-$42d946) : rangee = min(dst >> 10, 9).
+     * Rebuilt masquait par {@code #$3f00} et plafonnait a {@code 5*512}.
+     */
+    private static final int GLARE_MAX = 9 * 512;
 
     /** De combien de lignes le reflet est decale, au minimum. */
     private static final int LIFT = 4;
@@ -144,9 +147,10 @@ public final class FlatPaint {
         // Le MIROITEMENT : plus la surface est loin, plus la rampe choisie est claire, jusqu'a
         // une borne. Le masque ne garde que six bits de la distance, ce qui fait de ce reflet
         // un escalier de onze marches et non une pente.
-        int glare = s16(setw(0, (distance & GLARE_MASK) * 2));
+        // move.l dst,d0 ; asr.l #2,d0 ; clr.b d0 ; add.w d0,d0 ; cmp.w #9*512,d0
+        int glare = s16(setw(0, ((distance >> 2) & ~0xFF) * 2));
         if (glare >= GLARE_MAX) {
-            glare = GLARE_MAX;
+            glare = GLARE_MAX;                         // move.w #9*512,d0
         }
 
 

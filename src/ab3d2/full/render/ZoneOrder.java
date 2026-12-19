@@ -23,19 +23,12 @@ import static ab3d2.full.M68k.s16;
  * pas davantage, et c'est une limite, pas une garantie de convergence.
  *
  * <p>L'ordre ne depend QUE de la position du joueur, jamais de son angle : tourner la tete ne
- * change pas ce qui est devant quoi. Le code d'origine en profite pour ne retrier que si le
- * joueur a quitte le carre de seize unites ou il se tenait. On garde cette economie, qui fait
- * partie de son comportement.
+ * change pas ce qui est devant quoi. Rebuilt en profitait pour ne retrier que si le joueur
+ * avait quitte le carre de seize unites ou il se tenait ; l'exe de 1996 ({@code OrderZones},
+ * exe $408e3a) trie a CHAQUE image, et c'est ce qu'on fait.
  */
 public final class ZoneOrder {
 
-    /**
-     * De combien le joueur doit bouger pour qu'on retrie.
-     *
-     * <p>Les quatre bits de poids faible de chaque coordonnee sont mis a zero : tant qu'on reste
-     * dans le meme carre de seize unites, l'ordre precedent tient.
-     */
-    private static final int MOVEMENT_MASK = 0xFFF0FFF0;
 
     /** Le nombre de passes qu'on s'autorise avant d'arreter de reordonner. */
     private static final int MAX_PASSES = 100;
@@ -50,7 +43,6 @@ public final class ZoneOrder {
 
     private int[] order = new int[0];
     private int count;
-    private int lastPosition = -1;
 
     /**
      * Les secteurs visibles, du plus PRES au plus LOIN — le secteur du joueur en tete.
@@ -81,27 +73,21 @@ public final class ZoneOrder {
         return count;
     }
 
-    /** Oublie l'ordre retenu, pour forcer un tri au prochain appel. */
+    /** Sans effet : le tri se refait a chaque appel, comme en 1996. */
     public void reset() {
-        lastPosition = -1;
     }
 
     /**
      * Trie les secteurs visibles depuis celui ou se tient le joueur.
      *
-     * <p>Ne fait rien si le joueur n'a pas quitte le carre de seize unites ou il etait au
-     * dernier tri.
+     * <p>A chaque image, comme l'exe de 1996 (exe $408e3a) : le cache de Rebuilt (position
+     * masquee par {@code Zone_MovementMask_l}, {@code rts} si inchangee) gardait l'ordre de
+     * l'ancienne liste tant que le joueur restait dans le meme carre de seize unites.
      *
      * @param from le secteur ou se tient le joueur : c'est SA liste de secteurs visibles qu'on
      *             trie
      */
     public void update(Level level, Level.Zone from, int playerX, int playerZ) {
-        int position = ((s16(playerX) << 16) | (s16(playerZ) & 0xFFFF)) & MOVEMENT_MASK;
-        if (position == lastPosition) {
-            return;
-        }
-        lastPosition = position;
-
         List<Level.Visible> visible = from.visible();
         int n = visible.size();
         int zones = level.zones().size() + 2;

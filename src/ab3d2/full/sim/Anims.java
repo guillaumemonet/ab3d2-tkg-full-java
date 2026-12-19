@@ -77,8 +77,10 @@ public final class Anims {
     /**
      * CE QUE ce mecanisme retranche au decalage de texture des murs qu'il emporte.
      *
-     * <p>{@code neg.w ; and.w #255} de la position ramenee de deux bits. Le jeu l'AJOUTE a la
-     * base propre au pan et ecrit le tout en mot a l'offset 12 ({@code move.w a2,12(a1)}).
+     * <p>{@code neg.w ; and.w #255} de la position ramenee de deux bits. Le jeu l'AJOUTE au long
+     * propre au pan et ecrit le tout en LONG a l'offset 10 ({@code move.l a2,10(a1)}, exe 1996) :
+     * mot fort = abscisse de depart, mot faible = decalage vertical. Rebuilt n'ecrivait que le
+     * mot a l'offset 12.
      * C'est ce terme qui fait monter le dessin de la porte AVEC elle, au lieu de le laisser
      * glisser sur un battant qui bouge.
      */

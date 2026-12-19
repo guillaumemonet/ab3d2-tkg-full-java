@@ -228,8 +228,10 @@ public record Level(
          * les range.
          *
          * <p>Le fichier n'y met qu'un octet, que le chargement etire sur l'echelle du rendu :
-         * il le multiplie par 397, le ramene de huit bits, ecarte les valeurs negatives de six
-         * cents, puis decale le tout de trois cents. C'est ce resultat que lisent aussi bien le
+         * il le multiplie par 31 et le divise par 20 (exe $402876, le quotient tronque vers zero,
+         * comme en 1996 ; Rebuilt multipliait par 397 et ramenait de huit bits), ecarte les
+         * valeurs negatives de six cents, puis decale le tout de trois cents. C'est ce resultat
+         * que lisent aussi bien le
          * rendu que les monstres, qui jugent a sa moyenne si une piece est assez sombre pour
          * s'y cacher.
          *
@@ -240,7 +242,7 @@ public record Level(
             List<Integer> out = new java.util.ArrayList<>(pointBrights.size());
             for (int raw : pointBrights) {
                 int v = (byte) raw;
-                v = (v * 397) >> 8;
+                v = (v * 31) / 20;                     // muls #31,d2 ; divs #20,d2
                 if (v < 0) {
                     v -= 600;
                 }

@@ -263,7 +263,9 @@ public final class Lights implements ab3d2.full.sim.ZoneLight {
                 v = flickerAt(which - 1);
             }
         }
-        return s16(muls(v, 410) >> 8);
+        // Arrondi de 1996 (source_4000/hires.s, exe $4027f4) : muls #32,d2 ; divs #20,d2, le
+        // quotient tronque vers zero. Rebuilt : muls #410 ; asr.l #8, vers moins l'infini.
+        return s16(muls(v, 32) / 20);
     }
 
     /**
@@ -286,7 +288,7 @@ public final class Lights implements ab3d2.full.sim.ZoneLight {
             }
         }
         v = (byte) v;
-        v = muls(v, 397) >> 8;
+        v = muls(v, 31) / 20;                          // muls #31,d2 ; divs #20,d2 (exe $402876 ; Rebuilt : #397 ; asr.l #8)
         if (s16(v) < 0) {
             v = s16(v - 600);
         }

@@ -380,9 +380,10 @@ public final class ScenePainter implements Scene.Painter {
         int gaucheHaut = Scene.wallBright(lights, pass, w, true, false);
         int droiteHaut = Scene.wallBright(lights, pass, w, true, true);
 
-        // .check_corners (Hireswall.cantTell, fin) : un ecart de PLUS DE DEUX entre le bas et le
-        // haut, a l'un ou l'autre bout, et le pan se peint en degrade. Le reglage « eclairage
-        // simple » court-circuite le tri et MOYENNE les deux luminosites de chaque bout.
+        // .check_corners de 1996 (source_4000/hireswall.s:2688-2693, exe $421d0a-$421d2c) : le
+        // pan se peint en degrade des que le haut et le bas different, a l'un ou l'autre bout
+        // (Rebuilt attendait un ecart de plus de deux). Le reglage « eclairage simple »
+        // court-circuite le tri et MOYENNE les deux luminosites de chaque bout.
         if (System.getProperty("ab3d2.wallBrightLog") != null) {
             System.out.printf("[murB] zone=%d offset=%d tex=%d bl=%d br=%d tl=%d tr=%d%n",
                     pass.zone(), w.offset(), w.texture(),
@@ -395,8 +396,8 @@ public final class ScenePainter implements Scene.Painter {
             droite = s16(s16(droite + droiteHaut) >> 1);
             simple = true;
         } else {
-            simple = Math.abs(s16(gauche - gaucheHaut)) <= 2
-                    && Math.abs(s16(droite - droiteHaut)) <= 2;
+            // cmp.w rightwallbright,d0 ; bne gottagour ; cmp.w leftwallbright,d0 ; bne gottagour
+            simple = s16(droiteHaut) == s16(droite) && s16(gaucheHaut) == s16(gauche);
         }
 
         if (!simple) {
