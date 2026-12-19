@@ -62,6 +62,13 @@ public final class KitGame implements Game {
     private boolean neuve;
     private boolean fini;
 
+    /** Les tops de 50 Hz ecoules entre deux pas : voir {@link Cadence}. */
+    private final Cadence cadence = new Cadence();
+
+    /** Les fronts arrives pendant un pas sans top, gardes pour le pas suivant. */
+    private boolean attenteHaut, attenteBas, attenteOk, attenteRetour;
+    private int attenteFrappe;
+
     /**
      * @param quitter appele une fois, sur le fil de l'affichage, quand le menu demande a quitter
      */
@@ -121,12 +128,32 @@ public final class KitGame implements Game {
         }
 
         int santeAvant = sante();
-        int lu = frappe;
+        if (frappe != 0) {
+            attenteFrappe = frappe;
+        }
         frappe = 0;
-        boolean ok = valider || pad.pressed(Button.FIRE) || pad.pressed(Button.X);
+        attenteOk |= valider || pad.pressed(Button.FIRE) || pad.pressed(Button.X);
         valider = false;
-        shell.frame(entree, pad.pressed(Button.UP), pad.pressed(Button.DOWN), ok,
-                pad.pressed(Button.START), lu);
+        attenteHaut |= pad.pressed(Button.UP);
+        attenteBas |= pad.pressed(Button.DOWN);
+        attenteRetour |= pad.pressed(Button.START);
+
+        // Autant d'images de jeu que de tops ecoules sur l'horloge a 50 Hz : aucune si le pas
+        // du kit arrive avant le top (waitfortop), jusqu'a quinze apres un a-coup (TempFrames).
+        // Seule la derniere se dessine : l'ecran n'en montrerait pas davantage.
+        int tops = cadence.due();
+        if (tops == 0) {
+            return;
+        }
+        for (int i = 0; i < tops && shell.mode() != Shell.Mode.QUIT; i++) {
+            boolean premier = i == 0;
+            shell.draw(i == tops - 1);
+            shell.frame(entree, premier && attenteHaut, premier && attenteBas,
+                    premier && attenteOk, premier && attenteRetour, premier ? attenteFrappe : 0);
+        }
+        shell.draw(true);
+        attenteHaut = attenteBas = attenteOk = attenteRetour = false;
+        attenteFrappe = 0;
         if (shell.mode() == Shell.Mode.GAME && sante() < santeAvant
                 && shell.session() != null) {
             shell.session().viewer().board().push("touche : -" + (santeAvant - sante()),

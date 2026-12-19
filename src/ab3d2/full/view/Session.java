@@ -117,24 +117,38 @@ public final class Session {
      * @param in ce que le joueur demande ; ignore pendant la musique de fin
      */
     public void frame(World.Input in) {
+        frame(in, true);
+    }
+
+    /**
+     * Une image.
+     *
+     * @param in       ce que le joueur demande ; ignore pendant la musique de fin
+     * @param dessiner faux pour une image de rattrapage : le jeu avance, l'ecran ne change pas
+     */
+    public void frame(World.Input in, boolean dessiner) {
         switch (phase) {
-            case PLAYING -> jouer(in);
+            case PLAYING -> jouer(in, dessiner);
             case ENDING -> finir();
             default -> { }
         }
     }
 
     /** {@code game_main_loop} : une image de jeu. */
-    private void jouer(World.Input in) {
+    private void jouer(World.Input in, boolean dessiner) {
         world.frame(in);
 
         int zone = world.player.zone;
         if (zone >= 0) {
-            viewer.draw(world, world.player.xOff >> 16, world.player.zOff >> 16, zone,
-                    world.player.angPos, world.player.yOff);
+            if (dessiner) {
+                viewer.draw(world, world.player.xOff >> 16, world.player.zOff >> 16, zone,
+                        world.player.angPos, world.player.yOff);
+            }
             viewer.sound(world, world.player.xOff >> 16, world.player.zOff >> 16,
                     world.player.angPos);
-            viewer.overlay(world, System.currentTimeMillis());
+            if (dessiner) {
+                viewer.overlay(world, System.currentTimeMillis());
+            }
         }
         // Vid_Present : la dematerialisation se consomme a la PRESENTATION, une unite par
         // image, qu'on soit ou non dans la zone de sortie.

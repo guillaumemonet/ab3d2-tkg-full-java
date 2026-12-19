@@ -52,6 +52,9 @@ public final class Shell {
     private boolean gouraudFlats = true;
     private boolean music = true;
 
+    /** Faux pour les images de rattrapage, qui avancent le jeu sans se dessiner. */
+    private boolean dessiner = true;
+
     /** Une coquille muette : c'est ce que veulent les harnais. */
     public Shell() {
         this(ab3d2.full.sound.Sink.SILENT);
@@ -82,6 +85,15 @@ public final class Shell {
 
     public void music(boolean on) {
         music = on;
+    }
+
+    /**
+     * Dessine-t-on la prochaine image ? Quand plusieurs tops se sont ecoules depuis le pas
+     * precedent, le jeu avance d'autant d'images, et seule la derniere se dessine
+     * ({@link KitGame}).
+     */
+    public void draw(boolean on) {
+        dessiner = on;
     }
 
     public Mode mode() {
@@ -140,7 +152,7 @@ public final class Shell {
         if (mode != Mode.GAME || session == null) {
             return;
         }
-        session.frame(in);
+        session.frame(in, dessiner);
         if (session.done()) {
             // La suite de Game_Start : l'inventaire n'est emporte que si le niveau a ete fini,
             // puis le seizieme ramene au premier, et l'on revient au menu.
