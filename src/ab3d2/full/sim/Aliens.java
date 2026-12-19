@@ -920,12 +920,18 @@ public final class Aliens {
                 moveAlien(a);
                 a.angle = angRet;
             }
-            copyAuxZone(a);                            // .hit_something (ai.s:794)
+            if (!flying) {
+                copyAuxZone(a);                        // .hit_something (ai.s:794) ; pas en vol
+            }
         }
 
         if (!noMunch && gotThere && doAction != 0) {   // .no_munch : la morsure
             int d0 = setw(0, (doAction & 0xFF) << 1);
             p.damageTaken = (p.damageTaken + d0) & 0xFF;   // add.b : un octet qui deborde
+        }
+        // Seule la charge au SOL pousse le joueur : la charge volante s'arrete a l'add.b
+        // (ai.s:809-818 contre ai.s:1231-1238, = exe).
+        if (!flying && !noMunch && gotThere && doAction != 0) {
             int dx = divs(s16(s16(newx) - s16(oldx)), tempFrames);
             p.impactX = s16(p.impactX + dx);
             int dz = divs(s16(s16(newz) - s16(oldz)), tempFrames);
