@@ -4,7 +4,7 @@
 //   ./gradlew -p android installDebug       pose l'APK sur l'appareil branche
 //
 // Au demarrage, l'ecran commun du kit (amiga-port-kit) cherche les disquettes, propose de les
-// importer ou de les telecharger depuis Dream17 ; le jeu les lit ensuite directement, montees
+// importer ; le jeu les lit ensuite directement, montees
 // en memoire. Aucune donnee du jeu n'est embarquee dans l'APK.
 plugins {
     id 'com.android.application' version '9.5.3'
@@ -28,7 +28,7 @@ android {
     }
 
     sourceSets {
-        // les tables incorporees a l'executable d'origine (incbin/...), lues sur le classpath
+        // les positions des tables dans l'executable d'origine (aucune donnee du jeu)
         main { resources.directories.add('../data') }
     }
 
@@ -65,10 +65,12 @@ android {
 
 dependencies {
     coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs_nio:2.1.5'
-    // lanceur commun : logo, recherche des ADF, import et telechargement (config_adf.json) ;
+    // lanceur commun : logo, recherche des ADF, import (config_adf.json) ;
     // puis l'ecran du jeu : image, rendus, pad tactile habille, manettes, ecran Options
-    implementation 'fr.eloane.kit:kit-launcher-android:0.6.0'
-    implementation 'fr.eloane.kit:kit-display-android:0.6.0'
+    implementation 'fr.eloane.kit:kit-launcher-android:0.14.1'
+    implementation 'fr.eloane.kit:kit-display-android:0.14.1'
+    // le depaqueteur StoneCracker de l'executable TKG (boot/ProgramTables)
+    implementation 'fr.eloane.kit:kit-amiga:0.14.1'
 }
 
 /**

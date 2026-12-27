@@ -26,10 +26,12 @@ dependencies {
     // JSON). Le moteur lui-meme n'a aucune dependance.
     implementation 'com.google.code.gson:gson:2.11.0'
     // Bibliotheque commune des portages (ports/amiga-port-kit, includeBuild) : lecture des
-    // ADF, volume en memoire, ecran de demarrage, import et telechargement des disquettes ;
+    // ADF, volume en memoire, ecran de demarrage, import des disquettes ;
     // puis la fenetre du jeu (OpenGL, rendus, plein ecran, manettes, calage sur l'ecran).
-    implementation 'fr.eloane.kit:kit-launcher-desktop:0.6.0'
-    implementation 'fr.eloane.kit:kit-display-desktop:0.6.0'
+    implementation 'fr.eloane.kit:kit-launcher-desktop:0.14.1'
+    implementation 'fr.eloane.kit:kit-display-desktop:0.14.1'
+    // le depaqueteur StoneCracker de l'executable TKG (boot/ProgramTables)
+    implementation 'fr.eloane.kit:kit-amiga:0.14.1'
 }
 
 // config_adf.json (racine du depot) : les disquettes attendues, lues par le lanceur du kit
@@ -42,10 +44,8 @@ sourceSets {
         // src : le jeu commun, sans plateforme (il est aussi compile par Android et par le
         // remake) ; desktop : la fenetre du kit, qui n'existe que sur l'ordinateur.
         java { srcDirs = ['src', 'desktop'] }
-        // Les tables que l'assembleur incorporait a l'executable voyagent DANS l'archive :
-        // une application installee n'a pas de dossier courant qui veuille dire quelque
-        // chose, et un telephone n'a pas de dossier du tout. Data les cherche la en premier,
-        // et ne retombe sur le disque que depuis les sources.
+        // Aucune donnee du jeu : seulement les POSITIONS des tables que l'assembleur
+        // incorporait a l'executable, relues sur la disquette (boot/ProgramTables).
         resources { srcDirs = ['data'] }
     }
 }
@@ -118,7 +118,6 @@ tasks.register('defsCheck', JavaExec) {
         classpath = sourceSets.main.runtimeClasspath
         mainClass = classe
         systemProperty 'ab3d2.adf', adfRoot.absolutePath
-        systemProperty 'ab3d2.data', new File(projectDir, 'data').absolutePath
         systemProperty 'rebirth.level', project.findProperty('level') ?: 'all'
     }
 }
@@ -129,7 +128,6 @@ tasks.register('xformCheck', JavaExec) {
     classpath = sourceSets.main.runtimeClasspath
     mainClass = 'ab3d2.full.XformCheck'
     systemProperty 'ab3d2.adf', adfRoot.absolutePath
-    systemProperty 'ab3d2.data', new File(projectDir, 'data').absolutePath
     systemProperty 'ab3d2.xform', new File(refRoot, 'releves/xform.json').absolutePath
 }
 
@@ -139,7 +137,6 @@ tasks.register('zoneOrderCheck', JavaExec) {
     classpath = sourceSets.main.runtimeClasspath
     mainClass = 'ab3d2.full.ZoneOrderCheck'
     systemProperty 'ab3d2.adf', adfRoot.absolutePath
-    systemProperty 'ab3d2.data', new File(projectDir, 'data').absolutePath
     systemProperty 'ab3d2.zoneorder', new File(refRoot, 'releves/zoneorder.json').absolutePath
 }
 
@@ -149,7 +146,6 @@ tasks.register('objectLifeCheck', JavaExec) {
     classpath = sourceSets.main.runtimeClasspath
     mainClass = 'ab3d2.full.sim.ObjectLifeCheck'
     systemProperty 'ab3d2.adf', adfRoot.absolutePath
-    systemProperty 'ab3d2.data', new File(projectDir, 'data').absolutePath
     systemProperty 'ab3d2.objectlife', new File(refRoot, 'releves/objectlife.json').absolutePath
 }
 
@@ -159,7 +155,6 @@ tasks.register('blastCheck', JavaExec) {
     classpath = sourceSets.main.runtimeClasspath
     mainClass = 'ab3d2.full.sim.BlastCheck'
     systemProperty 'ab3d2.adf', adfRoot.absolutePath
-    systemProperty 'ab3d2.data', new File(projectDir, 'data').absolutePath
     systemProperty 'ab3d2.blast', new File(refRoot, 'releves/blast.json').absolutePath
 }
 
@@ -169,7 +164,6 @@ tasks.register('shootCheck', JavaExec) {
     classpath = sourceSets.main.runtimeClasspath
     mainClass = 'ab3d2.full.sim.ShootCheck'
     systemProperty 'ab3d2.adf', adfRoot.absolutePath
-    systemProperty 'ab3d2.data', new File(projectDir, 'data').absolutePath
     systemProperty 'ab3d2.shoot', new File(refRoot, 'releves/shoot.json').absolutePath
 }
 
@@ -179,7 +173,6 @@ tasks.register('hitCheck', JavaExec) {
     classpath = sourceSets.main.runtimeClasspath
     mainClass = 'ab3d2.full.sim.HitCheck'
     systemProperty 'ab3d2.adf', adfRoot.absolutePath
-    systemProperty 'ab3d2.data', new File(projectDir, 'data').absolutePath
     systemProperty 'ab3d2.hit', new File(refRoot, 'releves/hit.json').absolutePath
 }
 
@@ -189,7 +182,6 @@ tasks.register('moveCheck', JavaExec) {
     classpath = sourceSets.main.runtimeClasspath
     mainClass = 'ab3d2.full.sim.MoveCheck'
     systemProperty 'ab3d2.adf', adfRoot.absolutePath
-    systemProperty 'ab3d2.data', new File(projectDir, 'data').absolutePath
     systemProperty 'ab3d2.move', new File(refRoot, 'releves/move.json').absolutePath
 }
 
@@ -199,7 +191,6 @@ tasks.register('animsCheck', JavaExec) {
     classpath = sourceSets.main.runtimeClasspath
     mainClass = 'ab3d2.full.sim.AnimsCheck'
     systemProperty 'ab3d2.adf', adfRoot.absolutePath
-    systemProperty 'ab3d2.data', new File(projectDir, 'data').absolutePath
     systemProperty 'ab3d2.anims', new File(refRoot, 'releves/anims.json').absolutePath
 }
 
@@ -209,7 +200,6 @@ tasks.register('bitsCheck', JavaExec) {
     classpath = sourceSets.main.runtimeClasspath
     mainClass = 'ab3d2.full.sim.BitsCheck'
     systemProperty 'ab3d2.adf', adfRoot.absolutePath
-    systemProperty 'ab3d2.data', new File(projectDir, 'data').absolutePath
     systemProperty 'ab3d2.bits', new File(refRoot, 'releves/bits.json').absolutePath
 }
 
@@ -219,7 +209,6 @@ tasks.register('objAnimCheck', JavaExec) {
     classpath = sourceSets.main.runtimeClasspath
     mainClass = 'ab3d2.full.ObjAnimCheck'
     systemProperty 'ab3d2.adf', adfRoot.absolutePath
-    systemProperty 'ab3d2.data', new File(projectDir, 'data').absolutePath
     systemProperty 'ab3d2.objanim', new File(refRoot, 'releves/objanim.json').absolutePath
 }
 
@@ -229,7 +218,6 @@ tasks.register('hudCheck', JavaExec) {
     classpath = sourceSets.main.runtimeClasspath
     mainClass = 'ab3d2.full.HudCheck'
     systemProperty 'ab3d2.adf', adfRoot.absolutePath
-    systemProperty 'ab3d2.data', new File(projectDir, 'data').absolutePath
     systemProperty 'ab3d2.hudraster', new File(refRoot, 'releves/hudraster.json').absolutePath
 }
 
@@ -239,7 +227,6 @@ tasks.register('gunHoldCheck', JavaExec) {
     classpath = sourceSets.main.runtimeClasspath
     mainClass = 'ab3d2.full.sim.GunHoldCheck'
     systemProperty 'ab3d2.adf', adfRoot.absolutePath
-    systemProperty 'ab3d2.data', new File(projectDir, 'data').absolutePath
     systemProperty 'ab3d2.gunhold', new File(refRoot, 'releves/gunhold.json').absolutePath
 }
 
@@ -249,7 +236,6 @@ tasks.register('paulaCheck', JavaExec) {
     classpath = sourceSets.main.runtimeClasspath
     mainClass = 'ab3d2.full.sound.PaulaCheck'
     systemProperty 'ab3d2.adf', adfRoot.absolutePath
-    systemProperty 'ab3d2.data', new File(projectDir, 'data').absolutePath
     systemProperty 'ab3d2.paula', new File(refRoot, 'releves/paula.json').absolutePath
 }
 
@@ -259,7 +245,6 @@ tasks.register('musicCheck', JavaExec) {
     classpath = sourceSets.main.runtimeClasspath
     mainClass = 'ab3d2.full.sound.MusicCheck'
     systemProperty 'ab3d2.adf', adfRoot.absolutePath
-    systemProperty 'ab3d2.data', new File(projectDir, 'data').absolutePath
     systemProperty 'ab3d2.music', new File(refRoot, 'releves/music.json').absolutePath
 }
 
@@ -269,7 +254,6 @@ tasks.register('alienAnimCheck', JavaExec) {
     classpath = sourceSets.main.runtimeClasspath
     mainClass = 'ab3d2.full.sim.AlienAnimCheck'
     systemProperty 'ab3d2.adf', adfRoot.absolutePath
-    systemProperty 'ab3d2.data', new File(projectDir, 'data').absolutePath
     systemProperty 'ab3d2.alienanim', new File(refRoot, 'releves/alienanim.json').absolutePath
 }
 
@@ -282,7 +266,6 @@ tasks.register('gameTest', JavaExec) {
     systemProperty 'ab3d2.wav', project.hasProperty('wav') ? 'true' : 'false'
     maxHeapSize = '2g'
     systemProperty 'ab3d2.adf', adfRoot.absolutePath
-    systemProperty 'ab3d2.data', new File(projectDir, 'data').absolutePath
     if (project.hasProperty('level')) { systemProperty 'ab3d2.level', project.property('level') }
 }
 
@@ -298,7 +281,6 @@ tasks.register('game', JavaExec) {
     systemProperty 'ab3d2.nomusic', project.hasProperty('nomusic') ? 'true' : 'false'
     systemProperty 'ab3d2.mute', project.hasProperty('mute') ? 'true' : 'false'
     systemProperty 'ab3d2.adf', adfRoot.absolutePath
-    systemProperty 'ab3d2.data', new File(projectDir, 'data').absolutePath
     if (project.hasProperty('level')) { systemProperty 'ab3d2.level', project.property('level') }
     // essais de l'image : -Pscreenshot=<png> [-PscreenshotAfter=<images>]
     if (project.hasProperty('screenshot')) { systemProperty 'kit.screenshot', project.property('screenshot') }
@@ -317,7 +299,6 @@ tasks.register('shot', JavaExec) {
     systemProperty 'ab3d2.nomusic', project.hasProperty('nomusic') ? 'true' : 'false'
     systemProperty 'ab3d2.mute', project.hasProperty('mute') ? 'true' : 'false'
     systemProperty 'ab3d2.adf', adfRoot.absolutePath
-    systemProperty 'ab3d2.data', new File(projectDir, 'data').absolutePath
     if (project.hasProperty('level')) { systemProperty 'ab3d2.level', project.property('level') }
     if (project.hasProperty('zone')) { systemProperty 'ab3d2.zone', project.property('zone') }
     if (project.hasProperty('at')) { systemProperty 'ab3d2.at', project.property('at') }
@@ -345,7 +326,6 @@ tasks.register('zoneGraphCheck', JavaExec) {
     mainClass = 'ab3d2.full.ZoneGraphCheck'
     maxHeapSize = '4g'
     systemProperty 'ab3d2.adf', adfRoot.absolutePath
-    systemProperty 'ab3d2.data', new File(projectDir, 'data').absolutePath
     systemProperty 'ab3d2.zonegraph', new File(refRoot, 'releves/zonegraph.json').absolutePath
 }
 
@@ -355,7 +335,6 @@ tasks.register('clipCheck', JavaExec) {
     classpath = sourceSets.main.runtimeClasspath
     mainClass = 'ab3d2.full.ClipCheck'
     systemProperty 'ab3d2.adf', adfRoot.absolutePath
-    systemProperty 'ab3d2.data', new File(projectDir, 'data').absolutePath
     systemProperty 'ab3d2.clips', new File(refRoot, 'releves/clips.json').absolutePath
 }
 
@@ -365,7 +344,6 @@ tasks.register('edgePvsCheck', JavaExec) {
     classpath = sourceSets.main.runtimeClasspath
     mainClass = 'ab3d2.full.EdgePvsCheck'
     systemProperty 'ab3d2.adf', adfRoot.absolutePath
-    systemProperty 'ab3d2.data', new File(projectDir, 'data').absolutePath
     systemProperty 'ab3d2.edgepvs', new File(refRoot, 'releves/edgepvs.json').absolutePath
 }
 
@@ -375,7 +353,6 @@ tasks.register('visEdgesCheck', JavaExec) {
     classpath = sourceSets.main.runtimeClasspath
     mainClass = 'ab3d2.full.VisibleEdgesCheck'
     systemProperty 'ab3d2.adf', adfRoot.absolutePath
-    systemProperty 'ab3d2.data', new File(projectDir, 'data').absolutePath
     systemProperty 'ab3d2.visedges', new File(refRoot, 'releves/visedges.json').absolutePath
 }
 
@@ -385,7 +362,6 @@ tasks.register('wallCheck', JavaExec) {
     classpath = sourceSets.main.runtimeClasspath
     mainClass = 'ab3d2.full.WallCheck'
     systemProperty 'ab3d2.adf', adfRoot.absolutePath
-    systemProperty 'ab3d2.data', new File(projectDir, 'data').absolutePath
     systemProperty 'ab3d2.walls', new File(refRoot, 'releves/walls.json').absolutePath
 }
 
@@ -395,7 +371,6 @@ tasks.register('flatCheck', JavaExec) {
     classpath = sourceSets.main.runtimeClasspath
     mainClass = 'ab3d2.full.FlatCheck'
     systemProperty 'ab3d2.adf', adfRoot.absolutePath
-    systemProperty 'ab3d2.data', new File(projectDir, 'data').absolutePath
     systemProperty 'ab3d2.flats', new File(refRoot, 'releves/flats.json').absolutePath
 }
 
@@ -406,7 +381,6 @@ tasks.register('wallPaintCheck', JavaExec) {
     mainClass = 'ab3d2.full.WallPaintCheck'
     maxHeapSize = '2g'
     systemProperty 'ab3d2.adf', adfRoot.absolutePath
-    systemProperty 'ab3d2.data', new File(projectDir, 'data').absolutePath
     systemProperty 'ab3d2.wallpaint', new File(refRoot, 'releves/wallpaint.json').absolutePath
 }
 
@@ -417,7 +391,6 @@ tasks.register('gourWallPaintCheck', JavaExec) {
     mainClass = 'ab3d2.full.GouraudWallPaintCheck'
     maxHeapSize = '2g'
     systemProperty 'ab3d2.adf', adfRoot.absolutePath
-    systemProperty 'ab3d2.data', new File(projectDir, 'data').absolutePath
     systemProperty 'ab3d2.gourwallpaint', new File(refRoot, 'releves/gourwallpaint.json').absolutePath
 }
 
@@ -428,7 +401,6 @@ tasks.register('flatPaintCheck', JavaExec) {
     mainClass = 'ab3d2.full.FlatPaintCheck'
     maxHeapSize = '2g'
     systemProperty 'ab3d2.adf', adfRoot.absolutePath
-    systemProperty 'ab3d2.data', new File(projectDir, 'data').absolutePath
     systemProperty 'ab3d2.flatpaint', new File(refRoot, 'releves/flatpaint.json').absolutePath
 }
 
@@ -439,7 +411,6 @@ tasks.register('gourFlatPaintCheck', JavaExec) {
     mainClass = 'ab3d2.full.GouraudFlatPaintCheck'
     maxHeapSize = '2g'
     systemProperty 'ab3d2.adf', adfRoot.absolutePath
-    systemProperty 'ab3d2.data', new File(projectDir, 'data').absolutePath
     systemProperty 'ab3d2.gourflatpaint', new File(refRoot, 'releves/gourflatpaint.json').absolutePath
 }
 
@@ -449,7 +420,6 @@ tasks.register('lightCheck', JavaExec) {
     classpath = sourceSets.main.runtimeClasspath
     mainClass = 'ab3d2.full.LightCheck'
     systemProperty 'ab3d2.adf', adfRoot.absolutePath
-    systemProperty 'ab3d2.data', new File(projectDir, 'data').absolutePath
     systemProperty 'ab3d2.lights', new File(refRoot, 'releves/lights.json').absolutePath
 }
 
@@ -459,7 +429,6 @@ tasks.register('worldTest', JavaExec) {
     classpath = sourceSets.main.runtimeClasspath
     mainClass = 'ab3d2.full.sim.WorldTest'
     systemProperty 'ab3d2.adf', adfRoot.absolutePath
-    systemProperty 'ab3d2.data', new File(projectDir, 'data').absolutePath
     systemProperty 'ab3d2.level', project.findProperty('level') ?: 'all'
 }
 
@@ -469,7 +438,6 @@ tasks.register('play', JavaExec) {
     classpath = sourceSets.main.runtimeClasspath
     mainClass = 'ab3d2.full.view.Play'
     systemProperty 'ab3d2.adf', adfRoot.absolutePath
-    systemProperty 'ab3d2.data', new File(projectDir, 'data').absolutePath
     systemProperty 'ab3d2.level', project.findProperty('level') ?: 'a'
 }
 
@@ -480,7 +448,6 @@ tasks.register('waterPaintCheck', JavaExec) {
     mainClass = 'ab3d2.full.WaterPaintCheck'
     maxHeapSize = '2g'
     systemProperty 'ab3d2.adf', adfRoot.absolutePath
-    systemProperty 'ab3d2.data', new File(projectDir, 'data').absolutePath
     systemProperty 'ab3d2.waterpaint', new File(refRoot, 'releves/waterpaint.json').absolutePath
 }
 
@@ -490,7 +457,6 @@ tasks.register('storyCheck', JavaExec) {
     classpath = sourceSets.main.runtimeClasspath
     mainClass = 'ab3d2.full.StoryCheck'
     systemProperty 'ab3d2.adf', adfRoot.absolutePath
-    systemProperty 'ab3d2.data', new File(projectDir, 'data').absolutePath
     systemProperty 'ab3d2.storyscreens', new File(refRoot, 'menu/storyscreens.json').absolutePath
 }
 
@@ -500,7 +466,6 @@ tasks.register('storyShot', JavaExec) {
     classpath = sourceSets.main.runtimeClasspath
     mainClass = 'ab3d2.full.view.StoryShot'
     systemProperty 'ab3d2.adf', adfRoot.absolutePath
-    systemProperty 'ab3d2.data', new File(projectDir, 'data').absolutePath
     if (project.hasProperty('level')) { systemProperty 'ab3d2.level', project.property('level') }
     if (project.hasProperty('frames')) { systemProperty 'ab3d2.frames', project.property('frames') }
     if (project.hasProperty('scale')) { systemProperty 'ab3d2.scale', project.property('scale') }
@@ -514,7 +479,6 @@ tasks.register('menuShot', JavaExec) {
     classpath = sourceSets.main.runtimeClasspath
     mainClass = 'ab3d2.full.view.MenuShot'
     systemProperty 'ab3d2.adf', adfRoot.absolutePath
-    systemProperty 'ab3d2.data', new File(projectDir, 'data').absolutePath
     systemProperty 'ab3d2.save', new File(projectDir, 'build/run').absolutePath
     if (project.hasProperty('frames')) { systemProperty 'ab3d2.frames', project.property('frames') }
     if (project.hasProperty('down')) { systemProperty 'ab3d2.down', project.property('down') }
@@ -531,7 +495,6 @@ tasks.register('menuCheck', JavaExec) {
     mainClass = 'ab3d2.full.MenuCheck'
     maxHeapSize = '2g'
     systemProperty 'ab3d2.adf', adfRoot.absolutePath
-    systemProperty 'ab3d2.data', new File(projectDir, 'data').absolutePath
     systemProperty 'ab3d2.menufx', new File(refRoot, 'releves/menufx.json').absolutePath
 }
 
@@ -542,7 +505,6 @@ tasks.register('campaignTest', JavaExec) {
     mainClass = 'ab3d2.full.sim.CampaignTest'
     maxHeapSize = '2g'
     systemProperty 'ab3d2.adf', adfRoot.absolutePath
-    systemProperty 'ab3d2.data', new File(projectDir, 'data').absolutePath
 }
 
 tasks.register('shimmerCheck', JavaExec) {
@@ -552,7 +514,6 @@ tasks.register('shimmerCheck', JavaExec) {
     mainClass = 'ab3d2.full.ShimmerCheck'
     maxHeapSize = '2g'
     systemProperty 'ab3d2.adf', adfRoot.absolutePath
-    systemProperty 'ab3d2.data', new File(projectDir, 'data').absolutePath
     systemProperty 'ab3d2.shimmer', new File(refRoot, 'releves/shimmer.json').absolutePath
 }
 
@@ -563,7 +524,6 @@ tasks.register('skyCheck', JavaExec) {
     mainClass = 'ab3d2.full.SkyCheck'
     maxHeapSize = '2g'
     systemProperty 'ab3d2.adf', adfRoot.absolutePath
-    systemProperty 'ab3d2.data', new File(projectDir, 'data').absolutePath
     systemProperty 'ab3d2.sky', new File(refRoot, 'releves/sky.json').absolutePath
 }
 
@@ -574,7 +534,6 @@ tasks.register('objXformCheck', JavaExec) {
     mainClass = 'ab3d2.full.ObjXformCheck'
     maxHeapSize = '2g'
     systemProperty 'ab3d2.adf', adfRoot.absolutePath
-    systemProperty 'ab3d2.data', new File(projectDir, 'data').absolutePath
     systemProperty 'ab3d2.objxform', new File(refRoot, 'releves/objxform.json').absolutePath
 }
 
@@ -585,7 +544,6 @@ tasks.register('spriteOrderCheck', JavaExec) {
     mainClass = 'ab3d2.full.SpriteOrderCheck'
     maxHeapSize = '2g'
     systemProperty 'ab3d2.adf', adfRoot.absolutePath
-    systemProperty 'ab3d2.data', new File(projectDir, 'data').absolutePath
     systemProperty 'ab3d2.spriteorder', new File(refRoot, 'releves/spriteorder.json').absolutePath
 }
 
@@ -596,7 +554,6 @@ tasks.register('bitmapCheck', JavaExec) {
     mainClass = 'ab3d2.full.BitmapCheck'
     maxHeapSize = '2g'
     systemProperty 'ab3d2.adf', adfRoot.absolutePath
-    systemProperty 'ab3d2.data', new File(projectDir, 'data').absolutePath
     systemProperty 'ab3d2.bitmap', new File(refRoot, 'releves/bitmap.json').absolutePath
 }
 
@@ -607,7 +564,6 @@ tasks.register('bitmapPaintCheck', JavaExec) {
     mainClass = 'ab3d2.full.BitmapPaintCheck'
     maxHeapSize = '2g'
     systemProperty 'ab3d2.adf', adfRoot.absolutePath
-    systemProperty 'ab3d2.data', new File(projectDir, 'data').absolutePath
     systemProperty 'ab3d2.bitmappaint', new File(refRoot, 'releves/bitmappaint.json').absolutePath
 }
 
@@ -618,7 +574,6 @@ tasks.register('bitmapLitCheck', JavaExec) {
     mainClass = 'ab3d2.full.BitmapLitCheck'
     maxHeapSize = '4g'
     systemProperty 'ab3d2.adf', adfRoot.absolutePath
-    systemProperty 'ab3d2.data', new File(projectDir, 'data').absolutePath
     systemProperty 'ab3d2.bitmaplit', new File(refRoot, 'releves/bitmaplit.json').absolutePath
 }
 
@@ -629,7 +584,6 @@ tasks.register('glareCheck', JavaExec) {
     mainClass = 'ab3d2.full.GlareCheck'
     maxHeapSize = '4g'
     systemProperty 'ab3d2.adf', adfRoot.absolutePath
-    systemProperty 'ab3d2.data', new File(projectDir, 'data').absolutePath
     systemProperty 'ab3d2.glare', new File(refRoot, 'releves/glare.json').absolutePath
 }
 
@@ -639,7 +593,6 @@ tasks.register('brightRingsCheck', JavaExec) {
     classpath = sourceSets.main.runtimeClasspath
     mainClass = 'ab3d2.full.BrightRingsCheck'
     systemProperty 'ab3d2.adf', adfRoot.absolutePath
-    systemProperty 'ab3d2.data', new File(projectDir, 'data').absolutePath
     systemProperty 'ab3d2.brightrings', new File(refRoot, 'releves/brightrings.json').absolutePath
 }
 
@@ -650,7 +603,6 @@ tasks.register('modelPointsCheck', JavaExec) {
     mainClass = 'ab3d2.full.ModelPointsCheck'
     maxHeapSize = '6g'
     systemProperty 'ab3d2.adf', adfRoot.absolutePath
-    systemProperty 'ab3d2.data', new File(projectDir, 'data').absolutePath
     systemProperty 'ab3d2.modelpoints', new File(refRoot, 'releves/modelpoints.json').absolutePath
 }
 
@@ -661,7 +613,6 @@ tasks.register('modelFacesCheck', JavaExec) {
     mainClass = 'ab3d2.full.ModelFacesCheck'
     maxHeapSize = '6g'
     systemProperty 'ab3d2.adf', adfRoot.absolutePath
-    systemProperty 'ab3d2.data', new File(projectDir, 'data').absolutePath
     systemProperty 'ab3d2.modelfaces', new File(refRoot, 'releves/modelfaces.json').absolutePath
 }
 
@@ -672,7 +623,6 @@ tasks.register('modelEdgesCheck', JavaExec) {
     mainClass = 'ab3d2.full.ModelEdgesCheck'
     maxHeapSize = '6g'
     systemProperty 'ab3d2.adf', adfRoot.absolutePath
-    systemProperty 'ab3d2.data', new File(projectDir, 'data').absolutePath
     systemProperty 'ab3d2.modeledges', new File(refRoot, 'releves/modeledges.json').absolutePath
 }
 
@@ -683,7 +633,6 @@ tasks.register('modelPixelsCheck', JavaExec) {
     mainClass = 'ab3d2.full.ModelPixelsCheck'
     maxHeapSize = '8g'
     systemProperty 'ab3d2.adf', adfRoot.absolutePath
-    systemProperty 'ab3d2.data', new File(projectDir, 'data').absolutePath
     systemProperty 'ab3d2.modelpixels', new File(refRoot, 'releves/modelpixels.json').absolutePath
 }
 
@@ -703,8 +652,8 @@ tasks.register('checkAll') {
 //    gradle -p full packageApp   ->  build/jpackage/AlienBreed3D2-TKG/
 //
 //  AUCUNE donnee du jeu n'y est embarquee. Au premier lancement, l'ecran commun du
-//  kit cherche les disquettes, propose de les importer ou de les telecharger depuis
-//  Dream17 ; le jeu les lit ensuite directement (boot/AdfVolume).
+//  kit cherche les disquettes, propose de les importer ;
+//  le jeu les lit ensuite directement (boot/AdfVolume).
 // ---------------------------------------------------------------------------
 def appImageName = application.applicationName
 def appImageDest = layout.buildDirectory.dir('jpackage').get().asFile
@@ -753,8 +702,7 @@ tasks.register('packageApp') {
             "Ce dossier ne contient AUCUNE donnee du jeu : seulement le moteur converti.",
             '',
             "Au premier lancement, l'ecran de demarrage cherche les disquettes (.adf). Il",
-            'propose de les importer depuis votre disque, ou de les telecharger depuis Dream17,',
-            'le site de preservation du catalogue Amiga de Team17 (avec sa permission).',
+            'propose de les importer depuis votre disque ; le jeu ne telecharge rien.',
             "Les donnees sont lues directement sur les disquettes : rien n'est extrait.",
             '',
             'Vous pouvez aussi copier vos fichiers .adf dans le sous-dossier adf.',
@@ -783,7 +731,7 @@ tasks.register('packageApp') {
         new File(appImageDir, 'LISEZMOI.txt').setText(
                 lisezmoi.join(System.lineSeparator()), 'UTF-8')
         println "Release portable : ${appImageDir.absolutePath}"
-        println "  (sans donnees du jeu : elles se telechargent au premier lancement)"
+        println "  (sans donnees du jeu : les disquettes sont a fournir au premier lancement)"
     }
 }
 
@@ -798,7 +746,8 @@ tasks.register('packageZip', Zip) {
     from appImageDir
     into appImageName
     doFirst {
-        def disques = new File(appImageDir, 'adf').listFiles({ f -> f.name.toLowerCase().endsWith('.adf') } as FileFilter)
+        // adf/ doit etre vide, quel que soit le format (.adf, .ipf, .adz, .zip...)
+        def disques = new File(appImageDir, 'adf').listFiles()
         def ecrits = new File(appImageDir, 'run').listFiles()
         if ((disques != null && disques.length > 0) || (ecrits != null && ecrits.length > 0)) {
             throw new GradleException("L'image contient des disquettes ou des fichiers ecrits " +

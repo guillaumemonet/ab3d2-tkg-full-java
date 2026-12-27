@@ -55,15 +55,12 @@ cd ports/ab3d2-tkg-java/ab3d2-tkg-full-java
 Au lancement, le logo d'Eloane Studio s'affiche pendant la recherche des disquettes (écran de
 démarrage commun d'[amiga-port-kit](https://github.com/guillaumemonet/amiga-port-kit)). S'il en manque, un écran propose :
 
-- **Télécharger** : l'archive <https://dream17.abime.net/download.php?id=50> depuis [Dream17](https://dream17.abime.net/), qui héberge le catalogue Amiga de
-  Team17 avec l'accord de son cofondateur Martyn Brown, pour un usage non commercial. Rien n'est
-  téléchargé sans votre clic ;
-- **Importer des fichiers…** : choisir les fichiers `.adf` (ou `.adz`, `.zip`), ou les déposer sur
+- **Importer des fichiers…** : choisir vos images de disquettes, ou les déposer sur
   la fenêtre. Ils sont copiés dans `~/.amiga-ports/ab3d2-tkg/adf`, partagé par les trois projets
   AB3D2 ;
 - **Ouvrir le dossier**, **Réessayer**, **Quitter**.
 
-Les disquettes sont reconnues par leur contenu (nom de volume et un fichier témoin, voir
+Les disquettes sont reconnues par leur contenu (le SHA-256 des disquettes d'origine, voir
 `config_adf.json`), quel que soit leur nom. Il faut les disquettes 2, 3 et 5 ; le jeu les lit
 **directement**, montées en mémoire, sans rien extraire.
 
@@ -180,9 +177,8 @@ Environ **41 300 lignes** de Java, réparties ainsi :
 ./gradlew game -Pmute            # sans le son
 ```
 
-Au premier lancement, s'il ne trouve pas les données, le jeu **propose** d'aller chercher les
-cinq disquettes chez [Dream17](https://dream17.abime.net), le site de préservation du catalogue
-Amiga de Team17. Rien n'est téléchargé sans un oui explicite.
+Au premier lancement, s'il ne trouve pas les données, le jeu demande vos propres
+images de disquettes. Il ne les télécharge jamais.
 
 Le jeu s'affiche dans la fenêtre d'[amiga-port-kit](https://github.com/guillaumemonet/amiga-port-kit)
 (OpenGL, LWJGL 3), dans le rendu choisi dans les Options : pixels nets, lissé, lignes de balayage
@@ -240,7 +236,7 @@ murs, `-Pflatshade` celui des sols.
 **Ni l'une ni l'autre ne contient la moindre donnée du jeu.** L'application Windows fait 152 Mo
 — c'est le JRE embarqué — et l'APK environ **1,4 Mo**. Au premier lancement, l'écran commun
 d'[amiga-port-kit](https://github.com/guillaumemonet/amiga-port-kit) (le logo du studio) cherche
-les disquettes et propose de les importer ou de les télécharger depuis Dream17.
+les disquettes et propose de les importer.
 
 La release Android se construit avec le plugin Android Gradle, comme les autres portages du
 studio : `android/` compile le jeu commun de `src/` (sans la fenêtre, le son et les captures du
@@ -367,17 +363,17 @@ que le jeu fait, pas ce qu'il aurait dû faire.**
 
 ## Les données
 
-Rien n'est inventé, et rien d'exécutable n'est fourni. Deux provenances, deux racines.
+Rien n'est inventé, et rien d'exécutable n'est fourni. Tout vient des disquettes du joueur.
 
 - les disquettes — les niveaux et `Includes/test.lnk` viennent des images `.adf`, **lues
   directement** : les disquettes 3, 2 et 5 sont montées en mémoire dans cet ordre, les fichiers
   `=SB=` dépaquetés au passage, les noms insensibles à la casse comme sous AmigaDOS. Rien n'est
   extrait sur le disque. Elles sont cherchées dans `-Dab3d2.adf=…`,
   `~/.amiga-ports/ab3d2-tkg/adf`, `adf/` et `../adf`.
-- `data/incbin/` — les tables que l'assembleur incorporait à l'exécutable. La table de sinus en
-  fait partie, et on la **lit** plutôt que de la recalculer : les trajectoires dépendent de ses
-  arrondis. Elles voyagent **dans l'archive**, parce qu'une application installée n'a pas de
-  dossier courant qui veuille dire quelque chose, et un téléphone pas de dossier du tout.
+- les tables que l'assembleur incorporait à l'exécutable sont lues dans le programme `TKG` de la
+  disquette 3, dépaqueté en mémoire (`boot/ProgramTables`). La table de sinus en fait partie, et
+  on la **lit** plutôt que de la recalculer : les trajectoires dépendent de ses arrondis. Le dépôt
+  ne note que leurs positions (`data/ab3d2/full/tkg-exe.properties`), sans aucun de leurs octets.
 
 Le corpus de référence est celui qu'extrait le remake (`../ab3d2-tkg-rebirth/assets`, ou
 `-Pref=<dossier>`). Si la lecture **sans mémoire plate**
@@ -417,7 +413,7 @@ Ce projet nécessite des fichiers du jeu d'origine, les images de disquettes Ami
 
 Chaque utilisateur doit se procurer et fournir ses propres fichiers de jeu auprès d'une source légalement autorisée. Avant de télécharger ou d'utiliser ce moteur, l'utilisateur doit confirmer qu'il possède une copie du jeu d'origine obtenue légalement.
 
-Au premier lancement, le jeu demande à l'utilisateur ses propres images de disquettes, ou propose de les télécharger depuis [Dream17](https://dream17.abime.net/), qui diffuse les jeux Amiga classiques de Team17 à des fins de préservation non commerciale avec l'accord de Team17 ; rien n'est téléchargé sans son accord. Ni le dépôt, ni le paquet Windows, ni l'APK ne contiennent de données du jeu. Les captures d'écran de ce README servent seulement à illustrer le projet. Seules les tables que l'assembleur incorporait à l'exécutable (`data/incbin/`) voyagent avec le code.
+Au premier lancement, le jeu demande à l'utilisateur ses propres images de disquettes ; il ne les télécharge jamais. Ni le dépôt, ni le paquet Windows, ni l'APK ne contiennent de données du jeu. Les captures d'écran de ce README servent seulement à illustrer le projet. Les tables que l'assembleur incorporait à l'exécutable sont lues sur la disquette du joueur ; le dépôt ne note que leurs positions.
 
 Eloane Studio n'héberge, ne distribue ni ne fournit de copies non autorisées de données de jeu protégées par le droit d'auteur.
 

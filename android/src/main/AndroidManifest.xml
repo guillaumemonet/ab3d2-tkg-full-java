@@ -2,16 +2,14 @@
 <!--
   Alien Breed 3D II : The Killing Grounds — conversion Java, sur Android.
 
-  INTERNET est la seule permission demandee, et pour une seule chose : aller chercher les
-  disquettes chez Dream17, si l'utilisateur le demande depuis l'ecran de demarrage commun.
-  Aucune donnee du jeu n'est embarquee dans l'application, et rien n'est envoye nulle part.
+  Aucune permission : les disquettes sont importees par l'utilisateur depuis l'ecran de
+  demarrage commun. Aucune donnee du jeu n'est embarquee dans l'application, et rien n'est
+  envoye nulle part.
 
   L'orientation est fixee au PAYSAGE : l'ecran du jeu fait 320 sur 256, et le tourner en
   portrait ne donnerait qu'une bande au milieu de rien.
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-
-    <uses-permission android:name="android.permission.INTERNET" />
 
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
 
@@ -21,7 +19,7 @@
                  android:enableOnBackInvokedCallback="false"
                  android:allowBackup="false">
 
-        <!-- demarrage commun (amiga-port-kit) : logo, recherche des disquettes, import ou telechargement -->
+        <!-- demarrage commun (amiga-port-kit) : logo, recherche des disquettes, import -->
         <activity android:name="fr.eloane.kit.launcher.android.PortLauncherActivity"
                   android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
                   android:exported="true"

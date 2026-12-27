@@ -55,14 +55,11 @@ cd ports/ab3d2-tkg-java/ab3d2-tkg-full-java
 On launch, the Eloane Studio logo is shown while the disks are looked for (common start-up screen
 of [amiga-port-kit](https://github.com/guillaumemonet/amiga-port-kit)). If they are missing, a screen offers to:
 
-- **Download**: the archive <https://dream17.abime.net/download.php?id=50> from [Dream17](https://dream17.abime.net/), which hosts Team17's Amiga back
-  catalogue with the permission of Team17 co-founder Martyn Brown, for non-commercial use.
-  Nothing is downloaded without your click;
-- **Import files…**: pick the `.adf` files (or `.adz`, `.zip`), or drop them on the window. They
+- **Import files…**: pick your disk images, or drop them on the window. They
   are copied to `~/.amiga-ports/ab3d2-tkg/adf`, shared by the three AB3D2 projects;
 - **Open folder**, **Retry**, **Quit**.
 
-The disks are recognised by their content (volume name and a marker file, see `config_adf.json`),
+The disks are recognised by their content (the SHA-256 of the original disks, see `config_adf.json`),
 whatever their names. Disks 2, 3 and 5 are needed; the game reads them **directly**, mounted in
 memory, without extracting anything.
 
@@ -179,9 +176,8 @@ About **41,300 lines** of Java, split as follows:
 ./gradlew game -Pmute            # without sound
 ```
 
-On first launch, if it cannot find the data, the game **offers** to fetch the
-five disks from [Dream17](https://dream17.abime.net), the preservation site for Team17's Amiga
-catalogue. Nothing is downloaded without an explicit yes.
+On first launch, if it cannot find the data, the game asks for your own disk
+images. It never downloads them.
 
 The game is shown in the window of [amiga-port-kit](https://github.com/guillaumemonet/amiga-port-kit)
 (OpenGL, LWJGL 3), in the rendering chosen in the Options: sharp pixels, smooth, scanlines or CRT
@@ -237,7 +233,7 @@ walls, `-Pflatshade` the one on floors.
 **Neither one contains any game data at all.** The Windows application is 152 MB
 — that is the embedded JRE — and the APK about **1.4 MB**. On first launch, the shared launch
 screen of [amiga-port-kit](https://github.com/guillaumemonet/amiga-port-kit) (the studio logo)
-looks for the disks and offers to import them or to download them from Dream17.
+looks for the disks and offers to import them.
 
 The Android release is built with the Android Gradle plugin, like the other ports of the studio:
 `android/` compiles the shared game of `src/` (minus the desktop-only window, sound and capture
@@ -363,16 +359,16 @@ the game does, not what it should have done.**
 
 ## The data
 
-Nothing is invented, and nothing executable is supplied. Two origins, two roots.
+Nothing is invented, and nothing executable is supplied. Everything comes from the player's disks.
 
 - the disks — the levels and `Includes/test.lnk` come from the `.adf` images, **read
   directly**: disks 3, 2 and 5 are mounted in memory in that order, `=SB=` files unpacked on
   the fly, names case-insensitive as under AmigaDOS. Nothing is extracted to disk. The disks
   are looked for in `-Dab3d2.adf=…`, `~/.amiga-ports/ab3d2-tkg/adf`, `adf/` and `../adf`.
-- `data/incbin/` — the tables the assembly built into the executable. The sine table is
-  one of them, and it is **read** rather than recomputed: the trajectories depend on its
-  rounding. They travel **inside the archive**, because an installed application has no
-  current directory that means anything, and a phone has no directory at all.
+- the tables the assembly built into the executable are read from the `TKG` program on disk 3,
+  unpacked in memory (`boot/ProgramTables`). The sine table is one of them, and it is **read**
+  rather than recomputed: the trajectories depend on its rounding. The repository records only
+  their positions (`data/ab3d2/full/tkg-exe.properties`), without any of their bytes.
 
 The reference corpus is the one the remake extracts (`../ab3d2-tkg-rebirth/assets`, or
 `-Pref=<folder>`). If the reading **without flat memory**
@@ -412,7 +408,7 @@ This project requires original game files, the Amiga ADF disk images of the game
 
 Users must obtain and provide their own game files from a legally authorized source. Before downloading or using this engine, users are required to confirm that they possess a legally obtained copy of the original game.
 
-On first launch the game asks the user for their own disk images, or offers to download them from [Dream17](https://dream17.abime.net/), which distributes Team17's classic Amiga games for non-commercial preservation with Team17's permission; nothing is downloaded without the user's consent. Neither the repository, the Windows package nor the APK contains the game data. The screenshots in this README only illustrate the project. Only the tables the assembler compiled into the executable (`data/incbin/`) travel with the code.
+On first launch the game asks the user for their own disk images; it never downloads them. Neither the repository, the Windows package nor the APK contains the game data. The screenshots in this README only illustrate the project. The tables the assembler compiled into the executable are read from the player's disk; the repository records only their positions.
 
 Eloane Studio does not host, distribute, or provide unauthorized copies of copyrighted game assets.
 

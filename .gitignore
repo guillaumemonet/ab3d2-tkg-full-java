@@ -8,7 +8,6 @@
 build/
 run/
 
-
 # --- Android : SDK local et signature ---
 /android/local.properties
 /android/keystore.properties

@@ -1,5 +1,6 @@
 package ab3d2.full;
 
+import ab3d2.full.boot.ProgramTables;
 import ab3d2.full.defs.Database;
 import ab3d2.full.defs.DatabaseReader;
 import ab3d2.full.level.Backdrop;
@@ -27,11 +28,11 @@ import java.util.Map;
 /**
  * Ou trouver les donnees du jeu, et comment les ouvrir.
  *
- * <p>Deux racines, pour deux provenances. Les niveaux et la base de liaison viennent des
+ * <p>Une seule source, les disquettes du joueur. Les niveaux et la base de liaison viennent des
  * disquettes, lues directement dans les images ADF et montees en memoire
  * ({@link ab3d2.full.boot.AdfVolume}). Les tables
- * que l'assembleur incorporait dans l'executable — la table de sinus notamment — vivent avec le
- * depot, sous {@code data/}.
+ * que l'assembleur incorporait dans l'executable — la table de sinus notamment — sont relues dans
+ * cet executable, sur la meme disquette ({@link ab3d2.full.boot.ProgramTables}).
  *
  * <p>La base et la table de sinus sont lues une fois : elles ne dependent d'aucun niveau et rien
  * ne les modifie.
@@ -48,7 +49,6 @@ public final class Data {
     private static byte[] shimmer;
     private static final Map<String, byte[]> MENU = new HashMap<>();
     private static byte[] wellDone;
-    private static byte[] gameOver;
     private static WaterFrames water;
     private static Backdrop sky;
     private static final Map<Integer, SpriteSheet> SHEETS = new HashMap<>();
@@ -100,17 +100,12 @@ public final class Data {
     /**
      * Ou le jeu ECRIT : les sauvegardes et les reglages.
      *
-     * <p>Les deux autres racines sont en lecture seule — les disquettes et le depot. Celle-ci
+     * <p>Les disquettes sont en lecture seule. Celle-ci
      * doit etre inscriptible, et ce n'est pas la meme chose selon qu'on tourne depuis les
      * sources, depuis une application empaquetee ou sur un telephone. D'ou le reglage.
      */
     public static Path saveDir() {
         return Path.of(System.getProperty("ab3d2.save", "run"));
-    }
-
-    /** La racine des tables livrees avec le depot. */
-    public static Path local() {
-        return Path.of(System.getProperty("ab3d2.data", "data"));
     }
 
     /** Un niveau, designe par sa lettre. */
@@ -342,12 +337,14 @@ public final class Data {
         return wellDone;
     }
 
-    /** Le morceau qui accompagne la mort du joueur. */
-    public static synchronized byte[] gameOver() {
-        if (gameOver == null) {
-            gameOver = module("gameover");
-        }
-        return gameOver;
+    /**
+     * Le morceau qui accompagne la mort du joueur : LE MEME que {@link #wellDone()}.
+     *
+     * <p>En 1996 l'{@code incbin} de {@code gameover} est commente, son etiquette tombe donc sur
+     * {@code welldone}. Le module {@code gameover} est un ajout de Rebuilt.
+     */
+    public static byte[] gameOver() {
+        return wellDone();
     }
 
     private static byte[] module(String nom) {
@@ -358,7 +355,7 @@ public final class Data {
      * Un fichier du MENU : son fond, sa police, ses credits, ses trois palettes.
      *
      * <p>Ces six fichiers sont des {@code incbin} comme les autres — l'assembleur les
-     * incorporait a l'executable — et ils vivent donc avec le depot, pas avec les disquettes.
+     * incorporait a l'executable — et ils sont donc relus dans celui-ci.
      */
     public static synchronized byte[] menu(String nom) {
         return MENU.computeIfAbsent(nom, k -> incbin("menu", k));
@@ -567,42 +564,30 @@ public final class Data {
     }
 
     /**
-     * UN FICHIER JOINT AU DEPOT, sous {@code data/incbin} : les tables que l'assembleur
-     * incorporait a l'executable.
+     * UNE TABLE QUE L'ASSEMBLEUR INCORPORAIT A L'EXECUTABLE ({@code incbin}).
      *
-     * <p>Deux provenances, et l'ordre n'est pas indifferent.
-     *
-     * <ol>
-     *   <li><b>le classpath d'abord.</b> Une application installee n'a pas de dossier courant
-     *       qui veuille dire quelque chose, et un telephone n'a pas de dossier du tout : ces
-     *       tables voyagent donc DANS l'archive. C'est le seul endroit ou l'on soit certain de
-     *       les trouver ;</li>
-     *   <li><b>le disque ensuite.</b> Depuis les sources, {@code data/incbin} est la et c'est
-     *       plus commode — on peut y toucher sans recompiler. Les harnais passent par la.</li>
-     * </ol>
-     *
-     * <p>Cette ordre-la, et pas l'inverse : si le disque l'emportait, une application
-     * empaquetee lancee depuis un dossier qui contient par hasard un {@code data/} lirait les
-     * mauvaises tables.
+     * <p>Aucune n'est sur les disquettes en fichier separe, et aucune n'est versionnee : on les
+     * relit dans l'executable {@code TKG} du joueur ({@link ProgramTables}). Le depot ne connait
+     * que leurs positions.
      */
-    static byte[] incbin(String... parts) {
-        String chemin = "incbin/" + String.join("/", parts);
-        try (java.io.InputStream in = Data.class.getClassLoader().getResourceAsStream(chemin)) {
-            if (in != null) {
-                return in.readAllBytes();
+    static synchronized byte[] incbin(String... parts) {
+        String chemin = String.join("/", parts);
+        Path volume = media();
+        if (program == null || programVolume != volume) {
+            try {
+                program = ProgramTables.read(volume);
+                programVolume = volume;
+            } catch (IOException e) {
+                throw new UncheckedIOException("tables du programme illisibles", e);
             }
-        } catch (IOException e) {
-            throw new UncheckedIOException("table illisible dans l'archive : " + chemin, e);
         }
-        Path f = local().resolve("incbin");
-        for (String part : parts) {
-            f = f.resolve(part);
+        byte[] table = program.get(chemin);
+        if (table == null) {
+            throw new IllegalStateException("table absente de l'executable : " + chemin);
         }
-        try {
-            return java.nio.file.Files.readAllBytes(f);
-        } catch (IOException e) {
-            throw new UncheckedIOException("fichier joint introuvable : " + chemin
-                    + " (ni dans l'archive, ni en " + f.toAbsolutePath() + ")", e);
-        }
+        return table;
     }
+
+    private static ProgramTables program;
+    private static Path programVolume;
 }

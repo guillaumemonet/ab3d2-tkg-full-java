@@ -139,8 +139,8 @@ public final class Game {
 
     /**
      * Les donnees du jeu, avant tout le reste : l'ecran du lanceur commun (le logo du studio),
-     * qui cherche les cinq disquettes, propose de les importer ou de les telecharger depuis
-     * Dream17, puis les monte en memoire. Rien n'est extrait sur le disque.
+     * qui cherche les cinq disquettes, propose de les importer,
+     * puis les monte en memoire. Rien n'est extrait sur le disque.
      *
      * @return vrai si l'on peut jouer
      */
