@@ -72,7 +72,6 @@ public final class Viewer {
     private final Text police;
     private final MessageBoard board;
     private final GameSound sound;
-    private final boolean audible;
     private final char lettre;
 
     private final List<ObjectView.Thing> choses = new ArrayList<>();
@@ -85,13 +84,20 @@ public final class Viewer {
     public int crosshairColour = Hud.CROSSHAIR_DEFAULT;
 
     /**
-     * Le reglage joueur {@code Prefs_ShowWeapon_b}, nul au depart donc l'arme se VOIT.
-     *
-     * <p>Le jeu ne l'eteint pas en sautant le dessin : il LIBERE l'entite de l'arme avant
-     * d'ordonner les secteurs (hires.s:1696), ce qui revient au meme et explique le nom
-     * trompeur du reglage.
+     * Le reglage joueur de l'arme : elle se voit au depart.
      */
     public boolean showWeapon = true;
+
+    /** Vrai pendant l'image ou le joueur regarde derriere lui : l'arme ne se voit pas. */
+    public boolean lookBehind;
+
+    /** Les reglages joueur des messages et du compteur d'images. */
+    public boolean showMessages = true;
+    public boolean showFps;
+
+    private int fps;
+    private int framesDrawn;
+    private long secondStart;
 
     /** Combien de bruits la simulation a demandes depuis le debut. */
     public int bruits;
@@ -147,7 +153,6 @@ public final class Viewer {
         this.hud = new Hud(Data.borderPacked(), Data.borderChars());
         this.police = new Text(Data.scrollFont(), Data.glyphSpacing());
         this.board = new MessageBoard(police);
-        this.audible = sortie != null;
         this.sound = new GameSound(Samples.load(Data.database().soundFiles(), Data::asset),
                 levelMusic(lettre), sortie);
     }
@@ -430,7 +435,7 @@ public final class Viewer {
         portes.deformes = 0;
         peintre.deform(portes);
         peintre.eye(x, z, eye, angle, Data.sinCos(),
-                world.player.wobbleX, world.player.wobbleZ);
+                world.player.wobbleX, world.player.wobbleZ, world.player.lookOffset);
         things(world);
         objectView.update(choses, lvl.objectPoints(), x, z, angle, roulis, true);
 
@@ -460,14 +465,21 @@ public final class Viewer {
      */
     public void overlay(World world, long maintenant) {
         for (String m : world.messages.drain()) {
-            board.push(m, MessageBoard.DEFAULT);
+            if (showMessages) {
+                board.push(m, MessageBoard.DEFAULT);
+            }
         }
         board.tick(maintenant);
 
         byte[] pixels = screen.pixels();
         hud.crosshair(pixels, Screen.WIDTH, crosshairColour, view.centreX(), view.height(),
-                0, view.fullScreen());
-        board.draw(pixels, Screen.WIDTH, 0);
+                world.player.lookOffset, view.fullScreen());
+        if (showMessages) {
+            board.draw(pixels, Screen.WIDTH, 0);
+        }
+        if (showFps) {
+            framesPerSecond(pixels, maintenant);
+        }
 
         Database glf = Data.database();
         boolean[] armes = new boolean[10];
@@ -482,13 +494,28 @@ public final class Viewer {
         hud.frame(pixels, Screen.WIDTH, munitions, world.health(), armes, world.gun);
     }
 
-    /** Le reglage joueur {@code Prefs_PlayMusic_b}, arme au depart. */
-    public boolean playMusic = true;
-
-    /** Vrai si le son sort ; un harnais est muet. */
-    public boolean openSound() {
-        return audible;
+    /** Le nombre d'images dessinees pendant la derniere seconde, en haut a droite. */
+    private void framesPerSecond(byte[] pixels, long now) {
+        framesDrawn++;
+        if (now - secondStart >= 1000) {
+            fps = framesDrawn;
+            framesDrawn = 0;
+            secondStart = now;
+        }
+        String text = "FPS " + fps;
+        police.prop(pixels, Screen.WIDTH, text.length(), text,
+                Screen.WIDTH - 8 * Text.CHAR_W, Text.MARGIN, 255);
     }
+
+    /** L'image s'arrete, et un message le dit par-dessus, a la suite des autres. */
+    public void showPaused() {
+        if (showMessages) {
+            board.drawWith(screen.pixels(), Screen.WIDTH, "* PAUSED *");
+        }
+    }
+
+    /** Le reglage joueur de la musique, arme au depart. */
+    public boolean playMusic = true;
 
     /** Enregistre le son d'un harnais dans un fichier d'onde, ecrit par {@link #closeSound}. */
     public void recordSound(java.nio.file.Path f) {
@@ -518,19 +545,15 @@ public final class Viewer {
     public void sound(World world, int x, int z, int angle) {
         int sin = Data.sinCos().sin(angle);
         int cos = Data.sinCos().cos(angle);
-        int px = ab3d2.full.M68k.s16(x);
-        int pz = ab3d2.full.M68k.s16(z);
         for (SfxQueue.Event e : world.sfx.drain()) {
             int nx = e.x;
             int nz = e.z;
             if (e.place != SfxQueue.Place.VIEW) {
-                int dx = ab3d2.full.M68k.s16(e.x - px);
-                int dz = ab3d2.full.M68k.s16(e.z - pz);
+                int dx = (short) (e.x - x);
+                int dz = (short) (e.z - z);
                 nx = ObjectView.rotateX(dx, dz, sin, cos);
                 if (e.place == SfxQueue.Place.DOOR) {
-                    // newanims.s:905 : muls sin,dx ; muls cos,dz ; SUB ; add.l ; swap.
-                    nz = ab3d2.full.M68k.s16((ab3d2.full.M68k.muls(dx, sin)
-                            - ab3d2.full.M68k.muls(dz, cos)) * 2 >>> 16);
+                    nz = (dx * sin - dz * cos) * 2 >> 16;
                 } else {
                     nz = ObjectView.rotateZ(dx, dz, sin, cos, view.fullScreen());
                 }
@@ -587,7 +610,7 @@ public final class Viewer {
             // et la simulation vient de l'y poser. Son point est le sien, mais ses coordonnees
             // sont celles du joueur : elle est exactement a l'oeil, donc de profondeur nulle —
             // c'est le seul modele que le peintre dessine quand meme (ScenePainter.model).
-            if (rang == lvl.weaponEntity() && showWeapon) {
+            if (rang == lvl.weaponEntity() && showWeapon && !lookBehind) {
                 ab3d2.full.sim.Weapon arme = world.weapon;
                 if (arme.zone >= 0 && arme.shown != null) {
                     Appearance vu = Appearance.of(arme.shown, arme.gfxType);

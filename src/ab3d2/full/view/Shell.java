@@ -55,6 +55,9 @@ public final class Shell {
     private boolean gouraudFlats = true;
     private boolean music = true;
 
+    /** La couleur du reticule : elle survit au changement de niveau. */
+    private int crosshair = ab3d2.full.render.Hud.CROSSHAIR_DEFAULT;
+
     /** Faux pour les images de rattrapage, qui avancent le jeu sans se dessiner. */
     private boolean dessiner = true;
 
@@ -126,20 +129,23 @@ public final class Shell {
         lancer();
     }
 
-    /**
-     * Une image.
-     *
-     * @param in     ce que le joueur demande quand on joue
-     * @param haut   front : le curseur monte
-     * @param bas    front : le curseur descend
-     * @param ok     front : valider
-     * @param back   front : reculer
-     * @param rawKey le code d'une touche fraichement enfoncee, pour l'affectation des commandes
-     */
+    /** Une image, l'intention du joueur et les gestes du menu donnes un par un. */
     public void frame(World.Input in, boolean haut, boolean bas, boolean ok, boolean back,
             int rawKey) {
+        Orders o = new Orders();
+        o.play.copyFrom(in);
+        o.up = haut;
+        o.down = bas;
+        o.ok = ok;
+        o.back = back;
+        o.rawKey = rawKey;
+        frame(o);
+    }
+
+    /** Une image. */
+    public void frame(Orders o) {
         if (mode == Mode.MENU) {
-            menu.frame(haut, bas, ok, back, rawKey);
+            menu.frame(o.up, o.down, o.ok, o.back, o.rawKey);
             switch (menu.outcome()) {
                 case PLAY -> lancer();
                 case QUIT -> mode = Mode.QUIT;
@@ -148,9 +154,7 @@ public final class Shell {
             return;
         }
         if (mode == Mode.STORY) {
-            // Le texte se passe au tir comme a la validation : sur l'Amiga c'est le bouton de
-            // la manette qui l'ecourtait, et il n'y en avait qu'un.
-            if (!story.frame(ok || (in != null && in.fire))) {
+            if (!story.frame(o.ok || o.play.fire)) {
                 entrer();
             }
             return;
@@ -158,15 +162,13 @@ public final class Shell {
         if (mode != Mode.GAME || session == null) {
             return;
         }
-        if (back) {
-            session.back();
-        }
-        session.frame(in, dessiner);
+        session.frame(o, dessiner);
         if (session.done()) {
-            // La suite de Game_Start : l'inventaire n'est emporte que si le niveau a ete fini,
-            // puis le seizieme ramene au premier, et l'on revient au menu.
+            // L'inventaire n'est emporte que si le niveau a ete fini, puis le seizieme ramene au
+            // premier, et l'on revient au menu.
             campaign.carryInventory();
             campaign.wrapIfFinished();
+            crosshair = session.viewer().crosshairColour;
             session.closeSound();
             session = null;
             mode = Mode.MENU;
@@ -194,6 +196,9 @@ public final class Shell {
         session.viewer().simpleWalls(simpleWalls);
         session.viewer().gouraudFlats(gouraudFlats);
         session.viewer().showWeapon = !options().on(Options.HIDE_WEAPON);
+        session.viewer().showMessages = options().on(Options.SHOW_MESSAGES);
+        session.viewer().showFps = options().on(Options.SHOW_FPS);
+        session.viewer().crosshairColour = crosshair;
         session.viewer().playMusic = music;
         mode = Mode.GAME;
     }

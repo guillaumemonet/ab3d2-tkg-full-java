@@ -21,6 +21,9 @@ public final class World {
     /** La dematerialisation dure neuf images. */
     private static final int TELEPORT_FRAMES = 9;
 
+    /** Combien d'armes le jeu compte ; le joueur a toujours la premiere. */
+    private static final int GUNS = 10;
+
     /** Ce que le joueur demande pendant une image. */
     public static final class Input {
 
@@ -42,6 +45,27 @@ public final class World {
         public boolean noAutoAim;
         /** Pour {@link FreeAim} seulement : la pente du regard, en centiemes. */
         public int aim;
+
+        public void copyFrom(Input in) {
+            forward = in.forward;
+            backward = in.backward;
+            stepLeft = in.stepLeft;
+            stepRight = in.stepRight;
+            turnLeft = in.turnLeft;
+            turnRight = in.turnRight;
+            run = in.run;
+            jump = in.jump;
+            duck = in.duck;
+            lookAhead = in.lookAhead;
+            lookUp = in.lookUp;
+            lookDown = in.lookDown;
+            fire = in.fire;
+            action = in.action;
+            turn = in.turn;
+            look = in.look;
+            noAutoAim = in.noAutoAim;
+            aim = in.aim;
+        }
     }
 
     public final Level level;
@@ -243,6 +267,17 @@ public final class World {
     public void selectGun(int number) {
         gun = number;
         weapon.step = 0;
+    }
+
+    /** Prend la suivante des armes tenues ; l'animation de l'ancienne se poursuit sur elle. */
+    public void nextGun() {
+        for (int i = 1; i <= GUNS; i++) {
+            int next = (gun + i) % GUNS;
+            if (objects.inventory.hasGun(next)) {
+                gun = next;
+                return;
+            }
+        }
     }
 
     public int health() {

@@ -6,21 +6,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 /**
- * LES REGLAGES du joueur : huit bascules et dix-sept touches.
- *
- * <p>L'original serialise une cinquantaine de reglages dans un fichier TEXTE
- * ({@code cfg_options}, {@code ab3:prefs.cfg}). Le portage litteral a remplace cela par
- * l'ecriture du bloc binaire contigu des preferences, ce qui revient au meme et evite un
- * analyseur de texte.
- *
- * <p>Ici on garde le principe — un petit bloc binaire, un nombre magique en tete — en se
- * limitant a ce que la conversion sait faire : les huit bascules du menu {@code CUSTOM
- * OPTIONS}, et les dix-sept touches de {@code CONTROL OPTIONS}. Un fichier absent ou d'un
- * autre format laisse les valeurs par defaut, sans un mot : c'est le comportement d'origine.
+ * LES REGLAGES du joueur : huit bascules et dix-sept touches, dans un petit fichier binaire.
+ * Un fichier absent ou illisible laisse les valeurs de depart, sans un mot.
  */
 public final class Options {
 
-    /** Les huit bascules, dans l'ordre du menu. */
+    /** Les huit bascules, dans l'ordre du menu. Les deux dernieres ne reglent rien. */
     public static final int ORIGINAL_MOUSE = 0;
     public static final int ALWAYS_RUN = 1;
     public static final int SHOW_MESSAGES = 2;
@@ -29,34 +20,51 @@ public final class Options {
     public static final int HIDE_WEAPON = 5;
     public static final int COUNT = 8;
 
-    /** Les dix-sept touches reglables, dans l'ordre des deux pages. */
+    /** Les dix-sept touches reglables, dans l'ordre des deux pages du menu. */
+    public static final int TURN_LEFT = 0;
+    public static final int TURN_RIGHT = 1;
+    public static final int FORWARDS = 2;
+    public static final int BACKWARDS = 3;
+    public static final int FIRE = 4;
+    public static final int OPERATE = 5;
+    public static final int RUN = 6;
+    public static final int FORCE_SIDESTEP = 7;
+    public static final int STEP_LEFT = 8;
+    public static final int STEP_RIGHT = 9;
+    public static final int CROUCH = 10;
+    public static final int LOOK_BEHIND = 11;
+    public static final int JUMP = 12;
+    public static final int LOOK_UP = 13;
+    public static final int LOOK_DOWN = 14;
+    public static final int CENTRE_VIEW = 15;
+    public static final int NEXT_WEAPON = 16;
     public static final int KEYS = 17;
 
-    /** « k8nx » : le meme nombre magique que le portage litteral. */
-    private static final int MAGIC = 0x6B386E78;
+    private static final int[] DEFAULT_KEYS = {
+        Keys.LEFT, Keys.RIGHT, Keys.of('W'), Keys.of('S'), Keys.CONTROL, Keys.of('F'),
+        Keys.LEFT_SHIFT, Keys.ALT, Keys.of('A'), Keys.of('D'), Keys.of('C'), Keys.of('L'),
+        Keys.SPACE, Keys.EQUAL, Keys.MINUS, Keys.of(';'), Keys.BACKSLASH,
+    };
+
+    /** En tete du fichier : le format courant, et l'ancien, ou les touches ne servaient pas. */
+    private static final int MAGIC = 0x6B386E79;
+    private static final int MAGIC_WITHOUT_KEYS = 0x6B386E78;
 
     private final boolean[] bascules = new boolean[COUNT];
-    private final int[] touches = new int[KEYS];
+    private final int[] touches = DEFAULT_KEYS.clone();
     private final Path file;
 
     public Options(Path file) {
         this.file = file;
-        defaults();
-        load();
-    }
-
-    /** Les valeurs de depart : les messages s'affichent, l'arme se voit, rien d'autre. */
-    private void defaults() {
-        java.util.Arrays.fill(bascules, false);
         bascules[SHOW_MESSAGES] = true;
-        java.util.Arrays.fill(touches, 0);
+        load();
     }
 
     public boolean on(int i) {
         return i >= 0 && i < COUNT && bascules[i];
     }
 
-    /** {@code not.b} : le menu ne pose pas une valeur, il retourne celle qui est la. */
+    /** Retourne une bascule, et l'enregistre. */
     public void toggle(int i) {
         if (i >= 0 && i < COUNT) {
             bascules[i] = !bascules[i];
@@ -64,9 +72,9 @@ public final class Options {
         }
     }
 
-    /** Le code de la touche affectee a une action, ou zero si aucune. */
+    /** Le code ({@link Keys}) de la touche affectee a une action. */
     public int key(int i) {
-        return i >= 0 && i < KEYS ? touches[i] : 0;
+        return touches[i];
     }
 
     public void key(int i, int code) {
@@ -82,14 +90,18 @@ public final class Options {
         }
         try {
             byte[] b = Files.readAllBytes(file);
-            if (b.length < 4 + COUNT + KEYS * 4 || lire(b, 0) != MAGIC) {
-                return;                                // absent ou invalide : les defauts restent
+            if (b.length < 4 + COUNT + KEYS * 4) {
+                return;
+            }
+            int magic = lire(b, 0);
+            if (magic != MAGIC && magic != MAGIC_WITHOUT_KEYS) {
+                return;
             }
             for (int i = 0; i < COUNT; i++) {
                 bascules[i] = b[4 + i] != 0;
             }
-            for (int i = 0; i < KEYS; i++) {
-                touches[i] = lire(b, 4 + COUNT + i * 4);
+            for (int i = 0; i < KEYS && magic == MAGIC; i++) {
+                touches[i] = lire(b, 4 + COUNT + i * 4) & (Keys.COUNT - 1);
             }
         } catch (IOException e) {
             // Illisible : on garde les defauts, comme le jeu.

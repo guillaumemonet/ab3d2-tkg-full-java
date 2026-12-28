@@ -92,6 +92,11 @@ public final class MenuShell {
         return palette;
     }
 
+    /** Vrai quand le menu attend la touche a affecter a une action. */
+    public boolean awaitingKey() {
+        return awaitingKey >= 0;
+    }
+
     /** Le fondu courant, a appliquer a la palette. */
     public int fade() {
         return fade;
@@ -109,8 +114,8 @@ public final class MenuShell {
      * <p>Les commandes sont des FRONTS : le jeu lit l'octet de la touche puis le remet a zero,
      * donc une touche tenue n'agit qu'une fois.
      *
-     * @param rawKey le code d'une touche fraichement enfoncee, ou zero — pour l'affectation
-     *               des commandes, ou n'importe quelle touche convient
+     * @param rawKey le code d'une touche fraichement enfoncee ({@link Keys}), ou {@link Keys#NONE} :
+     *               pour l'affectation des commandes, ou n'importe quelle touche convient
      */
     public void frame(boolean haut, boolean bas, boolean valider, boolean annuler, int rawKey) {
         if (fade < 256) {
@@ -118,7 +123,7 @@ public final class MenuShell {
         }
         if (awaitingKey >= 0) {
             fire.frame();
-            if (rawKey != 0) {
+            if (rawKey != Keys.NONE) {
                 options.key(awaitingKey, rawKey);
                 awaitingKey = -1;
                 redrawKeys();
@@ -127,7 +132,7 @@ public final class MenuShell {
         }
         if (page == Page.CREDITS) {
             fire.frame();
-            if (--creditsLeft == 0 || haut || bas || valider || annuler || rawKey != 0) {
+            if (--creditsLeft == 0 || haut || bas || valider || annuler || rawKey != Keys.NONE) {
                 openMain();
             }
             return;
@@ -290,9 +295,8 @@ public final class MenuShell {
                 b.append(' ');
             }
             b.setLength(Menus.OPTION_COLUMN);
-            int code = options.key(premier + i);
             // La touche qu'on attend ne s'affiche pas : c'est le signe qu'on attend.
-            b.append(awaitingKey == premier + i || code == 0 ? ' ' : (char) code);
+            b.append(awaitingKey == premier + i ? ' ' : Keys.glyph(options.key(premier + i)));
             d.line(i, b.toString());
         }
         fire.clearText();

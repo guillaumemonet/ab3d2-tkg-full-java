@@ -3,6 +3,7 @@ package ab3d2.full.view;
 import ab3d2.full.Data;
 import ab3d2.full.boot.AdfVolume;
 import ab3d2.full.boot.AppDirs;
+import ab3d2.full.menu.Keys;
 
 import javax.swing.JOptionPane;
 import java.awt.GraphicsEnvironment;
@@ -10,11 +11,13 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import fr.eloane.kit.data.DataDirs;
 import fr.eloane.kit.data.DiskSet;
 import fr.eloane.kit.data.PortConfig;
-import fr.eloane.kit.display.Button;
+import fr.eloane.kit.display.Frame;
+import fr.eloane.kit.display.Pad;
 import fr.eloane.kit.display.desktop.KitWindow;
 import fr.eloane.kit.launcher.PortLauncher;
 
@@ -70,9 +73,9 @@ public final class Game {
             System.exit(1);
             return;
         }
-        KitGame jeu = new KitGame(shell, fenetre::close);
+        KitGame jeu = new KitGame(shell, fenetre.mouse(), fenetre::close);
         clavier(fenetre, jeu);
-        fenetre.run(jeu);
+        fenetre.run(new WithMouse(fenetre, jeu, new boolean[1]));
         System.exit(0);
     }
 
@@ -85,48 +88,105 @@ public final class Game {
         }
     }
 
-    /**
-     * Le clavier d'origine sur la manette du kit.
-     *
-     * <p>Les codes du kit sont des PLACES de touche (celles d'un clavier QWERTY) : W et Z, A et Q
-     * y sont donc liees toutes les deux, et ZQSD comme WASD tombent sous les doigts quel que soit
-     * le clavier. Les fleches sont deja liees par le kit.
-     */
-    private static void clavier(KitWindow fenetre, KitGame jeu) {
-        fenetre.unbind(GLFW_KEY_LEFT_CONTROL).unbind(GLFW_KEY_RIGHT_CONTROL)
-                .bind(GLFW_KEY_W, Button.UP).bind(GLFW_KEY_Z, Button.UP)
-                .bind(GLFW_KEY_S, Button.DOWN)
-                .bind(GLFW_KEY_A, Button.LEFT).bind(GLFW_KEY_Q, Button.LEFT)
-                .bind(GLFW_KEY_D, Button.RIGHT).bind(GLFW_KEY_E, Button.RIGHT)
-                .bind(GLFW_KEY_SPACE, Button.FIRE)
-                .bind(GLFW_KEY_F, Button.FIRE2)
-                .bind(GLFW_KEY_LEFT_CONTROL, Button.X).bind(GLFW_KEY_RIGHT_CONTROL, Button.X)
-                .bind(GLFW_KEY_ESCAPE, Button.START);
-        fenetre.onKey(new KitWindow.KeyListener() {
-            @Override
-            public void key(int key, int scancode, boolean pressed, int mods) {
-                switch (key) {
-                    case GLFW_KEY_LEFT_SHIFT, GLFW_KEY_RIGHT_SHIFT -> jeu.hold(KitGame.MAJ, pressed);
-                    case GLFW_KEY_LEFT_ALT, GLFW_KEY_RIGHT_ALT -> jeu.hold(KitGame.ALT, pressed);
-                    case GLFW_KEY_C -> jeu.hold(KitGame.ACCROUPI, pressed);
-                    case GLFW_KEY_ENTER, GLFW_KEY_KP_ENTER -> {
-                        if (pressed && (mods & GLFW_MOD_ALT) == 0) {
-                            jeu.ok();                  // ALT + ENTREE est le plein ecran
-                        }
-                    }
-                    default -> {
-                        if (pressed && key >= GLFW_KEY_1 && key <= GLFW_KEY_9) {
-                            jeu.weapon(key - GLFW_KEY_1);
-                        }
-                    }
-                }
-            }
+    /** Les touches de la fenetre qui ne sont ni des lettres ni des chiffres, et leur code du jeu. */
+    private static final Map<Integer, Integer> KEYS = Map.ofEntries(
+            Map.entry(GLFW_KEY_GRAVE_ACCENT, Keys.GRAVE),
+            Map.entry(GLFW_KEY_0, Keys.DIGIT_0),
+            Map.entry(GLFW_KEY_MINUS, Keys.MINUS),
+            Map.entry(GLFW_KEY_EQUAL, Keys.EQUAL),
+            Map.entry(GLFW_KEY_BACKSLASH, Keys.BACKSLASH),
+            Map.entry(GLFW_KEY_LEFT_BRACKET, Keys.of('[')),
+            Map.entry(GLFW_KEY_RIGHT_BRACKET, Keys.of(']')),
+            Map.entry(GLFW_KEY_SEMICOLON, Keys.of(';')),
+            Map.entry(GLFW_KEY_APOSTROPHE, Keys.of('\'')),
+            Map.entry(GLFW_KEY_COMMA, Keys.of(',')),
+            Map.entry(GLFW_KEY_PERIOD, Keys.of('.')),
+            Map.entry(GLFW_KEY_SLASH, Keys.of('/')),
+            Map.entry(GLFW_KEY_SPACE, Keys.SPACE),
+            Map.entry(GLFW_KEY_BACKSPACE, Keys.BACKSPACE),
+            Map.entry(GLFW_KEY_TAB, Keys.TAB),
+            Map.entry(GLFW_KEY_ENTER, Keys.ENTER),
+            Map.entry(GLFW_KEY_ESCAPE, Keys.ESCAPE),
+            Map.entry(GLFW_KEY_DELETE, Keys.DELETE),
+            Map.entry(GLFW_KEY_UP, Keys.UP),
+            Map.entry(GLFW_KEY_DOWN, Keys.DOWN),
+            Map.entry(GLFW_KEY_LEFT, Keys.LEFT),
+            Map.entry(GLFW_KEY_RIGHT, Keys.RIGHT),
+            Map.entry(GLFW_KEY_LEFT_SHIFT, Keys.LEFT_SHIFT),
+            Map.entry(GLFW_KEY_RIGHT_SHIFT, Keys.RIGHT_SHIFT),
+            Map.entry(GLFW_KEY_CAPS_LOCK, Keys.CAPS_LOCK),
+            Map.entry(GLFW_KEY_LEFT_CONTROL, Keys.CONTROL),
+            Map.entry(GLFW_KEY_RIGHT_CONTROL, Keys.CONTROL),
+            Map.entry(GLFW_KEY_LEFT_ALT, Keys.ALT),
+            Map.entry(GLFW_KEY_RIGHT_ALT, Keys.ALT),
+            Map.entry(GLFW_KEY_KP_0, Keys.NUM_0),
+            Map.entry(GLFW_KEY_KP_1, Keys.NUM_1),
+            Map.entry(GLFW_KEY_KP_2, Keys.NUM_2),
+            Map.entry(GLFW_KEY_KP_3, Keys.NUM_3),
+            Map.entry(GLFW_KEY_KP_4, Keys.NUM_4),
+            Map.entry(GLFW_KEY_KP_5, Keys.NUM_5),
+            Map.entry(GLFW_KEY_KP_6, Keys.NUM_6),
+            Map.entry(GLFW_KEY_KP_7, Keys.NUM_7),
+            Map.entry(GLFW_KEY_KP_8, Keys.NUM_8),
+            Map.entry(GLFW_KEY_KP_9, Keys.NUM_9),
+            Map.entry(GLFW_KEY_KP_DECIMAL, Keys.NUM_DOT),
+            Map.entry(GLFW_KEY_KP_ENTER, Keys.NUM_ENTER),
+            Map.entry(GLFW_KEY_KP_SUBTRACT, Keys.NUM_MINUS),
+            Map.entry(GLFW_KEY_KP_ADD, Keys.NUM_PLUS));
 
-            @Override
-            public void character(int codepoint) {
-                jeu.type(codepoint);
+    /**
+     * Le code du jeu d'une touche de la fenetre. Les deux nomment des PLACES sur un clavier
+     * QWERTY : les commandes de depart tombent sous les memes doigts sur tous les claviers.
+     */
+    private static int code(int key) {
+        if (key >= GLFW_KEY_A && key <= GLFW_KEY_Z) {
+            return Keys.of((char) ('A' + key - GLFW_KEY_A));
+        }
+        if (key >= GLFW_KEY_1 && key <= GLFW_KEY_9) {
+            return Keys.DIGIT_1 + key - GLFW_KEY_1;
+        }
+        if (key >= GLFW_KEY_F1 && key <= GLFW_KEY_F10) {
+            return Keys.F1 + key - GLFW_KEY_F1;
+        }
+        return KEYS.getOrDefault(key, Keys.NONE);
+    }
+
+    /** Tout le clavier va au jeu, qui a ses propres reglages ; la manette du kit reste a part. */
+    private static void clavier(KitWindow fenetre, KitGame jeu) {
+        for (int key : new int[] {GLFW_KEY_UP, GLFW_KEY_DOWN, GLFW_KEY_LEFT, GLFW_KEY_RIGHT,
+            GLFW_KEY_LEFT_CONTROL, GLFW_KEY_RIGHT_CONTROL}) {
+            fenetre.unbind(key);
+        }
+        fenetre.onKey((key, scancode, pressed, mods) -> {
+            boolean fullScreenKey = (key == GLFW_KEY_ENTER || key == GLFW_KEY_KP_ENTER)
+                    && (mods & GLFW_MOD_ALT) != 0;
+            if (!pressed || !fullScreenKey) {
+                jeu.controls().key(code(key), pressed);
             }
         });
+    }
+
+    /** Le jeu, et la souris qu'il prend en cours de partie et rend au menu. */
+    private record WithMouse(KitWindow window, KitGame game, boolean[] grabbed) implements fr.eloane.kit.display.Game {
+
+        @Override
+        public void step(Pad pad) {
+            game.step(pad);
+            if (game.wantsMouse() != grabbed[0]) {
+                grabbed[0] = !grabbed[0];
+                window.grabMouse(grabbed[0]);
+            }
+        }
+
+        @Override
+        public Frame frame() {
+            return game.frame();
+        }
+
+        @Override
+        public void paused(boolean on) {
+            game.paused(on);
+        }
     }
 
     private static void erreur(String message) {

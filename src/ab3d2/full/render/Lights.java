@@ -70,6 +70,9 @@ public final class Lights implements ZoneLight {
     /** Le maximum de lumiere : en dessous de trois cents, rien n'est plus clair. */
     private static final int BRIGHTEST = 300;
 
+    /** Le reglage joueur : faux, les tirs et les torches n'eclairent plus rien. */
+    public boolean movingLights = true;
+
     /** Ce qui termine une sequence de clignotement. */
     private static final int LOOP = 999;
 
@@ -274,6 +277,9 @@ public final class Lights implements ZoneLight {
 
     @Override
     public void brighten(int bright, int x, int z, int zone, int brightY) {
+        if (!movingLights) {
+            return;
+        }
         if (!enabled || (short) bright > 0) {
             return;                                    // positif = un assombrissement, non porte
         }
@@ -282,6 +288,9 @@ public final class Lights implements ZoneLight {
 
     @Override
     public void brightenAngle(int bright, int x, int z, int zone, int angle, int brightY) {
+        if (!movingLights) {
+            return;
+        }
         if (!enabled) {
             return;
         }

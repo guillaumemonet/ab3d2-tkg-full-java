@@ -247,8 +247,8 @@ public final class Shot {
                 if (ei < 0) {
                     break;                             // fin du contour
                 }
-                int d = ab3d2.full.M68k.muls(x - world.lvl.edgeX[ei], world.lvl.edgeDz[ei])
-                        - ab3d2.full.M68k.muls(z - world.lvl.edgeZ[ei], world.lvl.edgeDx[ei]);
+                int d = (x - world.lvl.edgeX[ei]) * world.lvl.edgeDz[ei]
+                        - (z - world.lvl.edgeZ[ei]) * world.lvl.edgeDx[ei];
                 if (d < 0 && world.lvl.edgeJoin[ei] >= 0) {
                     passe = world.lvl.edgeJoin[ei];
                     break;

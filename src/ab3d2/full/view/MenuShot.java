@@ -43,7 +43,7 @@ public final class MenuShot {
             if (valider) {
                 entrees--;
             }
-            menu.frame(false, descendre, valider, false, 0);
+            menu.frame(false, descendre, valider, false, ab3d2.full.menu.Keys.NONE);
         }
 
         byte[] pixels = menu.pixels();

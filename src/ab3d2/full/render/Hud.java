@@ -74,6 +74,8 @@ public final class Hud {
      */
     private static final int[] CROSSHAIR_PENS = {0, 255, 254, 190, 25, 250, 133, 69};
 
+    public static final int CROSSHAIR_COLOURS = CROSSHAIR_PENS.length;
+
     /** Le reglage joueur par defaut : vert intense. */
     public static final int CROSSHAIR_DEFAULT = 1;
 

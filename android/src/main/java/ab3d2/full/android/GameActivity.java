@@ -41,7 +41,8 @@ import java.util.List;
  * <p>Le pad tactile est habille en console autour de l'image (Amiga 1200 par defaut, les autres
  * themes dans les Options) : la croix ou le stick a gauche avance, recule et tourne ; a droite
  * FIRE tire, USE actionne, RUN court et WEAPON passe a l'arme suivante ; sous la croix, STEP L
- * et JUMP ; sous les boutons, STEP R et ESC (reculer dans le menu). Le bouton OPTIONS ouvre
+ * et JUMP ; sous les boutons, STEP R et ESC (reculer dans le menu,
+ * quitter le niveau). Le bouton OPTIONS ouvre
  * l'ecran des reglages par-dessus le jeu, que RETOUR referme.
  */
 public final class GameActivity extends Activity {
@@ -123,7 +124,7 @@ public final class GameActivity extends Activity {
         }
         son = sortie;
         son.pause(!actif);
-        jeu = new KitGame(shell, () -> runOnUiThread(this::finishAndRemoveTask));
+        jeu = new KitGame(shell, null, () -> runOnUiThread(this::finishAndRemoveTask));
         ecran = new GameScreen(this, jeu, KitGame.GEOMETRY, TOUCHES);
         // Un clavier branche : ESPACE tire, F actionne, CTRL court, ECHAP recule.
         ecran.input().bind(KeyEvent.KEYCODE_SPACE, Button.FIRE)

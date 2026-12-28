@@ -72,6 +72,9 @@ public final class ScenePainter implements Scene.Painter {
      */
     public boolean forceSimpleWalls;
 
+    /** Le reglage joueur « haute qualite » : les murs proches se coupent plus finement. */
+    public boolean goodRender = true;
+
     /**
      * Le reglage joueur pour les SOLS. Le degrade est la facon NORMALE de peindre un sol ; l'eau,
      * elle, ne le prend jamais.
@@ -254,7 +257,7 @@ public final class ScenePainter implements Scene.Painter {
      * @param sinCos  la table de sinus
      */
     public void eye(int playerX, int playerZ, int playerY, int angle, SinCos sinCos) {
-        eye(playerX, playerZ, playerY, angle, sinCos, 0, 0);
+        eye(playerX, playerZ, playerY, angle, sinCos, 0, 0, 0);
     }
 
     /**
@@ -262,18 +265,19 @@ public final class ScenePainter implements Scene.Painter {
      *
      * @param wobbleX de combien le pas deporte le point de vue, porte dans le plan du sol
      * @param wobbleZ idem, selon l'autre axe ; les deux s'ajoutent EN CROIX
+     * @param lookOffset de combien de lignes le regard baisse : l'horizon monte d'autant
      */
     public void eye(int playerX, int playerZ, int playerY, int angle, SinCos sinCos,
-            int wobbleX, int wobbleZ) {
+            int wobbleX, int wobbleZ, int lookOffset) {
         this.playerY = playerY;
         // Le calage VERTICAL de la texture des murs sur la hauteur d'oeil. Sans lui, la geometrie
         // du mur reste en place mais son habillage GLISSE dessus des que le joueur monte ou
         // descend. Le deux cent vingt-quatre est un moins trente-deux modulo 256.
         this.wallYOffset = ((playerY >> 8) + 224) & 255;
         this.angle = angle;
-        this.centreY = view.height() / 2;
-        wallPaint.eye(0, view.height(), 0, view.fullScreen());
-        gourWallPaint.eye(0, view.height(), 0, view.fullScreen());
+        this.centreY = view.height() / 2 - lookOffset;
+        wallPaint.eye(0, view.height(), lookOffset, view.fullScreen());
+        gourWallPaint.eye(0, view.height(), lookOffset, view.fullScreen());
         flat.eye(view, playerX, playerZ, playerY, wobbleX, wobbleZ,
                 sinCos.sin(angle), sinCos.cos(angle), centreY, 0);
         flat.water(true);
@@ -354,12 +358,6 @@ public final class ScenePainter implements Scene.Painter {
         int gaucheHaut = Scene.wallBright(lights, pass, w, true, false);
         int droiteHaut = Scene.wallBright(lights, pass, w, true, true);
 
-        if (System.getProperty("ab3d2.wallBrightLog") != null) {
-            System.out.printf("[murB] zone=%d offset=%d tex=%d bl=%d br=%d tl=%d tr=%d%n",
-                    pass.zone(), w.offset(), w.texture(),
-                    (gauche - 300) * 2, (droite - 300) * 2,
-                    (gaucheHaut - 300) * 2, (droiteHaut - 300) * 2);
-        }
         // Le pan se peint en degrade des que le haut et le bas different, a l'un ou l'autre bout
         // (exe $421d0a-$421d2c). Le reglage « eclairage simple » MOYENNE les deux.
         boolean simple;
@@ -373,7 +371,7 @@ public final class ScenePainter implements Scene.Painter {
 
         if (!simple) {
             gourWall.draw(view, w, playerY, centreY, pass.leftClip(), pass.rightClip(),
-                    gauche, droite, gaucheHaut, droiteHaut, true);
+                    gauche, droite, gaucheHaut, droiteHaut, goodRender);
             if (gourWall.outOfTable() > 0) {
                 offTable++;                            // voir le pan simple : on peint quand meme
             }
@@ -401,7 +399,7 @@ public final class ScenePainter implements Scene.Painter {
         }
 
         wall.draw(view, w, playerY, centreY, pass.leftClip(), pass.rightClip(), gauche, droite,
-                true);
+                goodRender);
         if (wall.outOfTable() > 0) {
             // La table des pas ne couvre que 512 largeurs, et colle contre un mur chacun de ses
             // pans la depasse. On peint l'extension que Wall.beyond calcule, et on compte.

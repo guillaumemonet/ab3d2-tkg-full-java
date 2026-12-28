@@ -5,7 +5,7 @@ import ab3d2.full.render.Text;
 /**
  * LES MESSAGES du jeu : ce qui s'ecrit en haut a gauche quand on ramasse ou qu'on lit.
  *
- * <p>Port de {@code c/message.c}, voie plein ecran. Le systeme tient en trois idees :
+ * <p>Le systeme tient en trois idees :
  *
  * <ul>
  *   <li>un ANNEAU de huit lignes. Pousser une ligne avance d'un cran, et la plus ancienne
@@ -24,35 +24,38 @@ import ab3d2.full.render.Text;
  */
 public final class MessageBoard {
 
-    /** MSG_LINE_BUFFER_SIZE : la taille de l'anneau. */
+    /** La taille de l'anneau. */
     private static final int SIZE = 8;
     private static final int MASK = SIZE - 1;
 
-    /** MSG_SCROLL_PERIOD_MS. */
+    /** Le battement. */
     public static final long SCROLL_MS = 2000;
 
-    /** MSG_MAX_LINES_SMALL : combien de morceaux au plus pour une ligne coupee. */
+    /** Le delai pendant lequel {@link #pushOnce} refuse de se repeter. */
+    private static final long REPEAT_MS = 2000;
+
+    /** Combien de morceaux au plus pour une ligne coupee. */
     private static final int MAX_PIECES = 4;
 
-    /** msg_TagPens : l'encre de chaque etiquette. */
+    /** L'encre de chaque etiquette. */
     private static final int[] TAG_PENS = {255, 254, 125, 252};
 
-    /** MSG_TAG_NARRATIVE : le texte du niveau, en vert intense. */
+    /** Le texte du niveau, en vert intense. */
     public static final int NARRATIVE = 0;
 
-    /** MSG_TAG_DEFAULT : tout le reste, en demi-vert. */
+    /** Tout le reste, en demi-vert. */
     public static final int DEFAULT = 1;
 
-    /** MSG_TAG_OPTIONS : les reglages, en gris-bleu. */
+    /** Les reglages, en gris-bleu. */
     public static final int OPTIONS = 2;
 
-    /** MSG_TAG_OTHER. */
+    /** Le nom de l'arme prise en main. */
     public static final int OTHER = 3;
 
     /**
      * La longueur en-dessous de laquelle une ligne tient a coup sur.
      *
-     * <p>{@code (SCREEN_WIDTH / MAX_PROP_CHAR_WIDTH) - 2} : le pire caractere de la police fait
+     * <p>Le pire caractere de la police fait
      * sept pixels de large, donc quarante-quatre d'entre eux tiennent quoi qu'il arrive.
      */
     private static final int FIT_CHARS = 320 / 7 - 2;
@@ -64,17 +67,22 @@ public final class MessageBoard {
     private final String[] lignes = new String[SIZE];
     private final int[] etiquettes = new int[SIZE];
 
-    /** msg_Buffer.lineNumber : la derniere case ecrite. */
+    /** La derniere case ecrite. */
     private int courante = SIZE - 1;
 
     /** Quand le prochain battement aura lieu. Nul au depart : le premier a lieu aussitot. */
     private long prochain;
 
+    /** L'heure du dernier battement regarde, et jusqu'a quand un message repete est tu. */
+    private long now;
+    private long repeatAllowed;
+    private String lastPushed;
+
     public MessageBoard(Text police) {
         this.police = police;
     }
 
-    /** msg_NextLineNumber, en plein ecran. */
+    /** La case suivante. */
     private static int suivante(int n) {
         return (n + 1) & MASK;
     }
@@ -86,7 +94,7 @@ public final class MessageBoard {
     }
 
     /**
-     * {@code Msg_PushLine} : une ligne, coupee si elle ne tient pas.
+     * Une ligne, coupee si elle ne tient pas.
      *
      * @param texte      la ligne
      * @param etiquette {@link #NARRATIVE}, {@link #DEFAULT}, {@link #OPTIONS} ou {@link #OTHER}
@@ -95,6 +103,7 @@ public final class MessageBoard {
         if (texte == null) {
             return;
         }
+        lastPushed = null;
         int longueur = texte.length();
         if (longueur <= FIT_CHARS) {
             pousser(texte, etiquette);
@@ -112,11 +121,22 @@ public final class MessageBoard {
         } while (curseur[0] >= 0 && morceaux-- != 0);
     }
 
+    /** Comme {@link #push}, mais se tait si ce message est le dernier et date de moins de deux secondes. */
+    public void pushOnce(String texte, int etiquette) {
+        if (texte.equals(lastPushed) && now < repeatAllowed) {
+            return;
+        }
+        push(texte, etiquette);
+        lastPushed = texte;
+        repeatAllowed = now + REPEAT_MS;
+    }
+
     /**
-     * {@code Msg_Tick} : toutes les deux secondes, une ligne VIDE entre dans l'anneau et
+     * Toutes les deux secondes, une ligne VIDE entre dans l'anneau et
      * repousse les autres.
      */
     public void tick(long maintenant) {
+        now = maintenant;
         if (maintenant >= prochain) {
             prochain = maintenant + SCROLL_MS;
             pousser(null, 0);
@@ -124,23 +144,38 @@ public final class MessageBoard {
     }
 
     /**
-     * {@code Msg_RenderFullsccreenBuffer} : les lignes, de la plus vieille a la plus recente.
+     * Les lignes, de la plus vieille a la plus recente.
      *
      * @param dst   le tampon d'ecran
      * @param span  la distance d'une ligne de pixels a la suivante
      * @param marge la bande noire du haut, nulle en plein ecran sans letterbox
      */
     public void draw(byte[] dst, int span, int marge) {
-        int derniere = suivante(courante);
-        int at = derniere;
+        draw(dst, span, marge, null);
+    }
+
+    /** Les memes lignes, et une de plus au bout, qui prend la place de la plus vieille sans y rester. */
+    public void drawWith(byte[] dst, int span, String extra) {
+        draw(dst, span, 0, extra);
+    }
+
+    private void draw(byte[] dst, int span, int marge, String extra) {
+        int oldest = suivante(courante);
         int y = marge + Text.MARGIN;
-        do {
+        for (int i = extra == null ? 0 : 1; i < SIZE; i++) {
+            int at = (oldest + i) & MASK;
             if (lignes[at] != null) {
-                police.prop(dst, span, lignes[at].length(), lignes[at], Text.MARGIN, y,
-                        TAG_PENS[etiquettes[at]]);
-                y += Text.CHAR_H + Text.LINE_SPACING;
+                y = line(dst, span, lignes[at], etiquettes[at], y);
             }
-            at = suivante(at);
-        } while (at != derniere);
+        }
+        if (extra != null) {
+            line(dst, span, extra, DEFAULT, y);
+        }
+    }
+
+    /** Une ligne a la hauteur {@code y} ; rend la hauteur de la suivante. */
+    private int line(byte[] dst, int span, String texte, int etiquette, int y) {
+        police.prop(dst, span, texte.length(), texte, Text.MARGIN, y, TAG_PENS[etiquette]);
+        return y + Text.CHAR_H + Text.LINE_SPACING;
     }
 }
