@@ -223,10 +223,17 @@ public final class ModelPoints {
         }
     }
 
+    /** Vrai pour la grande vue, dont l'image est elargie ; la vue reduite ne l'est pas. */
+    public void fullView(boolean on) {
+        fullView = on;
+    }
+
+    private boolean fullView = true;
+
     /** Projette les points ; rend faux des que l'un d'eux est trop loin. */
     private boolean toScreen(int worldX, int depth, int objY, int eyeY, int centreX,
             int centreY) {
-        int depth3 = (short) (3 * depth);
+        int objectDepth = (short) ((fullView ? 3 : 2) * depth);
         int dy = (((short) objY << 7) - eyeY) * 2;
         int dx = worldX * 2;
 
@@ -235,7 +242,7 @@ public final class ModelPoints {
             int y = y3[i] + dy;
             x3[i] = x;
             y3[i] = y;
-            int z = (short) (z3[i] + depth3);
+            int z = (short) (z3[i] + objectDepth);
             if (z <= 0) {
                 z3[i] = z;
                 screenX[i] = BEHIND;
@@ -246,7 +253,10 @@ public final class ModelPoints {
                 return false;
             }
             z3[i] = z;
-            if (z <= NEAR_Z) {
+            if (!fullView) {
+                x = Fixed.div(x, z);
+                y = Fixed.div(y, z);
+            } else if (z <= NEAR_Z) {
                 x = Fixed.div(x * 5, 3 * z);
                 y = Fixed.div(y * 5, 3 * z);
             } else {

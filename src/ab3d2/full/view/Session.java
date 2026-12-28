@@ -5,7 +5,6 @@ import ab3d2.full.level.Palette;
 import ab3d2.full.render.AutoMap;
 import ab3d2.full.render.Hud;
 import ab3d2.full.render.Screen;
-import ab3d2.full.render.Shimmer;
 import ab3d2.full.sim.Campaign;
 import ab3d2.full.sim.PlayerSim;
 import ab3d2.full.sim.World;
@@ -49,7 +48,6 @@ public final class Session {
     private Pause pause = Pause.RUNNING;
 
     private final Campaign campaign;
-    private final Shimmer shimmer = new Shimmer(Data.shimmer());
     private final Viewer viewer;
     private final World world;
 
@@ -58,9 +56,6 @@ public final class Session {
 
     /** L'epilogue, monte quand le niveau P est gagne. */
     private Epilogue epilogue;
-
-    /** Le pas de la dematerialisation pour l'image en cours, ou -1 si l'image est nette. */
-    private int shimmerFrame = -1;
 
     /** Le niveau courant de la partie, monte de zero. */
     public Session(Campaign campaign) {
@@ -204,6 +199,9 @@ public final class Session {
         if (o.toggleSimpleWalls) {
             viewer.painter().forceSimpleWalls = !viewer.painter().forceSimpleWalls;
         }
+        if (o.toggleView) {
+            viewer.fullView(world, !viewer.view().fullScreen());
+        }
         map(o);
         if (o.nextGun) {
             world.nextGun();
@@ -247,6 +245,8 @@ public final class Session {
         world.frame(o.play);
 
         PlayerSim player = world.player;
+        // La dematerialisation se consomme une unite par image, zone de sortie ou non.
+        int shimmer = world.shimmerStep();
         if (player.zone >= 0) {
             int x = player.xOff >> 16;
             int z = player.zOff >> 16;
@@ -258,12 +258,9 @@ public final class Session {
             }
             viewer.sound(world, x, z, angle);
             if (dessiner) {
-                viewer.overlay(world, System.currentTimeMillis());
+                viewer.overlay(world, System.currentTimeMillis(), shimmer);
             }
         }
-        // La dematerialisation se consomme une unite par image, zone de sortie ou non.
-        shimmerFrame = world.shimmerStep();
-
         if (world.finished) {
             outcome = campaign.endLevel();
             viewer.endMusic(outcome == Campaign.Outcome.WON
@@ -294,16 +291,12 @@ public final class Session {
         return 0xFF000000 | palette().at(rang);
     }
 
-    /**
-     * L'ecran a montrer : celui que le peintre vient d'ecrire, ou sa version delitee quand la
-     * dematerialisation est en cours.
-     */
+    /** L'ecran a montrer. */
     public byte[] pixels() {
         if (phase == Phase.EPILOGUE) {
             return epilogue.pixels();
         }
-        byte[] brut = viewer.screen().pixels();
-        return shimmerFrame < 0 ? brut : shimmer.apply(brut, shimmerFrame);
+        return viewer.shown().pixels();
     }
 
     public int height() {

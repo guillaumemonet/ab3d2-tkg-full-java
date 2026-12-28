@@ -63,6 +63,7 @@ public final class Shot {
         // des murs, et le degrade des sols est allume au demarrage.
         viewer.simpleWalls(Boolean.getBoolean("ab3d2.simple"));
         viewer.gouraudFlats(!Boolean.getBoolean("ab3d2.flatshade"));
+        viewer.fullView(world, !Boolean.getBoolean("ab3d2.small"));
         viewer.showWeapon = !Boolean.getBoolean("ab3d2.nogun");
         viewer.playMusic = !Boolean.getBoolean("ab3d2.nomusic");
         world.light = viewer.lights();
@@ -158,8 +159,8 @@ public final class Shot {
         viewer.painter().diagFlats = Boolean.getBoolean("ab3d2.gourspans");
         viewer.draw(world, x, z, zone, angle, hauteur);
         viewer.sound(world, x, z, angle);
-        // L'habillage : le reticule, les messages, puis le bandeau du tableau de bord.
-        viewer.overlay(world, 0);
+        // -Pshimmer=N : l'image telle que la dematerialisation la montre.
+        viewer.overlay(world, 0, Integer.getInteger("ab3d2.shimmer", -1));
 
         System.out.printf("  [pose] xOff=%d zOff=%d yOff=%d ang=%d%n",
                 world.player.xOff, world.player.zOff, world.player.yOff,
@@ -219,17 +220,7 @@ public final class Shot {
                 viewer.zones(), viewer.tirs, viewer.deformes(), viewer.deformables());
         System.out.println("  " + viewer.tally());
 
-        // -Pshimmer=N : regarder l'image a travers la table de dematerialisation, comme la
-        // presentation le fait quand le joueur se teleporte ou atteint la sortie.
-        int pas = Integer.getInteger("ab3d2.shimmer", -1);
-        if (pas >= 0) {
-            byte[] delite = new ab3d2.full.render.Shimmer(ab3d2.full.Data.shimmer())
-                    .apply(viewer.screen().pixels(), pas);
-            System.arraycopy(delite, 0, viewer.screen().pixels(), 0, delite.length);
-            System.out.println("  dematerialisation au pas " + pas);
-        }
-
-        ecrire(viewer.screen(), Screen.HEIGHT, echelle, sortie);
+        ecrire(viewer.shown(), Screen.HEIGHT, echelle, sortie);
         System.out.println("  -> " + sortie.toAbsolutePath());
     }
 

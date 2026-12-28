@@ -26,8 +26,10 @@ public final class PlayerSim {
     private static final int MAX_JETPACK_FUEL = 250;
 
     /** Le regard vers le haut ou le bas : en lignes d'ecran, et en vitesse verticale de tir. */
-    private static final int MAX_LOOK = Screen.FULL_HEIGHT / 2;
-    private static final int KEY_LOOK = 6;
+    private static final int FULL_MAX_LOOK = Screen.FULL_HEIGHT / 2;
+    private static final int SMALL_MAX_LOOK = Screen.SMALL_HEIGHT / 2;
+    private static final int FULL_KEY_LOOK = 6;
+    private static final int SMALL_KEY_LOOK = 4;
     private static final int KEY_AIM = 512;
     private static final int MOUSE_AIM = 85;
     private static final int MAX_AIM = 512 * 20;
@@ -60,6 +62,8 @@ public final class PlayerSim {
 
     /** De combien l'horizon est decale, en lignes : negatif quand on regarde vers le haut. */
     public int lookOffset;
+    private int maxLook = FULL_MAX_LOOK;
+    private int keyLook = FULL_KEY_LOOK;
     /** La vitesse verticale que le regard donne aux tirs, avant la mise a l'echelle de la balle. */
     public int aimSpeed;
 
@@ -157,9 +161,16 @@ public final class PlayerSim {
         angPos = angPos + delta & SinCos.MASK;
     }
 
+    /** Le regard se compte en lignes de la vue : il change d'echelle avec elle. */
+    public void fullView(boolean on) {
+        maxLook = on ? FULL_MAX_LOOK : SMALL_MAX_LOOK;
+        keyLook = on ? FULL_KEY_LOOK : SMALL_KEY_LOOK;
+        lookOffset = on ? lookOffset + (lookOffset >> 1) : lookOffset * 2 / 3;
+    }
+
     /** Une touche leve ou baisse les yeux ; {@code way} vaut -1 vers le haut, 1 vers le bas. */
     public void lookKey(int way) {
-        tilt(way * KEY_LOOK, way * KEY_AIM);
+        tilt(way * keyLook, way * KEY_AIM);
     }
 
     /** La souris leve ou baisse les yeux, de tant de lignes. */
@@ -171,11 +182,11 @@ public final class PlayerSim {
     private void tilt(int lines, int aim) {
         aimSpeed += aim;
         lookOffset += lines;
-        if (lookOffset <= -MAX_LOOK) {
-            lookOffset = -MAX_LOOK;
+        if (lookOffset <= -maxLook) {
+            lookOffset = -maxLook;
             aimSpeed = -MAX_AIM;
-        } else if (lookOffset >= MAX_LOOK) {
-            lookOffset = MAX_LOOK;
+        } else if (lookOffset >= maxLook) {
+            lookOffset = maxLook;
             aimSpeed = MAX_AIM;
         }
     }

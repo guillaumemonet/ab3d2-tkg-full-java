@@ -78,6 +78,8 @@ public final class Viewer {
     private final Hud hud;
     private final Text police;
     private final MessageBoard board;
+    private final Display display;
+    private int shownStep = -1;
     private final GameSound sound;
     private final char lettre;
 
@@ -162,6 +164,7 @@ public final class Viewer {
         this.hud = new Hud(Data.borderPacked(), Data.borderChars());
         this.police = new Text(Data.scrollFont(), Data.glyphSpacing());
         this.board = new MessageBoard(police);
+        this.display = new Display(hud, new ab3d2.full.render.Shimmer(Data.shimmer()));
         this.sound = new GameSound(Samples.load(Data.database().soundFiles(), Data::asset),
                 levelMusic(lettre), sortie);
     }
@@ -446,21 +449,19 @@ public final class Viewer {
         peintre.eye(x, z, eye, angle, Data.sinCos(),
                 world.player.wobbleX, world.player.wobbleZ, world.player.lookOffset);
         things(world);
-        objectView.update(choses, lvl.objectPoints(), x, z, angle, roulis, true);
+        objectView.update(choses, lvl.objectPoints(), x, z, angle, roulis, view.fullScreen());
 
         // tst.b (a0)+ ; beq nobackgraphics : c'est l'octet du secteur du joueur qui decide.
         if (from.drawBackdrop()) {
             peintre.backdrop(zone);
         }
+        // L'eau avance avant le dessin : la premiere image montre deja le premier battement.
+        water.tick();
         scene.draw(lvl, hauteurs(world), from, order, edges, lights, view, eye, peintre);
 
         if (mapOn) {
             map.draw(seenWalls, view, Data.shades(), screen);
         }
-
-        // L'eau prend son image AVANT d'avancer : le battement suivant est pour l'image
-        // suivante (voir Water).
-        water.tick();
     }
 
     /** La carte du jeu : son echelle et son decalage survivent au changement de niveau. */
@@ -472,20 +473,29 @@ public final class Viewer {
         return map;
     }
 
-    /**
-     * L'HABILLAGE, pose par-dessus la vue : le reticule, les messages, puis le bandeau.
-     *
-     * <p>L'ordre est celui du jeu, et il n'est pas libre. Le reticule s'ecrit dans le tampon de
-     * rendu juste apres la scene (hires.s:1864), les messages aussi (au debut de
-     * {@code Vid_Present}), et le bandeau vient EN DERNIER parce qu'il n'est pas dans le meme
-     * tampon : le jeu recopie les deux cent trente-deux premieres lignes du rendu dans l'ecran,
-     * ou la bordure attendait deja. Ici tout tient dans un seul tampon, donc le bandeau se pose
-     * par-dessus ; le resultat est le meme, et le portage n'herite d'aucune image a l'autre.
-     *
-     * @param world     le monde, pour la sante, les munitions et les armes tenues
-     * @param maintenant l'heure en millisecondes : le defilement des messages s'y mesure
-     */
+    /** Choisit la grande vue, ou la vue reduite dans sa bordure. */
+    public void fullView(World world, boolean on) {
+        if (on != view.fullScreen()) {
+            view.screen(on);
+            board.fullView(on);
+            world.player.fullView(on);
+        }
+    }
+
+    /** L'image nette ; voir {@link #overlay(World, long, int)}. */
     public void overlay(World world, long maintenant) {
+        overlay(world, maintenant, -1);
+    }
+
+    /**
+     * L'HABILLAGE : le reticule et les messages dans la vue, la vue dans l'ecran, puis le tableau
+     * de bord.
+     *
+     * @param world      le monde, pour la sante, les munitions et les armes tenues
+     * @param maintenant l'heure en millisecondes : le defilement des messages s'y mesure
+     * @param step       le pas de la dematerialisation, ou -1 si l'image est nette
+     */
+    public void overlay(World world, long maintenant, int step) {
         for (String m : world.messages.drain()) {
             if (showMessages) {
                 board.push(m, MessageBoard.DEFAULT);
@@ -493,27 +503,38 @@ public final class Viewer {
         }
         board.tick(maintenant);
 
-        byte[] pixels = screen.pixels();
-        hud.crosshair(pixels, Screen.WIDTH, crosshairColour, view.centreX(), view.height(),
+        hud.crosshair(screen.pixels(), Screen.WIDTH, crosshairColour, view.centreX(), view.height(),
                 world.player.lookOffset, view.fullScreen());
-        if (showMessages) {
-            board.draw(pixels, Screen.WIDTH, 0);
-        }
         if (showFps) {
-            framesPerSecond(pixels, maintenant);
+            framesPerSecond(screen.pixels(), maintenant);
         }
+        shownStep = step;
+        present();
 
         Database glf = Data.database();
         boolean[] armes = new boolean[10];
         for (int i = 0; i < armes.length; i++) {
             armes[i] = world.objects.inventory.hasGun(i);
         }
-        // draw_DisplayAmmoCount_w : les munitions du TYPE DE PROJECTILE de l'arme choisie, et
-        // non un compteur par arme — deux armes qui tirent le meme projectile le partagent.
+        // Les munitions vont au projectile : deux armes qui tirent le meme les partagent.
         Database.Gun arme = glf.gun(world.gun);
         int munitions = arme == null ? 0
                 : world.objects.inventory.ammo(arme.shoot().bulletType());
-        hud.frame(pixels, Screen.WIDTH, munitions, world.health(), armes, world.gun);
+        hud.frame(display.shown().pixels(), Screen.WIDTH, munitions, world.health(), armes,
+                world.gun);
+    }
+
+    /** Les messages et la vue, a leur place dans l'ecran. */
+    private void present() {
+        if (showMessages && view.fullScreen()) {
+            board.draw(screen.pixels(), Screen.WIDTH, 0, 0);
+        }
+        display.compose(screen, view, shownStep, showMessages ? board : null);
+    }
+
+    /** L'ecran compose : c'est lui qu'on montre. */
+    public Screen shown() {
+        return display.shown();
     }
 
     /** Le nombre d'images dessinees pendant la derniere seconde, en haut a droite. */
@@ -526,14 +547,20 @@ public final class Viewer {
         }
         String text = "FPS " + fps;
         police.prop(pixels, Screen.WIDTH, text.length(), text,
-                Screen.WIDTH - 8 * Text.CHAR_W, Text.MARGIN, 255);
+                view.rightX() - 8 * Text.CHAR_W, Text.MARGIN, 255);
     }
 
     /** L'image s'arrete, et un message le dit par-dessus, a la suite des autres. */
     public void showPaused() {
+        Runnable restore = board.save();
         if (showMessages) {
-            board.drawWith(screen.pixels(), Screen.WIDTH, "* PAUSED *");
+            board.push("* PAUSED *", MessageBoard.DEFAULT);
         }
+        byte[] panel = display.shown().pixels().clone();
+        present();
+        System.arraycopy(panel, Hud.BAR_TOP * Screen.WIDTH, display.shown().pixels(),
+                Hud.BAR_TOP * Screen.WIDTH, (Screen.HEIGHT - Hud.BAR_TOP) * Screen.WIDTH);
+        restore.run();
     }
 
     /** Le reglage joueur de la musique, arme au depart. */

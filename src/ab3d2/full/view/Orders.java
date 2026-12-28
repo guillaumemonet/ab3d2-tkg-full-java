@@ -35,6 +35,9 @@ public final class Orders {
     public boolean toggleQuality;
     public boolean toggleSimpleWalls;
 
+    /** Passe de la grande vue a la vue reduite. */
+    public boolean toggleView;
+
     /** Le message d'un changement de commande, ou null. */
     public String message;
 
@@ -64,6 +67,7 @@ public final class Orders {
         toggleLights = false;
         toggleQuality = false;
         toggleSimpleWalls = false;
+        toggleView = false;
         toggleMap = false;
         mapZoomIn = false;
         mapZoomOut = false;

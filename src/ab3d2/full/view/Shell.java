@@ -57,6 +57,8 @@ public final class Shell {
 
     private final ab3d2.full.render.AutoMap map = new ab3d2.full.render.AutoMap();
 
+    private boolean fullView = true;
+
     /** La couleur du reticule : elle survit au changement de niveau. */
     private int crosshair = ab3d2.full.render.Hud.CROSSHAIR_DEFAULT;
 
@@ -171,6 +173,7 @@ public final class Shell {
             campaign.carryInventory();
             campaign.wrapIfFinished();
             crosshair = session.viewer().crosshairColour;
+            fullView = session.viewer().view().fullScreen();
             session.closeSound();
             session = null;
             mode = Mode.MENU;
@@ -202,6 +205,7 @@ public final class Shell {
         session.viewer().showFps = options().on(Options.SHOW_FPS);
         session.viewer().crosshairColour = crosshair;
         session.viewer().map(map);
+        session.viewer().fullView(session.world(), fullView);
         session.viewer().playMusic = music;
         mode = Mode.GAME;
     }

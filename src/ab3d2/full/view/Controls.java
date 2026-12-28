@@ -201,6 +201,7 @@ public final class Controls {
     }
 
     private void tapOrders() {
+        orders.toggleView = tap(Keys.NUM_ENTER);
         orders.nextCrosshair = tap(Keys.NUM_DOT);
         orders.toggleLights = tap(Keys.F1 + 3);
         orders.toggleQuality = tap(Keys.F1 + 5);

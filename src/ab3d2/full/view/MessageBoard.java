@@ -52,16 +52,12 @@ public final class MessageBoard {
     /** Le nom de l'arme prise en main. */
     public static final int OTHER = 3;
 
-    /**
-     * La longueur en-dessous de laquelle une ligne tient a coup sur.
-     *
-     * <p>Le pire caractere de la police fait
-     * sept pixels de large, donc quarante-quatre d'entre eux tiennent quoi qu'il arrive.
-     */
-    private static final int FIT_CHARS = 320 / 7 - 2;
+    /** Les messages commencent a tant de pixels du bord. */
+    static final int MARGIN = Text.MARGIN;
 
-    /** La largeur ou l'on coupe : l'ecran moins une case de glyphe de chaque cote. */
-    private static final int FIT_PIXELS = 320 - 2 * Text.CHAR_W;
+    /** Le plus large des caracteres de la police, et la bordure de la vue reduite. */
+    private static final int WIDEST_CHAR = 7;
+    private static final int BORDER = 16;
 
     private final Text police;
     private final String[] lignes = new String[SIZE];
@@ -82,9 +78,23 @@ public final class MessageBoard {
         this.police = police;
     }
 
-    /** La case suivante. */
-    private static int suivante(int n) {
-        return (n + 1) & MASK;
+    /** Vrai pour la grande vue ; faux, les messages tiennent en cinq lignes, sous la vue. */
+    private boolean fullView = true;
+
+    /** Vrai des qu'un message a ete pousse. */
+    private boolean used;
+
+    public void fullView(boolean on) {
+        fullView = on;
+    }
+
+    boolean used() {
+        return used;
+    }
+
+    /** La case suivante de l'anneau, plus court sous la vue reduite. */
+    private int suivante(int n) {
+        return fullView ? (n + 1) & MASK : n < MAX_PIECES ? n + 1 : 0;
     }
 
     private void pousser(String texte, int etiquette) {
@@ -104,8 +114,11 @@ public final class MessageBoard {
             return;
         }
         lastPushed = null;
+        used = true;
         int longueur = texte.length();
-        if (longueur <= FIT_CHARS) {
+        // La ou meme les plus larges caracteres tiendraient, on ne mesure pas.
+        int room = fullView ? 320 : 320 - 2 * BORDER;
+        if (longueur <= room / WIDEST_CHAR - 2) {
             pousser(texte, etiquette);
             return;
         }
@@ -114,7 +127,7 @@ public final class MessageBoard {
         int depuis = 0;
         int reste = longueur;
         do {
-            int tient = police.split(curseur, texte, reste, FIT_PIXELS);
+            int tient = police.split(curseur, texte, reste, room - 2 * Text.CHAR_W);
             pousser(texte.substring(depuis, Math.min(depuis + tient, longueur)), etiquette);
             depuis = curseur[0];
             reste -= tient;
@@ -146,36 +159,34 @@ public final class MessageBoard {
     /**
      * Les lignes, de la plus vieille a la plus recente.
      *
-     * @param dst   le tampon d'ecran
-     * @param span  la distance d'une ligne de pixels a la suivante
-     * @param marge la bande noire du haut, nulle en plein ecran sans letterbox
+     * @param dst  le tampon d'ecran
+     * @param span la distance d'une ligne de pixels a la suivante
+     * @param x    le coin de la zone des messages
+     * @param y    idem
      */
-    public void draw(byte[] dst, int span, int marge) {
-        draw(dst, span, marge, null);
-    }
-
-    /** Les memes lignes, et une de plus au bout, qui prend la place de la plus vieille sans y rester. */
-    public void drawWith(byte[] dst, int span, String extra) {
-        draw(dst, span, 0, extra);
-    }
-
-    private void draw(byte[] dst, int span, int marge, String extra) {
+    public void draw(byte[] dst, int span, int x, int y) {
         int oldest = suivante(courante);
-        int y = marge + Text.MARGIN;
-        for (int i = extra == null ? 0 : 1; i < SIZE; i++) {
-            int at = (oldest + i) & MASK;
+        int at = oldest;
+        int lineY = y + MARGIN;
+        do {
             if (lignes[at] != null) {
-                y = line(dst, span, lignes[at], etiquettes[at], y);
+                police.prop(dst, span, lignes[at].length(), lignes[at], x + MARGIN, lineY,
+                        TAG_PENS[etiquettes[at]]);
+                lineY += Text.CHAR_H + Text.LINE_SPACING;
             }
-        }
-        if (extra != null) {
-            line(dst, span, extra, DEFAULT, y);
-        }
+            at = suivante(at);
+        } while (at != oldest);
     }
 
-    /** Une ligne a la hauteur {@code y} ; rend la hauteur de la suivante. */
-    private int line(byte[] dst, int span, String texte, int etiquette, int y) {
-        police.prop(dst, span, texte.length(), texte, Text.MARGIN, y, TAG_PENS[etiquette]);
-        return y + Text.CHAR_H + Text.LINE_SPACING;
+    /** L'etat des lignes, pour y revenir apres un message de passage. */
+    Runnable save() {
+        String[] keptLines = lignes.clone();
+        int[] keptTags = etiquettes.clone();
+        int keptCurrent = courante;
+        return () -> {
+            System.arraycopy(keptLines, 0, lignes, 0, SIZE);
+            System.arraycopy(keptTags, 0, etiquettes, 0, SIZE);
+            courante = keptCurrent;
+        };
     }
 }

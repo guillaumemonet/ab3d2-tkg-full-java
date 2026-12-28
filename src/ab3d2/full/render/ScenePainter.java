@@ -583,7 +583,7 @@ public final class ScenePainter implements Scene.Painter {
         int milieu = centreY;
         if (depth == 0 && rang == weapon) {
             depth = 1;
-            milieu = Screen.FULL_HEIGHT / 2;
+            milieu = view.height() / 2;
         }
         if (depth <= 0) {
             thingsSkipped++;
@@ -597,6 +597,7 @@ public final class ScenePainter implements Scene.Painter {
         rings.clearOffTable();
         rings.calc(pass.zone(), ou.upper() != 0, ou.x(), ou.z());
         modelPoints.buildGrid(rings);
+        modelPoints.fullView(view.fullScreen());
         if (!modelPoints.project(modele, quoi.frame(), objectAngles[rang], angle,
                 objectView.worldX(ou.point()), depth, quoi.height(), playerY,
                 view.centreX(), milieu)) {
