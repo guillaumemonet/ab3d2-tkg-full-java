@@ -1,5 +1,6 @@
 package ab3d2.full.render;
 
+import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -17,17 +18,11 @@ import java.util.List;
  * plus PROCHE — celle qu'on aurait le plus de raisons de voir. Au-dela de quatre-vingts choses
  * dans un secteur, c'est donc le premier plan qui disparait, pas l'arriere-plan.
  *
- * <p>Les cases vides portent une profondeur de moins trente-deux mille sept cent soixante-sept,
- * et le dessin s'arrete a la premiere profondeur NEGATIVE. Une chose derriere l'oeil, dont la
- * profondeur est negative, se range donc avant ces cases vides et coupe la liste : elle n'est
- * pas dessinee, et rien de ce qui la suit ne l'est non plus.
+ * <p>Le dessin s'arrete a la premiere profondeur NEGATIVE, celle des cases vides. Une chose
+ * derriere l'oeil se range donc avant elles et coupe la liste : elle n'est pas dessinee.
  *
- * <h2>Le depart qui ne range rien</h2>
- *
- * <p>Quand la fenetre de decoupage est vide ou large d'un seul pixel, la routine sort AVANT
- * d'avoir vide la table. Celle-ci garde alors ce qu'un secteur precedent y avait mis — mais
- * rien ne la relit, puisque le dessin ne s'ouvre pas. On reproduit les deux : aucune chose a
- * dessiner, et la table laissee telle quelle.
+ * <p>Quand la fenetre de decoupage est vide ou large d'un seul pixel, rien n'est a dessiner et la
+ * table garde ce qu'un secteur precedent y avait mis.
  *
  * <h2>Les egalites</h2>
  *
@@ -41,7 +36,7 @@ public final class Sprites {
     /** Combien de choses la table peut en porter. */
     public static final int SLOTS = 80;
 
-    /** La profondeur d'une case vide : {@code $8001}. */
+    /** La profondeur d'une case vide. */
     private static final int EMPTY = -32767;
 
     private final int[] depth = new int[SLOTS];
@@ -83,16 +78,9 @@ public final class Sprites {
     /**
      * Combien de fois la recherche de place est sortie de la table.
      *
-     * <p>Il faut pour cela que la profondeur soit inferieure aux quatre-vingts cases — ce qui
-     * n'arrive qu'une fois la table pleine de profondeurs NEGATIVES, les cases vides en valant
-     * moins trente-deux mille sept cent soixante-sept. L'original ne s'en garde pas : il
-     * continue sa recherche dans ce qui suit la table, puis y ecrit. Et ce qui suit la table
-     * est la borne haute de la piece — de sorte qu'une chose de trop ne se contente pas de ne
-     * pas s'afficher : elle fausse le decoupage vertical de toutes celles qui suivent.
-     *
-     * <p>Les seize niveaux publies n'y vont pas : dix-sept choses dans un meme secteur, au
-     * plus, contre quatre-vingts places. On compte l'evenement plutot que de le reproduire,
-     * parce qu'il depend de l'ordre des variables en memoire et non du calcul.
+     * <p>Il faut pour cela une table pleine de profondeurs NEGATIVES. Le jeu ecrirait alors
+     * au-dela de la table ; les seize niveaux publies n'y vont pas, avec dix-sept choses au plus
+     * dans un meme secteur. On compte l'evenement plutot que de le reproduire.
      */
     public int overrun() {
         return overrun;
@@ -118,26 +106,21 @@ public final class Sprites {
             int leftClip, int rightClip) {
         count = 0;
         if (rightClip - leftClip - 1 <= 0) {
-            return;                                    // .done_all_in_front, table intacte
+            return;
         }
 
-        for (int i = 0; i < SLOTS; i++) {              // .empty_tab
-            depth[i] = EMPTY;
-            which[i] = 0;
-        }
+        Arrays.fill(depth, EMPTY);
+        Arrays.fill(which, 0);
 
-        int rank = 0;
-        for (ObjectView.Thing t : things) {
-            // Le secteur de DESSIN, pas le vrai ; et l'etage compare octet a octet, ce qui
-            // ecarte toute valeur qui ne serait ni zero ni deux cent cinquante-cinq.
-            boolean here = t.drawZone() == zone && ((t.upper() ^ upper) & 0xFF) == 0;
-            if (!here) {
-                rank++;                                // .not_in_this_zone
+        for (int rank = 0; rank < things.size(); rank++) {
+            ObjectView.Thing t = things.get(rank);
+            // Le secteur de DESSIN, pas le vrai ; et l'etage compare octet a octet.
+            if (t.drawZone() != zone || ((t.upper() ^ upper) & 0xFF) != 0) {
                 continue;
             }
 
-            int z = view.rotZ(t.point());              // move.w 2(a2,d1.w*8),d1
-            int at = 0;                                // .still_in_front
+            int z = view.rotZ(t.point());
+            int at = 0;
             while (at < SLOTS && z < depth[at]) {
                 at++;
             }
@@ -145,28 +128,19 @@ public final class Sprites {
                 dropped++;                             // la plus proche tombe du bout
             }
 
-            // Le glissement a lieu AVANT qu'on sache si la place est dans la table, et il a
-            // toujours lieu au moins une fois : c'est une boucle a test de queue. Quand la
-            // recherche est sortie, ce glissement unique reste — la case du bout prend celle
-            // d'avant, et l'ecriture qui suit tombe dehors.
-            for (int j = SLOTS - 2; ; j--) {           // .finished_shift
-                depth[j + 1] = depth[j];
-                which[j + 1] = which[j];
-                if (j <= at) {
-                    break;
-                }
-            }
+            // Le glissement a toujours lieu au moins une fois : quand la place est au bout ou
+            // hors de la table, la derniere case prend quand meme celle d'avant.
+            int from = Math.min(at, SLOTS - 2);
+            System.arraycopy(depth, from, depth, from + 1, SLOTS - 1 - from);
+            System.arraycopy(which, from, which, from + 1, SLOTS - 1 - from);
             if (at >= SLOTS) {
                 overrun++;
-                rank++;
                 continue;
             }
             depth[at] = z;
             which[at] = rank;
-            rank++;
         }
 
-        // .go_back_and_do_another : le dessin s'arrete a la premiere profondeur negative.
         while (count < SLOTS && depth[count] >= 0) {
             count++;
         }

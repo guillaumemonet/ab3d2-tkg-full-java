@@ -3,93 +3,35 @@ package ab3d2.full.render;
 import ab3d2.full.level.ShadeTable;
 import ab3d2.full.level.TextureMaps;
 
-import static ab3d2.full.M68k.s16;
-import static ab3d2.full.M68k.setw;
-
 /**
- * Le REMPLISSAGE d'une face : les pixels, enfin.
+ * Le REMPLISSAGE d'une face : les pixels.
  *
- * <p>Port des quatre remplisseurs de polygones — {@code dopoly} (objdrawhires.s:2442),
- * {@code DOGLAREPOLY} (2580), {@code dopolyg} (2744) et {@code dopolyh} (2952). Ils partagent
- * la meme tete et ne different que par leur boucle de pixels.
+ * <p>Les bords ont laisse, pour chaque colonne, l'ordonnee du haut et celle du bas avec leurs
+ * coordonnees de texture. Le remplissage descend chaque colonne en interpolant la texture ; le
+ * decoupage, ici, est vertical.
  *
- * <h2>Une colonne a la fois</h2>
+ * <h2>L'inverse approche</h2>
  *
- * <p>Les bords ont laisse, pour chaque colonne, l'ordonnee du haut et celle du bas avec les
- * coordonnees de texture qui vont avec. Le remplissage descend chaque colonne du haut vers le
- * bas en interpolant la texture, et c'est tout. Le decoupage, lui, est VERTICAL ici — l'autre
- * etait horizontal.
- *
- * <h2>La division qu'on ne fait pas</h2>
- *
- * <p>Interpoler demande de diviser l'ecart de texture par la hauteur de la colonne. Le jeu ne
- * divise pas : il lit {@code 16384 / N} dans une table de cinq cent douze entrees et multiplie.
- * Pour que le produit ne deborde pas, la valeur est d'abord reduite a son mot de poids fort,
- * multipliee en seize bits, puis redecalee de deux places — ce qui coute de la precision, et
- * la source le dit.
- *
- * <p>Au-dela de cinq cent onze lignes, la table n'a plus d'entree et le diviseur est RAMENE a
- * cinq cent onze. La source note que cela fausse les coordonnees de texture en gros plan, et
- * qu'il faudrait plutot retomber sur une vraie division. Porte tel quel : le corpus y tombe
- * quatorze mille neuf cent quatorze fois, pour des colonnes qui vont jusqu'a mille quatre cent
- * cinquante-neuf lignes.
- *
- * <p>La comparaison qui borne le diviseur est faite SANS SIGNE, de sorte qu'un diviseur
- * negatif serait ramene lui aussi plutot que de lire la table a l'envers. Il ne l'est jamais :
- * le diviseur mesure va de un a mille quatre cent cinquante-neuf, et cela se demontre — une
- * colonne arrivee la a son bas STRICTEMENT sous son haut.
- *
- * <h2>Deux decoupes qui ne decoupent rien</h2>
- *
- * <p>Avant tout calcul, la colonne est ecartee si son haut est sous la decoupe basse, ou son
- * bas au-dessus de la decoupe haute. Ni l'un ni l'autre ne peut mordre : dans les deux cas la
- * hauteur qu'on calcule ensuite serait nulle ou negative, et c'est elle qui ecarte. Comme pour
- * le decoupage des bords, la source fait le travail deux fois. Porte tel quel.
- *
- * <p>La hauteur nulle, en revanche, arrive quarante et un mille six cent cinquante et une
- * fois : des colonnes que le decoupage vertical reduit a rien.
- *
- * <h2>La troisieme variable que personne ne lit</h2>
- *
- * <p>Apres {@code polybright} et {@code firstpt}, voici {@code tstdca} : mis a zero dans
- * chacun des quatre remplisseurs, declare entre eux, et lu nulle part. Il sert pourtant a
- * quelque chose — mais par son ADRESSE, pas par sa valeur : {@code muls.l offtopby-2,d3} lit
- * un long dont le mot de poids fort est le remplissage qui suit {@code tstdca} et le mot de
- * poids faible est {@code offtopby}. C'est une multiplication par {@code offtopby} ecrite sans
- * passer par {@code ext.l}. La mise a zero, elle, ne sert a rien : l'octet qu'elle touche
- * n'entre pas dans ce long.
+ * <p>Pour diviser par la hauteur de la colonne, le jeu multiplie par {@code 16384 / N}, lu dans
+ * une table, et ne garde que la partie entiere de l'ecart. Au-dela de cinq cent onze lignes la
+ * hauteur est RAMENEE a cinq cent onze, ce qui fausse la texture en gros plan. C'est l'image du
+ * jeu, on la garde.
  *
  * <h2>Les quatre boucles</h2>
  *
  * <ul>
  *   <li>{@link #PLAIN} pose chaque texel a travers la rangee d'ombrage choisie ;
  *   <li>{@link #HOLES} fait de meme mais laisse le fond quand le texel vaut zero ;
- *   <li>{@link #GOURAUD} change de rangee d'ombrage A CHAQUE LIGNE, la clarte etant elle
- *       aussi interpolee le long de la colonne ;
- *   <li>{@link #GLARE} lit le pixel DEJA pose a l'ecran et s'en sert comme second index :
- *       c'est ce qui donne le reflet, qui depend de ce qu'il y a derriere.
+ *   <li>{@link #GOURAUD} change de rangee d'ombrage A CHAQUE LIGNE ;
+ *   <li>{@link #GLARE} lit le pixel DEJA pose a l'ecran et s'en sert comme second index : le
+ *       reflet depend de ce qu'il y a derriere.
  * </ul>
- *
- * <h2>L'index de rangee est SIGNE</h2>
- *
- * <p>{@code move.b (a1,d3.w),(a3)} etend le signe du mot avant de l'ajouter a l'adresse, et
- * cela compte : dans une face en degrade, la clarte interpolee passe SOUS ZERO en bas de
- * colonne — neuf cent seize fois dans le corpus. Le jeu lit alors une rangee d'ombrage AVANT
- * celle qu'il avait choisie, ce qui eclaircit le bas de la face. Prendre l'index sans signe
- * ferait pointer soixante-cinq mille octets plus loin, hors du fichier.
- *
- * <p>Pour le miroitement la question ne se pose pas : les texels mesures vont de zero a
- * trente et un, de sorte que {@code texel * 512} reste loin du bit de signe.
  *
  * <h2>Le degrade oublie la decoupe du haut</h2>
  *
- * <p>Quand une colonne est coupee en haut, la texture est avancee du nombre de lignes perdues
- * — c'est tout l'objet du detour par {@code offtopby}. La CLARTE, elle, ne l'est pas : elle
- * repart de la valeur du bord non coupe. Le degrade est donc decale vers le bas de toute la
- * hauteur perdue, et il peut sortir par le bas de sa rampe. Ce n'est pas une subtilite sans
- * suite : corriger ce decalage change quatre-vingt-six modeles du corpus.
- *
- * <p>Defaut de la source, <b>porte tel quel</b>.
+ * <p>Quand une colonne est coupee en haut, la texture est avancee du nombre de lignes perdues,
+ * mais pas la CLARTE. Le degrade est donc decale vers le bas, et peut passer SOUS ZERO : il lit
+ * alors une rangee d'ombrage AVANT celles des modeles. Defaut du jeu, garde.
  */
 public final class ModelPaint {
 
@@ -108,12 +50,12 @@ public final class ModelPaint {
     /** Jusqu'ou la table des inverses va. */
     public static final int MAX_ONE_OVER_N = 511;
 
-    /** Seize mille trois cent quatre-vingt-quatre divise par le rang. */
+    /** {@code 16384 / rang}. */
     private static final int[] ONE_OVER_N = new int[MAX_ONE_OVER_N + 1];
 
     static {
         for (int n = 1; n <= MAX_ONE_OVER_N; n++) {
-            ONE_OVER_N[n] = 16384 / n;                 // dc.w 16384/val
+            ONE_OVER_N[n] = 16384 / n;
         }
     }
 
@@ -175,16 +117,15 @@ public final class ModelPaint {
      */
     public int fill(ModelEdges edges, int kind, int texture, int palette,
             TextureMaps maps, ShadeTable shades, Screen screen, int topClip, int botClip) {
-        int peintes = 0;
-        int x = edges.first();                          // move.w d1,a2
-        for (int i = 0; i <= edges.span(); i++) {       // dbra d7,dopoly
+        int painted = 0;
+        int first = edges.first();
+        for (int x = first; x <= first + edges.span(); x++) {
             if (column(edges, x, kind, texture, palette, maps, shades, screen,
                     topClip, botClip) > 0) {
-                peintes++;
+                painted++;
             }
-            x++;                                        // addq #1,a2 ; adda.w #16,a4
         }
-        return peintes;
+        return painted;
     }
 
     /**
@@ -195,96 +136,77 @@ public final class ModelPaint {
      */
     public int column(ModelEdges edges, int x, int kind, int texture, int palette,
             TextureMaps maps, ShadeTable shades, Screen screen, int topClip, int botClip) {
-        int offTopBy = 0;                               // move.w #0,offtopby
-        top = s16(edges.topY(x));                       // move.w (a4),d1
-        if (top >= botClip) {                           // cmp.w draw_ObjClipB_w,d1 ; bge nodl
+        int edgeTop = edges.topY(x);
+        int edgeBottom = edges.botY(x);
+        top = edgeTop;
+        if (edgeTop >= botClip || edgeBottom <= topClip) {
             return 0;
         }
-        int bot = s16(edges.botY(x));                   // move.w BOT-TOP(a4),d2
-        if (bot <= topClip) {                           // cmp.w draw_ObjClipT_w,d2 ; ble nodl
+        top = Math.max(edgeTop, topClip);
+        int bottom = Math.min(edgeBottom, botClip);
+        int count = bottom - top;
+        if (count <= 0) {
             return 0;
         }
-        if (top < topClip) {                            // cmp.w draw_ObjClipT_w,d1 ; bge .nocl
-            offTopBy = s16(topClip - top);              // sub.w d1,d3 ; move.w d3,offtopby
-            top = topClip;                              // move.w draw_ObjClipT_w,d1
-        }
-        int raw = bot;                                  // move.w d2,d0
-        if (bot > botClip) {                            // cmp.w draw_ObjClipB_w,d2 ; ble .nocr
-            bot = botClip;                              // move.w draw_ObjClipB_w,d2
-        }
 
-        int du = edges.botU(x) - edges.topU(x);         // move.l 2+BOT(a4),d3 ; sub.l d5,d3
-        int dv = edges.botV(x) - edges.topV(x);         // move.l 6+BOT(a4),d4 ; sub.l d6,d4
-        int pu = edges.topU(x);                         // move.l 2(a4),d5
-        int pv = edges.topV(x);                         // move.l 6(a4),d6
-
-        int count = s16(bot - top);                     // sub.w d1,d2
-        if (count <= 0) {                               // ble nodl
-            return 0;
+        int height = edgeBottom - edgeTop;
+        int du = edges.botU(x) - edges.topU(x);
+        int dv = edges.botV(x) - edges.topV(x);
+        int pu = edges.topU(x);
+        int pv = edges.topV(x);
+        int hidden = top - edgeTop;
+        if (hidden != 0) {
+            int inverse = inverse(height);
+            pu += scaled(du * hidden, inverse);
+            pv += scaled(dv * hidden, inverse);
         }
-        int n = s16(raw - top);                         // sub.w d1,d0
+        int inverse = inverse(height);
+        int stepU = scaled(du, inverse);
+        int stepV = scaled(dv, inverse);
 
-        if (offTopBy != 0) {                            // tst.w offtopby ; beq .notofftop
-            n = s16(n + offTopBy);                      // add.w offtopby,d0
-            int au = du * offTopBy;                     // muls.l offtopby-2,d3
-            int av = dv * offTopBy;                     // muls.l offtopby-2,d4
-            int inv = inverse(n);
-            pu = pu + mulInv(inv, au);                  // MUL_INV_PAIR ; add.l d3,d5
-            pv = pv + mulInv(inv, av);                  // add.l d4,d6
-        }
-        // .notofftop
-        int inv = inverse(n);
-        int stepU = mulInv(inv, du);                    // MUL_INV_PAIR d0,d3,d4
-        int stepV = mulInv(inv, dv);
-
-        int stepLight = 0;
+        // La clarte, en huit bits de fraction : son octet haut est la rangee d'ombrage.
         int light = 0;
+        int stepLight = 0;
         if (kind == GOURAUD) {
-            int db = s16(edges.botBright(x) - edges.topBright(x));  // sub.w d7,d1
-            light = setw(0, edges.topBright(x) << 8);   // asl.w #8,d7
-            stepLight = s16(mulInv(inv, db << 16) >> 8);  // MUL_INV ; asr.l #8,d1
+            light = edges.topBright(x) << 8;
+            stepLight = ((edges.botBright(x) - edges.topBright(x)) * inverse) << 2 >> 8;
         }
 
-        if (top < 0 || bot > Screen.HEIGHT) {
-            offScreen++;                                // le jeu ne verifie rien
+        if (top < 0 || bottom > Screen.HEIGHT) {
+            offScreen++;
             return 0;
         }
-        int at = screen.line(top) + x;                  // add.l ontoscr(pc,d1.w*4),a3
+        int at = screen.line(top) + x;
         byte[] out = screen.pixels();
         byte[] rows = shades.bytes();
         columns++;
 
-        for (int i = 0; i < count; i++) {               // subq #1,d2 ; dbra d2,drawpol
-            pu = pu & WRAP;                             // and.l d1,d5
-            pv = pv & WRAP;                             // and.l d1,d6
-            int uv = pv >> 8;                           // move.l d6,d0 ; asr.l #8,d0
-            uv = (uv & ~0xFF) | ((pu >> 16) & 0xFF);    // swap d5 ; move.b d5,d0
-            int texel = maps.texel(texture, s16(uv));   // move.b (a0,d0.w*4),d3
+        for (int i = 0; i < count; i++) {
+            pu &= WRAP;
+            pv &= WRAP;
+            int texel = maps.texel(texture, (pv >> 16 << 8) | (pu >> 16));
             pixels++;
             switch (kind) {
                 case HOLES -> {
-                    if (texel != 0) {                   // beq.s .dontplot
+                    if (texel != 0) {
                         out[at] = shade(rows, palette + texel);
                     }
                 }
                 case GOURAUD -> {
-                    int d3 = (light & ~0xFF) | texel;   // move.w d7,d3 ; move.b (a0,..),d3
-                    out[at] = shade(rows, palette + s16(d3));
-                    light = setw(light, light + stepLight);  // add.w d2,d7
+                    out[at] = shade(rows, palette + ((light & ~0xFF) | texel));
+                    light += stepLight;
                 }
                 case GLARE -> {
-                    if (texel != 0) {                   // beq.s itsblack
-                        int d3 = setw(0, texel << 8);   // lsl.w #8,d3
-                        d3 = setw(d3, d3 + d3);         // add.w d3,d3
-                        d3 = (d3 & ~0xFF) | (out[at] & 0xFF);  // move.b (a3),d3
-                        out[at] = shade(rows, palette + s16(d3));
+                    if (texel != 0) {
+                        int below = out[at] & 0xFF;
+                        out[at] = shade(rows, palette + (short) ((texel << 9) | below));
                     }
                 }
                 default -> out[at] = shade(rows, palette + texel);
             }
-            pu = pu + stepU;                            // add.l a5,d5
-            pv = pv + stepV;                            // add.l d4,d6
-            at += Screen.WIDTH;                         // adda.w #SCREEN_WIDTH,a3
+            pu += stepU;
+            pv += stepV;
+            at += Screen.WIDTH;
         }
         return count;
     }
@@ -298,29 +220,17 @@ public final class ModelPaint {
         return rows[at];
     }
 
-    /**
-     * L'inverse approche d'une hauteur de colonne.
-     *
-     * <p>La comparaison de l'original est {@code bls}, c'est-a-dire SANS SIGNE : un diviseur
-     * negatif est donc ramene a la longueur de la table, et non pris pour un petit nombre.
-     */
-    private int inverse(int n) {
-        int at = n & 0xFFFF;                            // cmp.w #MAX_ONE_OVER_N,d0 ; bls
-        if (at > MAX_ONE_OVER_N) {
-            at = MAX_ONE_OVER_N;                        // move.w #MAX_ONE_OVER_N,d0
+    /** L'inverse approche d'une hauteur de colonne, toujours positive. */
+    private int inverse(int height) {
+        if (height > MAX_ONE_OVER_N) {
             clamped++;
+            return ONE_OVER_N[MAX_ONE_OVER_N];
         }
-        return ONE_OVER_N[at];                          // move.w OneOverN_vw(pc,d0.w*2),d0
+        return ONE_OVER_N[height];
     }
 
-    /**
-     * La multiplication par l'inverse, en seize bits sur seize.
-     *
-     * <p>{@code MUL_INV_PAIR} du Makefile, celle que l'assemblage choisit : la valeur est
-     * reduite a son mot de poids fort, multipliee, puis redecalee de deux places. Les deux
-     * places manquantes sont la precision qu'on paie.
-     */
-    private static int mulInv(int inv, int v) {
-        return (s16(v >>> 16) * inv) << 2;              // swap ; muls.w ; lsl.l #2
+    /** {@code value} divise par la hauteur dont on donne l'inverse ; la fraction est perdue. */
+    private static int scaled(int value, int inverse) {
+        return ((value >> 16) * inverse) << 2;
     }
 }

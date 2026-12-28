@@ -4,9 +4,6 @@ import ab3d2.full.SinCos;
 
 import java.util.List;
 
-import static ab3d2.full.M68k.muls;
-import static ab3d2.full.M68k.s16;
-
 /**
  * La rotation des choses : ou se trouve, vu de l'oeil, chaque entite du niveau.
  *
@@ -23,9 +20,8 @@ import static ab3d2.full.M68k.s16;
  *       vingt-huit le plus proche en dessous.</li>
  * </ul>
  *
- * <p>Cet arrondi n'est pas une approximation du portage : il est dans l'original, et c'est le
- * prix d'un {@code swap} la ou le decor fait un decalage. Divise ensuite par la profondeur, il
- * vaut une fraction de pixel — invisible, mais reel.
+ * <p>Cet arrondi est celui du jeu : divise ensuite par la profondeur, il vaut une fraction de
+ * pixel.
  *
  * <h2>Les auxiliaires</h2>
  *
@@ -37,20 +33,7 @@ import static ab3d2.full.M68k.s16;
  * <h2>Les choses retirees</h2>
  *
  * <p>Une entite dont le secteur est negatif n'est pas dans le niveau : son point est mis a
- * ZERO, les trois valeurs d'un coup. Ce n'est pas une position valable, c'est une marque — et
- * le rendu la reconnait a sa profondeur nulle, qui tombe sous le plan rapproche.
- *
- * <h2>Trois troncatures qu'on garde sans qu'elles servent</h2>
- *
- * <p>La pose de l'oeil, les deux ecarts, et le mot intermediaire du rapport d'aspect sont
- * ramenes au mot alors qu'on pourrait s'en passer : chacune de ces valeurs ne sert ensuite qu'a
- * {@link ab3d2.full.M68k#muls}, qui tronque DEJA ses deux facteurs. Les supprimer ne change
- * aucun resultat, et c'est demontrable plutot que mesure — les trois mutations correspondantes
- * sont les seules du corpus a survivre, pour cette raison et non par manque de cas.
- *
- * <p>On les garde parce que l'original les ecrit : {@code sub.w} et {@code ext.l} sont la, et
- * les effacer donnerait a lire un calcul qui n'est pas celui du jeu. La troncature de la
- * profondeur dans la vue encadree, elle, est bien vivante : c'est la valeur rangee.
+ * ZERO, et le rendu la reconnait a sa profondeur nulle, qui tombe sous le plan rapproche.
  */
 public final class ObjectView {
 
@@ -139,14 +122,11 @@ public final class ObjectView {
     /**
      * L'abscisse d'un ecart, une fois tourne : {@code x*cos - z*sin}.
      *
-     * <p>Le resultat est DOUBLE puis echange de moities : on ne garde que ses seize bits de
-     * poids fort, ce qui revient a le ramener de quinze bits.
-     *
-     * <p>Elle est a part parce que le SON s'en sert aussi : le jeu place ses bruits avec les
-     * memes coordonnees tournees que son rendu ({@code ObjRotated_vl}).
+     * <p>La table des sinus compte sur quinze bits, dont le resultat est ramene. Le SON s'en sert
+     * aussi : le jeu place ses bruits avec les memes coordonnees tournees que son rendu.
      */
     public static int rotateX(int dx, int dz, int sin, int cos) {
-        return s16((muls(dx, cos) - muls(dz, sin)) * 2 >>> 16);
+        return (((short) dx * cos - (short) dz * sin) * 2) >> 16;
     }
 
     /**
@@ -154,11 +134,8 @@ public final class ObjectView {
      * bits, puis corrigee du rapport d'aspect quand la vue est en plein ecran.
      */
     public static int rotateZ(int dx, int dz, int sin, int cos, boolean full) {
-        int z = muls(dx, sin) + muls(dz, cos);
-        if (full) {
-            return s16(muls(s16((z << 2) >>> 16), ASPECT) >> 8);
-        }
-        return s16((z * 2) >>> 16);
+        int z = (short) dx * sin + (short) dz * cos;
+        return full ? (((z << 2) >> 16) * ASPECT) >> 8 : (z * 2) >> 16;
     }
 
     /**
@@ -170,7 +147,7 @@ public final class ObjectView {
      *                choses non auxiliaires
      * @param playerX la pose de l'oeil
      * @param playerZ la pose de l'oeil
-     * @param angle   l'orientation, en deplacement d'octets dans la table de sinus
+     * @param angle   l'orientation, en octets dans la table des sinus
      * @param xWobble le balancement lateral du pas, ajoute a chaque abscisse
      * @param full    vrai en plein ecran : la profondeur y recoit la correction d'aspect
      */
@@ -184,35 +161,26 @@ public final class ObjectView {
         count = points;
         int sin = sinCos.sin(angle);
         int cos = sinCos.cos(angle);
-        int px = s16(playerX);
-        int pz = s16(playerZ);
 
         int at = 0;                                    // le rang du point en cours
         for (Thing t : things) {
             if (t.aux()) {
-                continue;                              // .itaux : ni point ni avancee
+                continue;                              // ni point ni avancee
             }
             if (at >= points) {
-                break;                                 // dbra d7 : le compte est epuise
+                break;
             }
             if (t.zone() < 0) {
-                rotX[at] = 0;                          // .noworkout : clr.l (a1)+ deux fois
+                rotX[at] = 0;
                 rotZ[at] = 0;
                 worldX[at] = 0;
-                at++;
-                continue;
+            } else {
+                int dx = t.x() - playerX;
+                int dz = t.z() - playerZ;
+                rotX[at] = rotateX(dx, dz, sin, cos);
+                rotZ[at] = rotateZ(dx, dz, sin, cos, full);
+                worldX[at] = (rotX[at] << 7) + xWobble;
             }
-
-            int dx = s16(t.x() - px);                  // sub.w Plr_XOff_l,d0
-            int dz = s16(t.z() - pz);                  // sub.w Plr_ZOff_l,d1
-
-            int x = rotateX(dx, dz, sin, cos);
-            rotX[at] = x;
-            rotZ[at] = rotateZ(dx, dz, sin, cos, full);
-            int z = rotZ[at];
-
-            // Et l'abscisse remise a l'echelle du decor, le balancement du pas compris.
-            worldX[at] = (x << 7) + xWobble;           // ext.l d2 ; asl.l #7,d2 ; add.l d3,d2
             at++;
         }
     }
