@@ -4,6 +4,7 @@ import ab3d2.full.Data;
 import ab3d2.full.defs.Database;
 import ab3d2.full.level.Level;
 import ab3d2.full.render.Appearance;
+import ab3d2.full.render.AutoMap;
 import ab3d2.full.render.Bitmap;
 import ab3d2.full.render.BrightRings;
 import ab3d2.full.render.Heights;
@@ -14,6 +15,7 @@ import ab3d2.full.render.ObjectView;
 import ab3d2.full.render.Scene;
 import ab3d2.full.render.ScenePainter;
 import ab3d2.full.render.Screen;
+import ab3d2.full.render.SeenWalls;
 import ab3d2.full.render.Sky;
 import ab3d2.full.render.Text;
 import ab3d2.full.render.View;
@@ -64,6 +66,11 @@ public final class Viewer {
     private final ZoneOrder order = new ZoneOrder();
     private final Lights lights;
     private final Water water = new Water();
+    private final SeenWalls seenWalls;
+
+    /** La carte, et vrai quand elle se montre par-dessus la vue. */
+    private AutoMap map = new AutoMap();
+    public boolean mapOn;
     private final Sky ciel;
     private final ScenePainter peintre;
     private final Scene scene = new Scene();
@@ -141,6 +148,8 @@ public final class Viewer {
         this.peintre = new ScenePainter(screen, view, lights, Data.walls(lettre),
                 Data.floors(lettre), Data.shades(), Data.water(), water, Data.sinCos(),
                 ciel, Data.iterations(), Data.database());
+        this.seenWalls = new SeenWalls(lvl);
+        this.peintre.seen(seenWalls);
         this.objectView = new ObjectView(Data.sinCos());
         this.peintre.things(objectView, choses, apparences, Data::sheet);
         this.peintre.models(Data::model, Data.textureMaps(),
@@ -445,9 +454,22 @@ public final class Viewer {
         }
         scene.draw(lvl, hauteurs(world), from, order, edges, lights, view, eye, peintre);
 
+        if (mapOn) {
+            map.draw(seenWalls, view, Data.shades(), screen);
+        }
+
         // L'eau prend son image AVANT d'avancer : le battement suivant est pour l'image
         // suivante (voir Water).
         water.tick();
+    }
+
+    /** La carte du jeu : son echelle et son decalage survivent au changement de niveau. */
+    public void map(AutoMap shared) {
+        map = shared;
+    }
+
+    public AutoMap map() {
+        return map;
     }
 
     /**

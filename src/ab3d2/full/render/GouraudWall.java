@@ -75,6 +75,7 @@ public final class GouraudWall {
     private final List<Strip> pending = new ArrayList<>();
 
     private int outOfTable;
+    private boolean onScreen;
 
     // La pose, une fois par mur.
     private int topOfWall;
@@ -98,6 +99,11 @@ public final class GouraudWall {
         return outOfTable;
     }
 
+    /** Vrai si un morceau au moins du dernier pan tombe dans la fenetre. */
+    public boolean onScreen() {
+        return onScreen;
+    }
+
     /**
      * Projette un pan de mur et en tire ses bandes.
      *
@@ -111,6 +117,7 @@ public final class GouraudWall {
             int leftUpperBright, int rightUpperBright, boolean goodRender) {
         strips.clear();
         outOfTable = 0;
+        onScreen = false;
 
         this.topOfWall = wall.top() - playerY;
         this.bottomOfWall = wall.bottom() - playerY;
@@ -227,7 +234,6 @@ public final class GouraudWall {
         int leftTop = (short) (Fixed.div(topOfWall, leftZ) + centreY);
         int leftBottom = (short) (Fixed.div(bottomOfWall, leftZ) + centreY);
 
-        boolean emitted = false;
         for (at++; at <= steps; at++) {
             int rightX = pointX[at];
             int rightZ = pointZ[at];
@@ -238,11 +244,11 @@ public final class GouraudWall {
                 rightX = rightX / rightZ + centreX;
                 int rightTop = (short) (Fixed.div(topOfWall, rightZ) + centreY);
                 int rightBottom = (short) (Fixed.div(bottomOfWall, rightZ) + centreY);
-                if ((emitted ? (short) rightX : rightX) >= leftClip) {
-                    if ((emitted ? (short) leftX : leftX) >= rightClip) {
+                if ((onScreen ? (short) rightX : rightX) >= leftClip) {
+                    if ((onScreen ? (short) leftX : leftX) >= rightClip) {
                         return;                        // tout le reste est hors du cadre
                     }
-                    emitted = true;
+                    onScreen = true;
                     band((short) leftX, (short) rightX, leftU, rightU, leftZ, rightZ,
                             leftTop, rightTop, leftBottom, rightBottom,
                             (byte) (leftBright - Wall.BRIGHT_BIAS),

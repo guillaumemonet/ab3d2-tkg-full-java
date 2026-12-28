@@ -38,6 +38,17 @@ public final class Orders {
     /** Le message d'un changement de commande, ou null. */
     public String message;
 
+    /** La carte : la montrer ou la cacher, et la regler pendant qu'elle se voit. */
+    public boolean toggleMap;
+    public boolean mapZoomIn;
+    public boolean mapZoomOut;
+    public boolean mapTransparent;
+
+    /** Tenu : le pave numerique fait defiler la carte, sa touche du milieu la recentre. */
+    public int mapX;
+    public int mapZ;
+    public boolean mapCentre;
+
     /** Tenu : la touche de pause. */
     public boolean pause;
 
@@ -53,6 +64,10 @@ public final class Orders {
         toggleLights = false;
         toggleQuality = false;
         toggleSimpleWalls = false;
+        toggleMap = false;
+        mapZoomIn = false;
+        mapZoomOut = false;
+        mapTransparent = false;
         message = null;
         play.turn = 0;
         play.look = 0;

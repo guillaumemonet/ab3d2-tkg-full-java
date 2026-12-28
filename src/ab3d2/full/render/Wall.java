@@ -91,6 +91,7 @@ public final class Wall {
 
     /** Combien de morceaux du dernier pan debordaient de la table d'iterations. */
     private int outOfTable;
+    private boolean onScreen;
 
     // La pose, une fois par mur.
     private int topOfWall;
@@ -118,6 +119,11 @@ public final class Wall {
         return outOfTable;
     }
 
+    /** Vrai si un morceau au moins du dernier pan tombe dans la fenetre : la carte le retient. */
+    public boolean onScreen() {
+        return onScreen;
+    }
+
     /**
      * Projette un pan de mur et en tire ses bandes.
      *
@@ -131,6 +137,7 @@ public final class Wall {
             int leftClip, int rightClip, int leftBright, int rightBright, boolean goodRender) {
         strips.clear();
         outOfTable = 0;
+        onScreen = false;
 
         this.topOfWall = wall.top() - playerY;
         this.bottomOfWall = wall.bottom() - playerY;
@@ -383,6 +390,7 @@ public final class Wall {
                     if (leftX >= rightClip) {
                         return;                        // tout le reste est hors du cadre
                     }
+                    onScreen = true;
                     // La luminosite ne garde qu'un octet, ce qui efface ce que la subdivision
                     // y a fait deborder.
                     band((short) leftX, (short) rightX, leftU, rightU, leftZ, rightZ,

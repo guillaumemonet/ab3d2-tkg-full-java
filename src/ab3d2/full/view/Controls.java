@@ -96,6 +96,7 @@ public final class Controls {
         menuOrders();
         moveOrders();
         mouseOrders(playing);
+        mapOrders();
         if (playing) {
             tapOrders();
         }
@@ -183,6 +184,20 @@ public final class Controls {
         }
         orders.play.fire |= left;
         return right;
+    }
+
+    private void mapOrders() {
+        orders.toggleMap = tap(Keys.TAB);
+        orders.mapZoomIn = tap(Keys.F1);
+        orders.mapZoomOut = tap(Keys.F1 + 1);
+        orders.mapTransparent = tap(Keys.NUM_ENTER);
+        boolean left = heldKey(Keys.NUM_7) || heldKey(Keys.NUM_4) || heldKey(Keys.NUM_1);
+        boolean right = heldKey(Keys.NUM_9) || heldKey(Keys.NUM_6) || heldKey(Keys.NUM_3);
+        boolean up = heldKey(Keys.NUM_7) || heldKey(Keys.NUM_8) || heldKey(Keys.NUM_9);
+        boolean down = heldKey(Keys.NUM_1) || heldKey(Keys.NUM_2) || heldKey(Keys.NUM_3);
+        orders.mapX = (right ? 1 : 0) - (left ? 1 : 0);
+        orders.mapZ = (up ? 1 : 0) - (down ? 1 : 0);
+        orders.mapCentre = heldKey(Keys.NUM_5);
     }
 
     private void tapOrders() {

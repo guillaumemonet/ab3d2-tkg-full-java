@@ -55,6 +55,8 @@ public final class Shell {
     private boolean gouraudFlats = true;
     private boolean music = true;
 
+    private final ab3d2.full.render.AutoMap map = new ab3d2.full.render.AutoMap();
+
     /** La couleur du reticule : elle survit au changement de niveau. */
     private int crosshair = ab3d2.full.render.Hud.CROSSHAIR_DEFAULT;
 
@@ -199,6 +201,7 @@ public final class Shell {
         session.viewer().showMessages = options().on(Options.SHOW_MESSAGES);
         session.viewer().showFps = options().on(Options.SHOW_FPS);
         session.viewer().crosshairColour = crosshair;
+        session.viewer().map(map);
         session.viewer().playMusic = music;
         mode = Mode.GAME;
     }

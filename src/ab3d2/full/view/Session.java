@@ -2,6 +2,7 @@ package ab3d2.full.view;
 
 import ab3d2.full.Data;
 import ab3d2.full.level.Palette;
+import ab3d2.full.render.AutoMap;
 import ab3d2.full.render.Hud;
 import ab3d2.full.render.Screen;
 import ab3d2.full.render.Shimmer;
@@ -203,6 +204,7 @@ public final class Session {
         if (o.toggleSimpleWalls) {
             viewer.painter().forceSimpleWalls = !viewer.painter().forceSimpleWalls;
         }
+        map(o);
         if (o.nextGun) {
             world.nextGun();
             showGunName();
@@ -210,6 +212,28 @@ public final class Session {
         if (o.gun >= 0 && world.objects.inventory.hasGun(o.gun)) {
             world.selectGun(o.gun);
             showGunName();
+        }
+    }
+
+    private void map(Orders o) {
+        AutoMap map = viewer.map();
+        viewer.mapOn ^= o.toggleMap;
+        if (o.mapX != 0 || o.mapZ != 0) {
+            map.scroll(o.mapX, o.mapZ);
+        }
+        if (o.mapCentre) {
+            map.centre();
+        }
+        if (viewer.mapOn) {
+            if (o.mapZoomIn) {
+                map.zoomIn();
+            }
+            if (o.mapZoomOut) {
+                map.zoomOut();
+            }
+            if (o.mapTransparent) {
+                map.toggleTransparent();
+            }
         }
     }
 
