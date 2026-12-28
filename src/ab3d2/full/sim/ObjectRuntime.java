@@ -62,6 +62,8 @@ public final class ObjectRuntime {
         public int shownStep;
         /** Vrai si ce pas vient du script d'activation et non de celui du repos. */
         public boolean shownActive;
+        /** Le decalage de hauteur de ce pas, que le dessin compte double. */
+        public int animDelta;
         /** L'orientation d'un modele ; chaque pas d'animation y ajoute la sienne. */
         public int angle;
         /** Sa hauteur de dessin et de collision. */
@@ -291,6 +293,7 @@ public final class ObjectRuntime {
         Database.AnimStep step = script.get(t.animStep);
         t.shownStep = t.animStep;
         t.shownActive = active;
+        t.animDelta = step.delta();
         t.height = (restHeight(t, def) >> 7) + 2 * step.delta();
         if (def.isVector()) {
             t.angle = t.angle + step.word2() & 0xFFFF;
