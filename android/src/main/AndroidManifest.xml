@@ -29,10 +29,10 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
             <meta-data android:name="fr.eloane.kit.GAME_ACTIVITY"
-                       android:value="ab3d2.full.android.GameActivity" />
+                       android:value="fr.eloane.ab3d2.full.android.GameActivity" />
         </activity>
 
-        <activity android:name="ab3d2.full.android.GameActivity"
+        <activity android:name="fr.eloane.ab3d2.full.android.GameActivity"
                   android:exported="false"
                   android:launchMode="singleTask"
                   android:screenOrientation="sensorLandscape"

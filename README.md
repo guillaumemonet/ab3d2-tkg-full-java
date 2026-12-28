@@ -66,7 +66,7 @@ At start-up the [amiga-port-kit](https://github.com/guillaumemonet/amiga-port-ki
 Nothing is extracted to disk: the disks are mounted in memory and their compressed files (`=SB=` format, which is
 LHA `-lh6-`) are unpacked on the fly. The tables, fonts, menu pictures and end-of-level music that the original
 program had built in are read from the program on the 4 MB disk, at the places noted in
-`data/ab3d2/full/tkg-exe.properties`.
+`src/main/resources/fr/eloane/ab3d2/full/tkg-exe.properties`.
 
 ## Building and running
 
@@ -84,8 +84,7 @@ cd ports/ab3d2-tkg-java/ab3d2-tkg-full
 ./gradlew -p android assembleRelease    # Android package in android/build/outputs/apk/release/
 ```
 
-Java 21, OpenGL. `./gradlew checkAll` compares the whole game with the reference readings; they are produced by
-[ab3d2-tkg-rebirth](https://github.com/guillaumemonet/ab3d2-tkg-rebirth) from your own disks.
+Java 21, OpenGL.
 
 ## Manual
 
@@ -96,7 +95,7 @@ main menu plays the furthest level reached; games can be saved and loaded.
 
 ### Controls on PC
 
-They can be changed in the menu (Control options). Keys are matched by their **position** on a QWERTY keyboard.
+They can be changed in the menu (Control options), which is the 1996 one. To leave the game, close the window. Keys are matched by their **position** on a QWERTY keyboard.
 
 | Key | Action |
 |---|---|
@@ -131,7 +130,7 @@ the rendering. A gamepad or a keyboard work too.
 ### Messages
 
 As in 1996, messages are typed on a single line at the very bottom of the picture: the weapon or object you pick up,
-and the texts of the level. **F5** goes back through the previous ones. They can be turned off in the options.
+and the texts of the level. **F5** goes back through the previous ones.
 
 ### Doors
 
@@ -143,7 +142,7 @@ unlocks when you kill it.
 
 ## How the code is organised
 
-| Package (`src/ab3d2/full`) | Contents |
+| Package (`fr.eloane.ab3d2.full`, in `src/main/java`) | Contents |
 |---|---|
 | `boot` | the disks, mounted in memory; the tables read from the original program |
 | `level`, `defs` | the levels, textures, palettes and models; the weapons, monsters and objects |
@@ -152,7 +151,7 @@ unlocks when you kill it.
 | `sound` | the mixer and the music, played by the kit |
 | `menu`, `intro` | the menu, its fire and the saves; the 1996 introduction |
 | `view` | the game loop, the panel, the messages, the link with the kit's display |
-| `desktop/`, `android/` | what is specific to each platform: the window, the touch pad |
+| `src/desktop/java`, `android/` | what is specific to each platform: the window, the touch pad |
 
 [amiga-port-kit](https://github.com/guillaumemonet/amiga-port-kit) provides the disks (IPF and ADF), the start-up
 screen, the display, the inputs, the sound and the saves.

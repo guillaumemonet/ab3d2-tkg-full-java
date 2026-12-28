@@ -68,7 +68,7 @@ il propose de les **importer**. Le portage ne télécharge jamais le jeu.
 Rien n'est extrait sur le disque : les disquettes sont montées en mémoire et leurs fichiers compressés (format
 `=SB=`, c'est-à-dire du LHA `-lh6-`) sont décompressés à la volée. Les tables, polices, images du menu et musique de
 fin de niveau que le programme d'origine intégrait sont lues dans le programme de la disquette 4 Mo, aux places
-notées dans `data/ab3d2/full/tkg-exe.properties`.
+notées dans `src/main/resources/fr/eloane/ab3d2/full/tkg-exe.properties`.
 
 ## Construire et lancer
 
@@ -86,8 +86,7 @@ cd ports/ab3d2-tkg-java/ab3d2-tkg-full
 ./gradlew -p android assembleRelease    # paquet Android dans android/build/outputs/apk/release/
 ```
 
-Java 21, OpenGL. `./gradlew checkAll` compare tout le jeu aux relevés de référence ; ils sont produits par
-[ab3d2-tkg-rebirth](https://github.com/guillaumemonet/ab3d2-tkg-rebirth) à partir de vos propres disquettes.
+Java 21, OpenGL.
 
 ## Manuel
 
@@ -98,7 +97,7 @@ sortie. Le menu principal lance le niveau le plus avancé déjà atteint ; les p
 
 ### Les commandes sur PC
 
-Elles se changent dans le menu (Control options). Les touches sont repérées par leur **position** sur un clavier
+Elles se changent dans le menu (Control options), qui est celui de 1996. Pour quitter le jeu, fermer la fenêtre. Les touches sont repérées par leur **position** sur un clavier
 QWERTY.
 
 | Touche | Action |
@@ -134,7 +133,7 @@ et le rendu. Une manette ou un clavier conviennent aussi.
 ### Les messages
 
 Comme en 1996, les messages s'écrivent sur une seule ligne, tout en bas de l'image : l'arme ou l'objet ramassé, et les
-textes du niveau. **F5** remonte dans les précédents. On peut les couper dans les options.
+textes du niveau. **F5** remonte dans les précédents.
 
 ### Les portes
 
@@ -146,7 +145,7 @@ qui porte la carte, et la porte se déverrouille quand on le tue.
 
 ## Organisation du code
 
-| Paquet (`src/ab3d2/full`) | Contenu |
+| Paquet (`fr.eloane.ab3d2.full`, dans `src/main/java`) | Contenu |
 |---|---|
 | `boot` | les disquettes, montées en mémoire ; les tables lues dans le programme d'origine |
 | `level`, `defs` | les niveaux, textures, palettes et modèles ; les armes, monstres et objets |
@@ -155,7 +154,7 @@ qui porte la carte, et la porte se déverrouille quand on le tue.
 | `sound` | le mélange des sons et la musique, joués par le kit |
 | `menu`, `intro` | le menu, son feu et les sauvegardes ; l'introduction de 1996 |
 | `view` | la boucle du jeu, le bandeau, les messages, le lien avec l'affichage du kit |
-| `desktop/`, `android/` | ce qui est propre à chaque plateforme : la fenêtre, le pad tactile |
+| `src/desktop/java`, `android/` | ce qui est propre à chaque plateforme : la fenêtre, le pad tactile |
 
 [amiga-port-kit](https://github.com/guillaumemonet/amiga-port-kit) fournit la lecture des disquettes (IPF et ADF),
 l'écran de démarrage, l'affichage, les entrées, le son et les sauvegardes.

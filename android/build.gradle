@@ -1,4 +1,4 @@
-// LA RELEASE ANDROID : le jeu de ../src, dans l'ecran du kit (image, pad tactile, manettes), avec son son.
+// LA RELEASE ANDROID : le jeu de ../src/main, dans l'ecran du kit (image, pad tactile, manettes), avec son son.
 //   ./gradlew -p android assembleDebug      (SDK Android : ANDROID_HOME ou android/local.properties)
 //   ./gradlew -p android assembleRelease    (signee si android/keystore.properties existe)
 //   ./gradlew -p android installDebug       pose l'APK sur l'appareil branche
@@ -15,7 +15,7 @@ def signingFile = file('keystore.properties')
 if (signingFile.exists()) signingFile.withInputStream { signing.load(it) }
 
 android {
-    namespace = 'ab3d2.full.android'
+    namespace = 'fr.eloane.ab3d2.full.android'
     compileSdk = 36
 
     defaultConfig {
@@ -23,13 +23,17 @@ android {
         // java.nio.file : Android 8 au minimum
         minSdk = 26
         targetSdk = 36
-        versionCode = 4
-        versionName = '0.4.0'
+        versionCode = 5
+        versionName = '0.5.0'
     }
 
     sourceSets {
-        // les positions des tables dans l'executable d'origine (aucune donnee du jeu)
-        main { resources.directories.add('../data') }
+        main {
+            // le jeu commun avec l'ordinateur
+            java.directories.add('../src/main/java')
+            // les positions des tables dans l'executable d'origine (aucune donnee du jeu)
+            resources.directories.add('../src/main/resources')
+        }
     }
 
     compileOptions {
@@ -75,44 +79,6 @@ dependencies {
     implementation 'fr.eloane.kit:kit-amiga:1.0.0'
 }
 
-/**
- * Le jeu commun (../src), SANS ce qui ne vit que sur le bureau : les captures
- * s'appuient sur AWT, absent d'Android (la fenetre, elle, vit dans
- * ../desktop). Les harnais de verification (*Check, *Test) ne servent pas a jouer.
- */
-def desktopOnly = ['**/view/Shot.java',
-                   '**/view/MenuShot.java', '**/view/StoryShot.java',
-                   '**/*Check.java', '**/*Test.java']
-abstract class GameSources extends DefaultTask {
-    @InputDirectory
-    abstract DirectoryProperty getSource()
-
-    @Input
-    abstract ListProperty<String> getExcludes()
-
-    @OutputDirectory
-    abstract DirectoryProperty getOutputDir()
-
-    @javax.inject.Inject
-    abstract FileSystemOperations getFs()
-
-    @TaskAction
-    void sync() {
-        List<String> skip = getExcludes().get()
-        File src = getSource().get().asFile
-        File out = getOutputDir().get().asFile
-        fs.sync {
-            from(src) { exclude(skip) }
-            into(out)
-        }
-    }
-}
-
-def gameSources = tasks.register('gameSources', GameSources) {
-    source = file('../src')
-    excludes = desktopOnly
-}
-
 /** Copie config_adf.json (racine du depot) dans les assets, ou le lanceur commun le lit. */
 abstract class PortConfigAsset extends DefaultTask {
     @InputFile
@@ -137,6 +103,5 @@ def portConfigAsset = tasks.register('portConfigAsset', PortConfigAsset) {
 androidComponents {
     onVariants(selector().all()) { variant ->
         variant.sources.assets?.addGeneratedSourceDirectory(portConfigAsset, { it.outputDir })
-        variant.sources.java?.addGeneratedSourceDirectory(gameSources, { it.outputDir })
     }
 }
