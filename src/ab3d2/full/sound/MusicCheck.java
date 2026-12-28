@@ -19,20 +19,16 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Verifie que LE LECTEUR DU KIT joue la musique du jeu comme le jeu, image par image.
+ * Verifie que la musique se joue comme dans le jeu, image par image : la position, la periode et le
+ * volume de chaque canal, puis l'onde rendue.
  *
- * <p>On joue mille images et plus — tout le morceau y passe — et on compare apres chacune la
- * position, la periode et le volume de chaque canal. L'echantillon, son depart et sa boucle se
- * jugent au SON : l'onde que l'oracle fait attendre est calculee a part, et doit etre celle que
- * la puce du kit rend.
- *
- * <p>Le lecteur du jeu n'est pas un Protracker complet, et celui du kit en est un. Ils ne
- * different que sur des effets que les deux modules du jeu n'emploient pas : on le verifie
- * ({@link #EFFETS_SURS}), et l'on ne rejoue des modules FABRIQUES que ceux qui s'y tiennent.
+ * <p>Le jeu ne connait qu'une partie des effets du format. On verifie donc que ses modules n'en
+ * emploient pas d'autres ({@link #EFFETS_SURS}), et l'on ne rejoue que les modules fabriques qui
+ * s'y tiennent.
  */
 public final class MusicCheck {
 
-    /** La frequence du rendu : neuf cent soixante echantillons par image. */
+    /** La frequence du rendu, soit 960 echantillons par image. */
     private static final int RATE = 48000;
     private static final int PAR_IMAGE = RATE / 50;
 
@@ -54,8 +50,8 @@ public final class MusicCheck {
             9, "glissando au-dela de la derniere note : la periode deborde dans le jeu");
 
     /**
-     * Les deux morceaux joues d'un bout a l'autre, plus loin que l'oracle : leur duree et leur
-     * empreinte, relevees avec le lecteur porte du jeu, lui-meme verifie contre l'oracle.
+     * Les deux morceaux joues d'un bout a l'autre, plus loin que le releve : leur duree et leur
+     * empreinte.
      */
     private static final int DUREE_NIVEAU = 49152;
     private static final long EMPREINTE_NIVEAU = 981941792436405760L;
@@ -189,7 +185,7 @@ public final class MusicCheck {
         return lecteur;
     }
 
-    /** Ce qu'un canal devrait jouer, d'apres les seuls releves de l'oracle. */
+    /** Ce qu'un canal devrait jouer, d'apres le seul releve. */
     private static final class Attendu {
         private final byte[] ondes;
         private final int vide;

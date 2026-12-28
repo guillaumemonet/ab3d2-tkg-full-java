@@ -14,20 +14,8 @@ import java.nio.file.Path;
 import java.util.Base64;
 
 /**
- * Verifie le CIEL : le fond que le rendu pose avant toute autre chose.
- *
- * <p>Il n'y a rien a relever en cours de route — pas de tranche, pas de distance, pas de pas de
- * texture. Le ciel est une recopie, et c'est la recopie entiere qu'on confronte : ligne par
- * ligne, octet par octet, sur toute la hauteur qu'il couvre.
- *
- * <p>Le releve descend QUATRE LIGNES plus bas que le ciel ne devrait aller, et ces
- * quatre-la doivent etre restees vierges : c'est ce qui interdit au rendu de deborder vers le
- * bas sans qu'on le voie.
- *
- * <p>Le corpus fait varier les deux seules choses dont il depend : l'orientation, par un pas
- * premier avec le tour pour qu'aucune colonne de depart ne revienne, et l'horizon — dont les
- * quatre premieres valeurs ne dessinent qu'un groupe de quatre lignes, mais font varier de
- * combien d'octets la lecture deborde de la colonne.
+ * Verifie le ciel, pixel par pixel, pour des orientations et des horizons varies. Le releve descend
+ * quatre lignes plus bas que le ciel : elles doivent rester intactes.
  */
 public final class SkyCheck {
 

@@ -14,15 +14,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 /**
- * Verifie OU l'arme en main se tient, a chaque image.
+ * Verifie ou l'arme en main se tient a chaque image : l'angle, le secteur, l'etage et surtout la
+ * hauteur, qui mele l'oeil, le quart de la taille du joueur et une fois et demie le balancement de
+ * son pas.
  *
- * <p>Ce qui est eprouve ici est la queue de {@code Plr1_Use} : l'angle, le secteur, le point,
- * le type, le drapeau d'animation, l'etage et surtout la HAUTEUR, dont la formule mele l'oeil,
- * le quart de la taille du joueur et une fois et demie le balancement de son pas.
- *
- * <p>Ce qui suit — l'apparence du pas d'animation, l'angle et la hauteur qu'il ajoute, le pas
- * suivant — est deja eprouve par {@code objAnimCheck} sur les trente definitions d'objets, dont
- * les huit que les dix armes font tenir.
+ * <p>L'apparence de chaque pas d'animation se verifie dans {@code ObjAnimCheck}.
  */
 public final class GunHoldCheck {
 
@@ -48,8 +44,7 @@ public final class GunHoldCheck {
         Level lvl = Data.level('a');
 
         int ecarts = 0;
-        // Le rang du point : le jeu reconnait l'arme a sa place dans la table, deux
-        // enregistrements apres le joueur. L'oracle dit lesquels, et on le verifie.
+        // Le jeu reconnait l'arme a son rang : deux entites apres le joueur.
         int pointJoueur = lvl.entities().get(lvl.playerEntity()).point();
         int pointArme = lvl.entities().get(lvl.weaponEntity()).point();
         ecarts += compare("le point du joueur", pointJoueur, root.get("playerEntity").getAsInt());
@@ -63,7 +58,7 @@ public final class GunHoldCheck {
         JsonArray cas = root.getAsJsonArray("cases");
         int animes = 0;
         int tirs = 0;
-        // Un joueur du niveau A, dont on ne garde que la pose : l'oracle la seme entierement.
+        // Un joueur du niveau A ; le releve donne toute sa pose.
         PlayerSim joueur = World.of('a').player;
         Weapon arme = new Weapon();
         for (int i = 0; i < cas.size(); i++) {
@@ -93,7 +88,7 @@ public final class GunHoldCheck {
             ecarts += compare(quoi + " : ordonnee", arme.z, c.get("outPointZ").getAsInt());
             ecarts += compare(quoi + " : point", pointArme, c.get("outPoint").getAsInt());
 
-            // Puis ce que GUNHELD fait de cet enregistrement, pour chaque pas d'animation.
+            // Puis l'apparence, pour chaque pas d'animation.
             int angle0 = arme.angle;
             int hauteur0 = arme.height;
             JsonArray pas = c.getAsJsonArray("anim");
@@ -121,7 +116,7 @@ public final class GunHoldCheck {
                 animes++;
             }
 
-            // Et le TIR : il saute au pas un, et l'image suivante doit montrer ce pas-la.
+            // Le tir saute au pas un, que l'image suivante doit montrer.
             JsonObject unPas = pas.get(1).getAsJsonObject();
             arme.angle = angle0;
             arme.height = hauteur0;
@@ -140,7 +135,7 @@ public final class GunHoldCheck {
             tirs++;
         }
 
-        // Le joueur mort : le jeu LIBERE l'entite, et l'arme disparait de l'image.
+        // Quand le joueur meurt, l'arme disparait de l'image.
         arme.place(joueur, glf, 0, 0);
         ecarts += compare("joueur mort : secteur", arme.zone, -1);
 

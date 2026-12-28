@@ -1,18 +1,13 @@
 package ab3d2.full.sim;
 
 /**
- * Fait tourner la boucle de jeu entiere, sans fenetre, sur les seize niveaux.
+ * Fait tourner le jeu entier, sans fenetre, sur les seize niveaux. Les autres epreuves prennent
+ * chacune une piece ; celle-ci les fait jouer ensemble.
  *
- * <p>Les trois autres harnais eprouvent chacun sa piece — le deplacement, l'IA, le tir. Celui-ci
- * les fait jouer ENSEMBLE, dans l'ordre de la boucle d'origine, ce qu'aucun des trois ne fait.
- * C'est la que se verraient les fautes d'assemblage : un monstre qui riposte avant d'avoir ete
- * touche, une porte qui bouge au mauvais moment, un etat partage qu'une piece ecrase.
+ * <p>Un script conduit le joueur : il avance, tourne par a-coups, tire et actionne tout. On verifie
+ * que mille images passent sans rien casser, et on note ce qui a bouge.
  *
- * <p>Le joueur y est conduit par un script simple mais remuant : il avance, tourne par a-coups,
- * tire, actionne ce qu'il croise. On ne verifie pas qu'il va quelque part — on verifie que mille
- * images de jeu complet se deroulent sans rien casser, et on releve ce qui a bouge.
- *
- * <pre>gradle worldTest [-Plevel=a]</pre>
+ * <pre>gradle -p full worldTest [-Plevel=a]</pre>
  */
 public final class WorldTest {
 
@@ -55,8 +50,7 @@ public final class WorldTest {
         World.Input in = new World.Input();
         try {
             for (int f = 0; f < IMAGES; f++) {
-                // Un trajet volontairement agite : on avance toujours, on tourne par a-coups
-                // pour longer les murs, on tire regulierement et on actionne sans relache.
+                // Toujours en avant, en tournant par a-coups pour longer les murs.
                 in.forward = true;
                 in.run = (f / 100) % 2 == 0;
                 in.turn = ((f / 25) % 4 == 0) ? 40 : 0;

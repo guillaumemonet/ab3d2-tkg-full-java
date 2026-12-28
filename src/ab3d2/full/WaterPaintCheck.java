@@ -21,23 +21,15 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Verifie le PLACAGE DE L'EAU : la surface qui ne se peint pas mais se reflete.
+ * Verifie le dessin de l'eau : les dix valeurs de chaque tranche, puis ses pixels. L'eau reflete ce
+ * qui est deja dessine : le tampon recoit donc le meme motif que pour le releve, et les tranches se
+ * peignent dans le meme ordre.
  *
- * <p>Dix valeurs par tranche — la ligne, l'abscisse de depart, la largeur, le miroitement, le
- * decalage du reflet, l'image d'ondulation en cours, la position dans cette image et son pas,
- * la distance et les lignes restantes — puis les OCTETS relus dans le tampon.
- *
- * <p>Cette verification a une contrainte que les autres n'ont pas : la boucle de l'eau LIT le
- * tampon. Elle n'a donc de sens que si le tampon est le meme des deux cotes. On y pose le meme
- * motif que l'oracle, au meme moment, et les tranches se peignent dans le meme ordre — chacune
- * pouvant relire ce qu'une precedente a ecrit.
- *
- * <p>Le corpus est petit, et pas par economie : l'eau est RARE. Quinze secteurs en portent sur
- * les deux mille cinq cents que comptent les seize niveaux, et on les prend tous.
+ * <p>Quinze secteurs seulement ont de l'eau dans tout le jeu : ils y sont tous.
  */
 public final class WaterPaintCheck {
 
-    /** La hauteur du tampon, celle que l'oracle remplit aussi. */
+    /** La hauteur du tampon. */
     private static final int HAUTEUR = 256;
 
     private WaterPaintCheck() {
@@ -97,8 +89,7 @@ public final class WaterPaintCheck {
             int y = c.get("y").getAsInt();
             int angle = c.get("angle").getAsInt();
 
-            // L'eau bat a chaque image, meme celles ou l'on n'en voit pas : on rattrape le
-            // compte de l'oracle plutot que de battre une fois par pose relevee.
+            // L'eau avance a chaque image, vue ou non : on rattrape le compte du releve.
             while (battements < c.get("ticks").getAsInt()) {
                 anim.tick();
                 battements++;
@@ -208,11 +199,8 @@ public final class WaterPaintCheck {
     }
 
     /**
-     * Le motif de depart du tampon.
-     *
-     * <p>Tous les rangs de palette y paraissent, pour que la rampe de miroitement soit eprouvee
-     * de bout en bout ; et deux lignes voisines different, pour que le decalage du reflet se
-     * voie.
+     * Le motif de depart. Toutes les couleurs y sont, et deux lignes voisines different, pour que
+     * le decalage du reflet se voie.
      */
     private static void motif(Screen screen) {
         byte[] pixels = screen.pixels();
@@ -227,7 +215,7 @@ public final class WaterPaintCheck {
         "decalage du reflet", "image d'ondulation", "position", "pas", "distance",
         "lignes restantes"};
 
-    /** Les surfaces d'un niveau, retrouvables par leur offset dans le fichier graphe. */
+    /** Les surfaces d'un niveau, par leur position dans le fichier. */
     private static Map<Integer, Level.Flat> index(Level lvl) {
         Map<Integer, Level.Flat> out = new HashMap<>();
         for (Level.Zone z : lvl.zones()) {

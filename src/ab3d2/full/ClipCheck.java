@@ -14,12 +14,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 /**
- * Verifie la fenetre de dessin des secteurs contre le portage.
- *
- * <p>Deux bornes par secteur visible, et rien d'autre a comparer — mais elles sont le produit de
- * toute la chaine amont : un sommet mal projete, un voisin mal lu, et la fenetre se ferme ou
- * s'ouvre au mauvais endroit. On compare donc aussi le GROUPE de decoupe attribue a chaque
- * ouverture, qui dit si le chargeur les a distribues dans le meme ordre que le jeu.
+ * Verifie la fenetre de dessin de chaque secteur visible, et le groupe de decoupe attribue a chaque
+ * ouverture : c'est la lecture du niveau qui les distribue.
  */
 public final class ClipCheck {
 

@@ -1,6 +1,5 @@
 package ab3d2.full;
 
-import ab3d2.full.M68k;
 import ab3d2.full.level.Level;
 import ab3d2.full.level.SpriteSheet;
 import ab3d2.full.render.Bitmap;
@@ -23,12 +22,8 @@ import java.util.Base64;
 import java.util.List;
 
 /**
- * Verifie le MIROITEMENT : la pose ET les pixels, car c'est une seule routine.
- *
- * <p>Huit valeurs de pose par miroitement — le coin, la taille, la bande de depart, les deux
- * pas —, puis le rectangle de pixels quand l'oracle a pu le garder. La lueur LIT l'octet
- * qu'elle recouvre pour decider ce qu'elle ecrit : le motif pose avant son passage n'est donc
- * pas une precaution contre la transparence, c'est la moitie de ce qu'on eprouve.
+ * Verifie le miroitement : sa pose, huit valeurs, puis ses pixels. Il lit le pixel qu'il recouvre
+ * pour decider du sien, d'ou le motif connu pose avant lui.
  */
 public final class GlareCheck {
 
@@ -116,8 +111,8 @@ public final class GlareCheck {
                 glare.clearOffTable();
                 Glare.Placed p = glare.place(t, view);
                 if (glare.offScale() > 0) {
-                    // Le rapport d'echelle est sorti de sa table : l'original y lit de la
-                    // memoire voisine, et ce qu'il en tire n'a pas de sens a confronter.
+                    // L'echelle sort de sa table : le jeu y lit autre chose, il n'y a rien a
+                    // comparer.
                     horsTable++;
                     continue;
                 }
@@ -157,7 +152,7 @@ public final class GlareCheck {
                 poses++;
 
                 if (octets.get(e).isJsonNull()) {
-                    continue;                          // pixels laisses de cote par l'oracle
+                    continue;                          // le releve n'a pas garde les pixels
                 }
                 SpriteSheet feuille = Data.sheet(Glare.sheetOf(o.get(5).getAsInt()));
                 if (horsFeuille(p, feuille)) {
@@ -205,22 +200,14 @@ public final class GlareCheck {
     }
 
     /**
-     * Vrai si le miroitement sort de sa feuille — table des bandes ou fichier de pixels.
-     *
-     * <p>Les deux cas existent : six cents poses du releve lisent une bande au-dela de la
-     * table, une centaine un pixel au-dela du fichier, et l'original y prend la memoire
-     * voisine. On les ecarte, mais on DECIDE ici, en refaisant le parcours, et non d'apres ce
-     * que la routine eprouvee a lu.
-     *
-     * <p>C'est une copie de la boucle de {@link GlarePaint}, et c'est voulu : la lecon du
-     * melange additif est qu'une faute ne doit jamais pouvoir prononcer son propre
-     * acquittement. Quatre mutations ont survecu a ce corpus avant cette separation — toutes
-     * les quatre faisaient sortir de la feuille les cas memes qui les auraient montrees.
+     * Vrai si le miroitement sort de sa feuille, par la table des bandes ou par le fichier de
+     * pixels : le jeu y lit la memoire voisine. Comme dans {@link BitmapPaintCheck}, le parcours
+     * est refait ici expres.
      */
     private static boolean horsFeuille(Glare.Placed p, SpriteSheet feuille) {
         int acc = 0;
         for (int c = p.columns(); c > 0; c--) {
-            int bande = p.strip() + M68k.s16(acc >>> 16);
+            int bande = p.strip() + (acc >> 16);
             acc += p.stripStep();
             if (feuille.beyond(bande)) {
                 return true;
@@ -232,34 +219,31 @@ public final class GlareCheck {
             int format = (byte) (entree >>> 24);
             int at = entree & 0xFFFFFF;
             int frac = p.texStart();
-            int row = p.texStart();
+            int row = p.texStart() & 0xFFFF;
             for (int r = p.rows(); r > 0; r--) {
-                if (feuille.texel(format, at, row & 0xFFFF) < 0) {
+                if (feuille.texel(format, at, row) < 0) {
                     return true;
                 }
                 long somme = (frac & 0xFFFFFFFFL) + (p.texStep() & 0xFFFFFFFFL);
                 int retenue = (int) (somme >>> 32);
                 frac = (int) somme;
-                row = M68k.setw(row, (row & 0xFFFF) + (p.texStep() & 0xFFFF) + retenue);
+                row = (row + p.texStep() + retenue) & 0xFFFF;
             }
         }
         return false;
     }
 
     /**
-     * Vrai si l'image designee tombe hors de la table des images.
-     *
-     * <p>Calcule ICI, d'apres les champs semes, et non d'apres ce que la pose a trouve : une
-     * feuille mal retrouvee designerait une image lointaine, et se ferait ecarter au lieu
-     * d'etre contredite.
+     * Vrai si l'image designee n'est pas dans la table. Se decide d'apres les donnees du releve, et
+     * non d'apres ce que la pose a trouve.
      */
     private static boolean horsImage(com.google.gson.JsonArray o) {
-        int rang = M68k.negw(M68k.setw(0, o.get(5).getAsInt())) & 0xFFFF;
+        int rang = -o.get(5).getAsInt() & 0xFFFF;
         int image = ((o.get(6).getAsInt() & 0xFF) << 8) | (o.get(7).getAsInt() & 0xFF);
         return rang * IMAGES + image >= Data.database().frames().size() * IMAGES;
     }
 
-    /** Le motif de depart, fonction des coordonnees ABSOLUES de l'ecran. */
+    /** Le motif de depart, fonction des coordonnees de l'ecran. */
     private static void motif(Screen screen, int haut, int colonne, int colonnes, int lignes) {
         byte[] pixels = screen.pixels();
         for (int l = 0; l < lignes; l++) {

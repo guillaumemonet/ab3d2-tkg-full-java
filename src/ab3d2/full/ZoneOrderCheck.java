@@ -13,11 +13,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 /**
- * Verifie l'ordre de dessin des secteurs contre le portage.
- *
- * <p>C'est une comparaison exigeante : l'ordre est une PERMUTATION, et il suffit qu'un secteur
- * soit une place trop loin pour que l'image soit fausse. On compare donc la suite entiere, et
- * non seulement sa longueur ou son contenu.
+ * Verifie l'ordre de dessin des secteurs. La suite entiere se compare : un secteur une place trop
+ * loin suffit a fausser l'image.
  */
 public final class ZoneOrderCheck {
 

@@ -24,22 +24,15 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Verifie les FACES d'un modele : laquelle se peint, et de quelle couleur.
+ * Verifie les faces d'un modele : lesquelles se peignent, dans quel ordre et de quelle couleur.
  *
- * <p>Pour chaque modele releve, les faces sont confrontees DANS L'ORDRE ou le jeu les visite :
- * partie par partie selon le tri en profondeur, face par face dans chaque partie. Comparer
- * l'ordre autant que le contenu eprouve donc aussi, une seconde fois et par un autre bout, le
- * tri des parties.
- *
- * <h2>Ce que l'oracle dit, et ce qu'il ne dit pas</h2>
- *
- * <p>Il dit le sort de chaque face. Il ne dit la texture et la palette que de celles qui sont
- * allees jusqu'au remplissage, parce que c'est seulement la que le jeu les calcule : une face
- * ecartee par le decoupage d'ecran — un decoupage qui n'est pas encore porte — n'a pas de
- * teinte a montrer. La verification ne choisit donc jamais elle-meme lesquelles teinter ; elle
- * teinte celles que l'oracle nomme, et compte les autres.
+ * <p>Le releve dit le sort de chaque face, mais ne donne la texture et la palette que de celles qui
+ * ont ete peintes : ce sont les seules dont on compare la teinte.
  */
 public final class ModelFacesCheck {
+
+    /** Le jeu ne sait pas designer une arete au-dela de ce rang. */
+    private static final int ARETES = 2048;
 
     private ModelFacesCheck() {
     }
@@ -252,7 +245,7 @@ public final class ModelFacesCheck {
         };
     }
 
-    /** Rejoue la semaille d'eclairage de l'oracle. */
+    /** Rejoue l'eclairage qui precede le releve. */
     private static Lights eclaire(Level lvl, int zone, JsonObject c) {
         Lights lights = new Lights(lvl, Data.sinCos());
         for (int n = 0; n < c.get("frames").getAsInt(); n++) {
@@ -275,18 +268,16 @@ public final class ModelFacesCheck {
     }
 
     /**
-     * Vrai si la boussole de ce secteur lirait hors des tables du jeu.
-     *
-     * <p>Copie deliberee de {@code BrightRingsCheck} : la decision d'ecarter ne doit rien
-     * devoir au code qu'on eprouve.
+     * Vrai si l'eclairage de ce secteur sort des tables du jeu, qui lirait alors n'importe quoi. Le
+     * parcours est refait ici expres : la decision d'ecarter un cas ne doit rien devoir au code
+     * verifie.
      */
     private static boolean horsDesTables(Level lvl, int zone) {
         if (horsDuSecteur(lvl, zone)) {
             return true;
         }
         for (int e : lvl.zones().get(zone).outline()) {
-            int off = (short) (e << 4);
-            if ((off >> 4) != e || e >= lvl.edges().size()) {
+            if (e >= ARETES || e >= lvl.edges().size()) {
                 return true;
             }
             int join = lvl.edges().get(e).joinZone();

@@ -10,21 +10,11 @@ import ab3d2.full.level.LevelReader;
 
 
 /**
- * Validation HEADLESS du tir (aucune fenetre, aucun rendu) : cadence, munitions, vol des
- * projectiles et impact.
+ * Eprouve le tir de chaque arme, dans quatre directions depuis le depart du niveau, sans fenetre :
+ * la cadence, les munitions depensees, le vol des projectiles, qui doivent tous finir par
+ * s'arreter, et l'impact des tirs instantanes.
  *
- * <p>Ce qui est verifie, pour chaque arme et dans les 4 directions cardinales depuis le point de
- * depart du joueur :
- * <ul>
- *   <li>la cadence : un tir tous les {@code ShootT_Delay_w} frames, pas plus ;</li>
- *   <li>les munitions : {@code ShootT_BulCount_w} par tir, et plus de tir a zero ;</li>
- *   <li>le vol : le projectile avance, change de zone quand il le faut, et FINIT toujours par
- *       s'arreter (mur, sol, plafond ou duree de vie) — un emplacement du pool qui ne se libere
- *       jamais est un bug ;</li>
- *   <li>le hitscan : le tir instantane laisse une explosion contre un mur.</li>
- * </ul>
- *
- * <pre>gradle -p rebirth/game shotTest [-Plevel=a|all]</pre>
+ * <pre>gradle -p full shotTest [-Plevel=a|all]</pre>
  */
 public final class ShotTest {
 
@@ -87,8 +77,8 @@ public final class ShotTest {
             int ammo0 = inv.ammo(g.shoot().bulletType());
             int shotsFired = 0;
             int seen = 0;
-            // 900 frames : de quoi epuiser la duree de vie la plus longue (mine : 500) apres les
-            // 4 tirs, sinon un projectile encore en vol passerait pour une fuite du pool.
+            // Neuf cents images : la duree de vie la plus longue est de cinq cents, et il y a
+            // quatre tirs.
             for (int f = 0; f < 900; f++) {
                 p.keyboardControl();
                 p.fall();
@@ -112,9 +102,9 @@ public final class ShotTest {
                 }
             }
             fired += shotsFired;
-            // Munitions : chaque tir consomme exactement ShootT_BulCount_w.
+            // Chaque tir depense exactement ce que dit l'arme.
             ammoOk &= inv.ammo(g.shoot().bulletType()) == ammo0 - shotsFired * g.shoot().bulletCount();
-            // Pool : tout doit etre rendu une fois les tirs finis.
+            // Tous les emplacements doivent etre rendus.
             leaked += countActive(shots);
             if (seen == 0 && shotsFired > 0) {
                 leaked += 1000;                        // aucun projectile n'est jamais apparu

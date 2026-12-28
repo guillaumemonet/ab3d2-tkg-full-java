@@ -20,22 +20,12 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Verifie la MISE EN SCENE : ce que la boucle maitresse decide de dessiner, dans l'ordre.
+ * Verifie la mise en scene : la suite complete de ce que le rendu decide de dessiner, sans rien
+ * peindre.
  *
- * <p>C'est la premiere verification qui ne regarde aucun pixel. Toutes les autres posaient
- * elles-memes un secteur, une fenetre et une luminosite, puis eprouvaient le dessin ; elles
- * tenaient donc pour acquis ce qui le commande. Celle-ci fait l'inverse : elle ne dessine rien
- * et confronte la suite complete des decisions.
- *
- * <p>Une commande est comparee sur treize valeurs. Les douze premieres sont le contexte — le
- * secteur, son etage, sa luminosite, la fenetre horizontale, le haut et le bas de la piece, les
- * quatre bornes du plan d'eau, et le fait d'etre dans le secteur du joueur. La treizieme est le
- * code de la commande.
- *
- * <p>Une quatorzieme, l'offset du record dans le fichier d'habillage, n'est comparee que pour
- * les pans et les surfaces horizontales : ce sont les seules commandes qui en portent un dans
- * le niveau tel que ce portage le lit. Elle vaut mieux que son rang, car elle designe l'objet
- * lui-meme : deux murs peuvent se suivre, un seul est a cette adresse.
+ * <p>Chaque commande se compare avec son contexte : le secteur, l'etage, la luminosite, la fenetre,
+ * les hauteurs de la piece et celles de l'eau. Pour un mur ou une surface, sa position dans le
+ * fichier dit en plus lequel c'est.
  */
 public final class ZoneGraphCheck {
 
@@ -95,8 +85,7 @@ public final class ZoneGraphCheck {
 
             view.screen(true);
             view.update(lvl, x, z, angle, 0);
-            // Les portes sont toutes fermees : le niveau vient d'etre charge, et l'oracle n'y
-            // a pas touche non plus.
+            // Toutes les portes sont fermees : le niveau vient d'etre charge.
             edges.update(lvl, pvs, zone, x, z, angle, 0);
             edges.span(view);
             order.reset();
@@ -104,9 +93,7 @@ public final class ZoneGraphCheck {
 
             poses++;
 
-            // Avant le plan lui-meme, les trois entrees dont il depend. Les comparer ici
-            // separement evite de lire un plan faux comme une faute de la marche : si les
-            // secteurs retenus different, c'est en amont que cela se joue.
+            // Les trois entrees du plan d'abord : si elles different, la faute est en amont.
             if (edges.visibleCount() != c.get("visJoins").getAsInt()) {
                 ecartsNiveau += note(ecarts + ecartsNiveau, "%c depuis %d angle %d :"
                         + " %d ouvertures retenues, l'oracle en dit %d", lettre, zone, angle,
@@ -158,7 +145,7 @@ public final class ZoneGraphCheck {
                 JsonArray lui = attendu.get(k).getAsJsonArray();
                 for (int f = 0; f < CHAMPS.length; f++) {
                     if (f == OFFSET && !porteUnOffset(moi[OP])) {
-                        continue;                      // pas d'offset pour les objets ni le ciel
+                        continue;                      // les objets et le ciel n'ont pas de position
                     }
                     if (moi[f] != lui.get(f).getAsInt()) {
                         ecartsNiveau += note(ecarts + ecartsNiveau, "%c depuis %d angle %d y %d,"
@@ -193,10 +180,10 @@ public final class ZoneGraphCheck {
     /** Le rang du code de commande dans le releve. */
     private static final int OP = 12;
 
-    /** Le rang de l'offset. */
+    /** Le rang de la position dans le fichier. */
     private static final int OFFSET = 13;
 
-    /** Seuls les pans et les surfaces horizontales ont un record, donc une adresse. */
+    /** Seuls les murs et les surfaces ont une position dans le fichier. */
     private static boolean porteUnOffset(int op) {
         return op == 0 || op == 1 || op == 2 || op == 7;
     }
@@ -213,7 +200,7 @@ public final class ZoneGraphCheck {
         };
     }
 
-    /** Un peintre qui ne peint rien : il note ce qu'on lui demande, et c'est ce qu'on compare. */
+    /** Un peintre qui ne peint rien : il note ce qu'on lui demande. */
     private static final class Journal implements Scene.Painter {
 
         private final List<int[]> lignes = new ArrayList<>();

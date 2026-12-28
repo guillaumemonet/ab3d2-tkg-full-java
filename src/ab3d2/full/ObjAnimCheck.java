@@ -14,14 +14,8 @@ import java.nio.file.Path;
 import java.util.List;
 
 /**
- * Verifie l'APPARENCE des choses : ce qu'un pas d'animation donne a voir.
- *
- * <p>C'est le chainon qui manquait entre la simulation et le dessin. Les verifications des
- * sprites SEMAIENT la feuille, l'image et les demi-tailles, faute de savoir d'ou elles
- * viennent ; celle-ci eprouve la routine qui les pose, et le semis n'a plus lieu d'etre.
- *
- * <p>Trente definitions, deux scripts, vingt pas : douze cents appels, et sept valeurs
- * comparees a chaque fois.
+ * Verifie l'apparence des choses : ce que chaque pas d'animation donne a voir, pour les trente
+ * definitions, leurs deux scripts et leurs vingt pas.
  */
 public final class ObjAnimCheck {
 
@@ -82,7 +76,7 @@ public final class ObjAnimCheck {
                     c.get("halfWidth").getAsInt());
             ecarts += compare(ecarts, type, script, rang, "demi-hauteur", vu.halfDepth(),
                     c.get("halfDepth").getAsInt());
-            // Ce que la routine AVANCE, et que la simulation porte deja.
+            // Ce qui avance avec l'animation.
             ecarts += compare(ecarts, type, script, rang, "pas suivant", pas.next(),
                     c.get("next").getAsInt());
             int hauteur = (short) (HAUTEUR_SEMEE + 2 * pas.delta());
@@ -101,10 +95,10 @@ public final class ObjAnimCheck {
         }
     }
 
-    /** La hauteur de depart que l'oracle seme. */
+    /** La hauteur de depart du releve. */
     private static final int HAUTEUR_SEMEE = 1000;
 
-    /** L'angle de depart que l'oracle seme. */
+    /** L'angle de depart du releve. */
     private static final int ANGLE_SEME = 777;
 
     private static int compare(int dejaVus, int type, int script, int pas, String quoi,

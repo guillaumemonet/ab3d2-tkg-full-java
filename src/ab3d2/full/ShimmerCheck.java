@@ -12,14 +12,8 @@ import java.nio.file.Path;
 import java.util.Base64;
 
 /**
- * La DEMATERIALISATION, confrontee au portage pixel par pixel.
- *
- * <p>Trois motifs, huit pas chacun, deux cent quarante-cinq mille sept cent soixante pixels par
- * pas. Rien n'est echantillonne : chaque octet du resultat est compare.
- *
- * <p>L'epreuve est severe parce que les motifs sont choisis pour l'etre — un damier ou chaque
- * octet differe de ses voisins, des bandes qui disent leur numero de ligne, et du bruit. Un
- * decalage d'un seul pixel, horizontal ou vertical, ne passe aucun des trois.
+ * Verifie la dematerialisation, pixel par pixel : trois motifs, huit pas chacun. Un damier, des
+ * bandes et du bruit, pour qu'un decalage d'un seul pixel se voie.
  */
 public final class ShimmerCheck {
 
@@ -46,8 +40,7 @@ public final class ShimmerCheck {
             JsonArray images = c.getAsJsonArray("frames");
             for (int f = 0; f < images.size(); f++) {
                 byte[] attendu = decodeur.decode(images.get(f).getAsString());
-                // Le tampon est reutilise d'un appel a l'autre : on le recopie avant de
-                // comparer, sinon l'appel suivant l'aurait deja ecrase.
+                // Le tampon resservira a l'appel suivant : on le recopie.
                 byte[] obtenu = shimmer.apply(source, f).clone();
                 cas++;
                 for (int i = 0; i < attendu.length; i++) {

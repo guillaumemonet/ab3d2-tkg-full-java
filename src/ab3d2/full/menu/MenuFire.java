@@ -99,7 +99,7 @@ public final class MenuFire {
     }
 
     /**
-     * La source de bruit : deux registres a decalage de seize bits, melanges en un octet, qui
+     * La source de bruit : deux suites de seize bits, melangees en un octet, qui
      * echangent leurs roles a chaque tour. Toujours la meme graine, donc toujours le meme feu.
      */
     private static byte[] makeNoise() {

@@ -13,16 +13,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 /**
- * Verifie la transformation de vue contre le portage, point par point.
- *
- * <p>Les autres verifications confrontent des DONNEES ; celle-ci confronte un CALCUL. L'oracle
- * est produit en faisant tourner la routine du portage elle-meme, pour des poses choisies : dix
- * angles qui couvrent le tour et ne tombent pas tous rond, dans les deux tailles de vue, sur les
- * seize niveaux.
- *
- * <p>On compare les trois sorties — l'abscisse laterale, la profondeur et l'abscisse a l'ecran —
- * et non la seule derniere : une erreur de rotation peut se compenser a la division et se
- * rattraper sur certains points, pas sur tous.
+ * Verifie la transformation de vue, point par point : dix angles, les deux tailles de vue, les
+ * seize niveaux. L'abscisse tournee et la profondeur se comparent aussi : la division peut cacher
+ * une erreur de rotation.
  */
 public final class XformCheck {
 
@@ -72,8 +65,7 @@ public final class XformCheck {
             JsonArray rx = c.getAsJsonArray("rotX");
             JsonArray rz = c.getAsJsonArray("rotZ");
             JsonArray sx = c.getAsJsonArray("screenX");
-            // L'oracle porte un point de plus que le niveau n'en compte : la boucle d'origine
-            // en transforme un au-dela de sa table. On compare ce que le niveau contient.
+            // Le jeu transforme un point de plus que le niveau n'en a. On compare ceux du niveau.
             int n = Math.min(lvl.points().size(), rx.size());
             for (int p = 0; p < n; p++) {
                 points++;

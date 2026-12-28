@@ -14,59 +14,20 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 /**
- * Verifie la GERBE DE MORCEAUX : {@code Anim_ExplodeIntoBits} (newanims.s:605).
+ * Verifie la gerbe de morceaux qu'un monstre laisse en mourant. Chaque morceau garde la moitie du
+ * recul du dernier coup : un monstre abattu de face ne s'eparpille pas comme un monstre abattu de
+ * dos.
  *
- * <p>Ce qu'un monstre laisse en mourant. La routine est courte et sans parametre — tout lui
- * arrive par des globales — et c'est le SEUL endroit du jeu qui relise {@code EntT_ImpactX_w}
- * d'une entite : le dernier coup encaisse, celui qui l'a tuee, repart de moitie dans chaque
- * morceau. Un alien abattu de face ne gicle pas comme un alien abattu de dos.
+ * <p>Les emplacements de tir portent avant chaque gerbe les restes d'un tir precedent, parce qu'un
+ * morceau n'en remplace qu'une partie : sa duree de vie et sa gravite sont celles qui trainaient
+ * la. Ils sont plus ou moins occupes d'un cas a l'autre, du vide au plein.
  *
- * <h2>Ce qu'on seme</h2>
+ * <p>Deux regles faciles a manquer : un morceau ne rebondit jamais, quoi qu'en dise sa definition ;
+ * et sa hauteur de dessin est celle du mort, alors que sa hauteur de vol est six plus bas.
  *
- * <p>Le pool des projectiles aliens est SALI avant chaque gerbe : aucun champ n'y est a zero,
- * les fractions de position et de vitesse sont garnies, les deux octets de rebond sont armes,
- * le pas d'animation et la duree de vie portent le rang de l'emplacement. Sans cela, la moitie
- * de ce que la routine ne fait PAS passerait pour ce qu'elle fait — elle n'ecrit que des MOTS,
- * et tout ce qui est sous le mot fort appartient au tir precedent.
- *
- * <p>L'occupation du pool tourne sur huit motifs, du pool vide au pool plein, en passant par
- * un emplacement sur deux et par les dix-huit premiers pris : c'est le seul moyen d'eprouver
- * la marche d'avancement, qui ne revient jamais en arriere et qui compte ses vingt
- * emplacements avec un {@code dbra} PARTAGE entre les sauts et les poses.
- *
- * <p>Les reculs vont de zero aux bornes du mot signe, et les hauteurs aussi : {@code add.w #6}
- * sur une hauteur de trente-deux mille sept cent soixante-sept REBOUCLE, et la hauteur
- * d'accumulation qui en sort est negative.
- *
- * <h2>Les deux fautes du portage</h2>
- *
- * <ul>
- *   <li>un morceau heritait du REBOND de sa definition de balle. La routine efface les deux
- *       octets de {@code ShotT_Flags_w} : un morceau ne rebondit pas au plafond, quoi qu'en
- *       dise sa definition ;</li>
- *   <li>sa hauteur de dessin valait six de trop : {@code 4(a5)} recoit la hauteur du mort TELLE
- *       QUELLE, et c'est seulement la hauteur d'accumulation qui monte de six.</li>
- * </ul>
- *
- * <p>Et trois oublis, tous du meme genre : les fractions de position et de vitesse, le pas
- * d'animation et la gravite n'etaient pas laisses tranquilles.
- *
- * <h2>La faute de l'original</h2>
- *
- * <p>Voir {@code Shots.typoDuType} : {@code move.b #2,16(a2)} ecrit le type d'objet a seize
- * octets du POINT au lieu de seize octets de l'ENTITE. Le type manquant ne se voit pas — le
- * pool arrive du fichier de niveau avec le bon — mais l'ecriture tombe sur l'abscisse du point
- * deux rangs plus loin, et ce projectile-la saute a l'autre bout du niveau.
- *
- * <h2>Ce que le corpus ne separe pas</h2>
- *
- * <p>Deux mille six cent quatre-vingt-huit gerbes, six niveaux, aucun ecart. Le debordement du
- * type sur les DEUX derniers emplacements du pool tombe sur les objets auxiliaires qui le
- * suivent dans la table, et ceux-la ne sont pas portes : on le releve sans le comparer.
- *
- * <p>{@code ShotT_Worry_b} et {@code ObjT_TypeID_b} ne sont pas non plus compares : le portage
- * n'a pas de champ pour le premier (seuls les ALIENS y passent, newanims.s:1822) et la routine
- * n'ecrit jamais le second.
+ * <p>Le jeu se trompe d'endroit en ecrivant le type des morceaux, et deplace un autre projectile
+ * (voir {@code Shots}). Pour les deux derniers emplacements, cela tombe sur des entites
+ * auxiliaires, qui ne sont pas comparees.
  *
  * <pre>gradle -p full bitsCheck</pre>
  */
@@ -108,8 +69,7 @@ public final class BitsCheck {
         Level data = Data.level(lettre);
         Database glf = Data.database();
         LevelSim lvl = LevelSim.of(data);
-        // Pas de {@link World} : la routine ne touche ni au decor ni aux animations, et monter
-        // un monde ferait tourner une image qui deplacerait les ascenseurs.
+        // Pas de {@link World} : il ferait tourner une image et deplacerait les ascenseurs.
         Shots shots = new Shots(lvl, glf, Data.sinCos(), data);
         Nav nav = new Nav(data);
         shots.nav = nav;
@@ -134,7 +94,7 @@ public final class BitsCheck {
         int zone = c.get("zone").getAsInt();
         int zoneOccupee = c.get("busyZone").getAsInt();
         for (int i = 0; i < Shots.PLR_POOL; i++) {
-            pool.get(i).active = false;                // le pool du JOUEUR ne sert pas ici
+            pool.get(i).active = false;                // les tirs du joueur ne servent pas ici
         }
         for (int k = 0; k < Shots.ALIEN_POOL; k++) {
             salir(pool.get(Shots.PLR_POOL + k), k, (busy & (1 << k)) != 0, zoneOccupee);
@@ -178,16 +138,15 @@ public final class BitsCheck {
                 return e;
             }
         }
-        // Le hasard : on ne peut pas le lire, mais on peut tirer le suivant des deux cotes.
+        // Le hasard ne se lit pas, mais le tirage suivant se compare.
         e += cmp(lettre + " hasard", nav.rand(), suivantDe(a.get("rand").getAsInt()));
         nav.seed(a.get("rand").getAsInt());
         return e;
     }
 
     /**
-     * L etat STALE d un emplacement du pool : rien a zero, fractions comprises.
-     *
-     * <p>Les memes valeurs que l oracle pose dans la memoire plate, champ pour champ.
+     * Les restes d'un tir precedent dans un emplacement : aucun champ n'est nul, fractions
+     * comprises.
      */
     private static void salir(Shots.Shot s, int k, boolean busy, int zone) {
         s.active = busy;
@@ -195,14 +154,14 @@ public final class BitsCheck {
         s.velX = ((700 + k * 13) << 16) | ((0x1234 + k * 0x111) & 0xFFFF);
         s.velZ = ((-400 - k * 7) << 16) | ((0xFEDC - k * 0x101) & 0xFFFF);
         s.velY = 333 - k * 5;
-        s.power = 0x55;                                // l octet FORT du mot ShotT_Power_w
+        s.power = 0x55;
         s.popping = busy;
         s.type = 7;
         s.accY = 123456 + k * 97;
         s.anim = k & 0xFF;
         s.gravity = 40 + k;
         s.lifetime = 500 + k;
-        s.bounceHoriz = true;                          // ShotT_Flags_w = $0101
+        s.bounceHoriz = true;
         s.bounceVert = true;
         s.upperZone = false;
         s.enemyFlags = 0x12345678;
@@ -211,11 +170,10 @@ public final class BitsCheck {
         s.z = ((-2000 - k * 5) << 16) | 0x4321;
     }
 
-    /** GetRand, pour comparer le tirage SUIVANT de part et d autre. */
+    /** Le tirage qui suit cette graine. */
     private static int suivantDe(int graine) {
-        int d0 = graine & 0xFFFF;
-        d0 = ((d0 << 3) | (d0 >>> 13)) & 0xFFFF;
-        return (d0 + 0x2343) & 0xFFFF;
+        int g = graine & 0xFFFF;
+        return ((g << 3 | g >>> 13) + 0x2343) & 0xFFFF;
     }
 
     private static int cmp(String quoi, int got, int want) {

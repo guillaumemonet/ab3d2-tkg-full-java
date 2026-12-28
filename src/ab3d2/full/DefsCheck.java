@@ -15,12 +15,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Verifie que la lecture directe de {@code test.lnk} donne le meme resultat que le portage.
- *
- * <p>Le corpus de reference est {@code glf.json}, extrait par le remake en relisant la memoire
- * du portage apres chargement. La base n'ayant ni en-tete ni offsets, tout repose sur des
- * constantes recopiees du source : si une seule etait fausse, la table correspondante et toutes
- * les suivantes partiraient de travers. La comparaison est donc faite champ par champ.
+ * Verifie la lecture de la base de liaison, champ par champ. Le fichier ne dit pas ou commencent
+ * ses tables : une seule position fausse decalerait toutes les suivantes.
  */
 public final class DefsCheck {
 
@@ -107,8 +103,8 @@ public final class DefsCheck {
         for (int i = 0; i < Math.min(db.levels().size(), ref.size()); i++) {
             Database.LevelInfo a = db.levels().get(i);
             JsonObject r = ref.get(i).getAsJsonObject();
-            // Le fichier CENTRE les noms de niveau, par des espaces de tete que la reference
-            // rogne. On garde ce que le fichier porte, et on le signale une fois.
+            // Le fichier centre les noms de niveau par des espaces de tete, que la reference
+            // enleve. On le signale une fois.
             if (!a.name().equals(a.name().stripLeading())) {
                 centres++;
             }
@@ -305,14 +301,8 @@ public final class DefsCheck {
     }
 
     /**
-     * Les NOMS des fichiers de bruitage.
-     *
-     * <p>Ils ne servaient a rien tant que le son n'etait pas porte, et personne ne les
-     * regardait : le pas etait lu a soixante octets, sur la foi d'une declaration qui a
-     * tort, et les noms derivaient de quatre octets par entree. Ils sont espaces de
-     * SOIXANTE-QUATRE, ce qui fait deborder les quatre dernieres entrees sur les noms de
-     * fichiers suivants — le pave de sol et les cartes de textures deviennent des
-     * bruitages, que rien ne joue.
+     * Les noms des fichiers de bruitage. Les quatre derniers debordent sur les noms de fichiers qui
+     * suivent, et rien ne les joue.
      */
     private static void verifieBruitages(List<String> pb, Database db, JsonArray ref) {
         if (ref == null) {

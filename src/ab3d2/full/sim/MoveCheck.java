@@ -15,97 +15,20 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Verifie {@code MoveObject} : la collision du jeu, au mot pres.
- *
- * <p>C'est la routine la plus appelee de la simulation, et la derniere qui n'avait pas d'oracle
- * a elle. Tout ce qui se deplace horizontalement y passe : les deux joueurs, chaque balle,
- * chaque monstre qui glisse, chaque flamme d'explosion. Le chapitre du souffle l'avait montre
- * sans pouvoir le prouver : deux pour cent des flammes n'atterrissaient pas ou le jeu les pose,
- * et l'on ne savait pas pourquoi.
- *
- * <p>Sept mille deplacements sur six niveaux, depuis le barycentre de chaque zone vers seize
- * directions et trois distances, sous les neuf reglages des appelants reels. Pour chacun, on
- * compare tout ce que la routine laisse derriere elle :
+ * Verifie la collision avec le decor, par laquelle passe tout ce qui se deplace : joueur, balles,
+ * monstres, flammes. Pour chaque deplacement :
  *
  * <ul>
- *   <li>le point d'arrivee, mais aussi la ZONE d'arrivee et l'etage ({@code StoodInTop}) —
- *       c'est {@code CheckMoreFloorLines} qui les change, en recommencant tout a chaque
- *       portail franchi, jusqu'a cinquante fois ;</li>
- *   <li>{@code hitwall}, et la hauteur du contact ({@code wallhitheight}) : celle-ci est
- *       INTERPOLEE le long du pas, pas prise a l'arrivee ;</li>
- *   <li>les trois mots du mur touche, que le rebond relit — et qui ne sont ECRITS que si le
- *       rebond est arme, de sorte qu'un portage qui les ecrirait toujours se trahit ;</li>
- *   <li>le chemin de zones traversees ({@code Obj_RoomPath_vw}) ;</li>
- *   <li>et les ARETES ARMEES. Ce dernier point n'est pas decoratif : le bit pose dans
- *       {@code EdgeT_Flags_w} est le seul handshake qui ouvre les portes. Une collision juste
- *       qui n'arme pas la bonne arete laisse le joueur devant une porte close — et une qui en
- *       arme une de trop ouvre une porte qu'il n'a pas touchee.</li>
+ *   <li>le point, le secteur et l'etage d'arrivee ;</li>
+ *   <li>le mur touche et la hauteur du contact, prise au point de contact et non a l'arrivee ;</li>
+ *   <li>la direction du mur, donnee seulement a ce qui rebondit ;</li>
+ *   <li>le chemin des secteurs traverses ;</li>
+ *   <li>les aretes marquees : c'est ce qui ouvre les portes.</li>
  * </ul>
  *
- * <h2>Les reglages sont des globales</h2>
- *
- * <p>{@code MoveObject} ne prend aucun parametre. Les neuf configurations relevees sont celles
- * des appelants reels, et elles ne different pas qu'en degre : {@code Obj_AwayFromWall_b} vaut
- * $FF pour une balle — NEGATIF, donc pas de rayon du tout — zero pour un joueur, et UN pour une
- * flamme, ou l'octet de normale est decale d'un bit. La neuvieme, synthetique, le pousse a deux
- * bits : aucun appelant ne le fait, mais rien ne l'interdit, et sans elle un portage qui ignore
- * le decalage ne se trahirait qu'a moitie.
- *
- * <h2>Ou l'on part</h2>
- *
- * <p>De CHAQUE secteur du niveau, pas d'un echantillon : c'est le sol et le plafond d'un
- * secteur qui decident si une arete est un mur ou un passage, et n'en prendre qu'une poignee,
- * c'est n'eprouver qu'une poignee de geometries. Un cas sur deux part du barycentre du
- * contour — les secteurs sont convexes, c'est ce que {@code checkwalls} suppose — et l'autre
- * d'un point pousse aux trois quarts vers le milieu d'une arete, tout contre le mur, la ou les
- * egalites se jouent.
- *
- * <p>Les hauteurs de depart sont FRANCHES une fois sur quatre : la tete pile au plafond, les
- * pieds pile sur le sol, et deux ancres a l'etage superieur quand le secteur en a un. Les
- * comparaisons de hauteur de la routine sont des {@code cmp.l} dont les bornes sont le sol et
- * le plafond des secteurs VOISINS, et deux secteurs mitoyens partagent tres souvent ces
- * hauteurs-la : sans une ancre franche, aucune ne tombe jamais a egalite, et le fait qu'elles
- * soient inclusives ou strictes ne se demontre pas. Et la hauteur BOUGE d'un bout a l'autre du
- * pas, parfois de douze mille, sans quoi l'interpolation au point de franchissement ne serait
- * jamais exercee.
- *
- * <h2>Ce que le corpus ne separe pas</h2>
- *
- * <p>Cinquante mille deplacements, six niveaux, aucun ecart. Sur soixante-dix-neuf mutations,
- * soixante-neuf mordent ; les dix survivantes se mesurent, et quatre d'entre elles sont
- * INATTEIGNABLES et non pas seulement rares :
- *
- * <ul>
- *   <li>faire lire a la marche de portails les groupes d'aretes au-dela du contour ne change
- *       rien : aucun des cinquante mille pas ne franchit un portail depuis un autre groupe ;</li>
- *   <li>ne pas rendre la zone de depart a la fin est EQUIVALENT : la seule facon d'en changer
- *       est le franchissement, qui reprend tout depuis la nouvelle, de sorte qu'a l'arrivee la
- *       zone courante est toujours deja celle-la ;</li>
- *   <li>le plancher a un de la distance parcourue le long d'un portail demande que les deux
- *       bouts soient a la MEME distance signee de l'arete : cela n'arrive jamais ;</li>
- *   <li>un mur plein est marque par une hauteur a moins seize millions, et la mutation la met
- *       a moins deux milliards : les deux repondent pareil, car seul le test du sol est
- *       atteint pour un mur plein, et tout ce qui est assez bas y passe ;</li>
- *   <li>le plancher a un de la distance a travers le mur est atteint mille cinq cent
- *       quatre-vingt-dix-sept fois — mais sur le 68060 il tient la routine a l'ecart d'une
- *       DIVISION PAR ZERO, et l'aide Java rend le dividende inchange au lieu de trapper, ce
- *       qui donne par accident la meme reponse qu'une division par un ;</li>
- *   <li>le test du sol de l'etage superieur ne tombe jamais a egalite — zero fois ;</li>
- *   <li>l'ouverture vaut exactement la hauteur de l'objet trois cent quatre fois, mais jamais
- *       dans une position d'ou la marche aurait laisse passer ;</li>
- *   <li>la marche MONTANTE tombe pile sur sa borne vingt-sept fois, meme remarque ;</li>
- *   <li>la marche DESCENDANTE ne le peut pas : sa borne vaut seize millions sept cent
- *       soixante-dix-sept mille, soit cent trente mille unites de monde. Aucun niveau n'est
- *       aussi haut, et aucun ne le sera ;</li>
- *   <li>un denominateur nul — le pas PARALLELE a l'arete — arrive quatre mille huit cent
- *       cinquante-trois fois, et cent deux d'entre elles passeraient le test mutile ; aucune ne
- *       change le resultat, le test du cote de l'ancien point les rattrapant toutes.</li>
- * </ul>
- *
- * <p>Une onzieme mesure, pour memoire : le quotient d'effleurement DEBORDE neuf fois sur les
- * cinquante mille, et la routine garde alors le produit entier au lieu du quotient, comme le
- * {@code divs} du 68000 le veut. Aucune de ces neuf fois n'a ses seize bits bas sous
- * trente-deux, de sorte que le debordement ne change pas qui arme quelle arete.
+ * <p>On part de chaque secteur de six niveaux, une fois sur deux tout contre un mur, dans seize
+ * directions, a trois distances et avec les reglages de chaque sorte de mobile. Une fois sur
+ * quatre, la hauteur de depart touche exactement le sol ou le plafond, pour eprouver les egalites.
  *
  * <pre>gradle -p full moveCheck</pre>
  */
@@ -165,9 +88,8 @@ public final class MoveCheck {
 
     private static int unCas(LevelSim lvl, Move move, JsonObject c, boolean bavard) {
         int bit = c.get("wallFlags").getAsInt();
-        // Les drapeaux d'arete sont CUMULATIFS — le jeu ne les efface qu'une fois par image. On
-        // efface le seul bit qu'on va poser, pour que ce qu'on releve soit l'oeuvre de CE
-        // deplacement et non la somme des precedents.
+        // Les marques des aretes s'accumulent : on efface celle qu'on va poser, pour ne relever
+        // que ce deplacement.
         for (int i = 0; i < lvl.edgeFlags.length; i++) {
             lvl.edgeFlags[i] &= ~bit;
         }
@@ -188,8 +110,8 @@ public final class MoveCheck {
         move.stepUp = c.get("stepUp").getAsInt();
         move.stepDown = c.get("stepDown").getAsInt();
         move.thingHeight = c.get("thingHeight").getAsInt();
-        // Les trois mots du mur touche sont des sorties que le jeu n'efface pas : on les met a
-        // une valeur reconnaissable pour voir si le deplacement les a ecrites ou non.
+        // La direction du mur n'est pas toujours donnee : une valeur reconnaissable dit si elle
+        // l'a ete.
         move.wallXSize = 0x5A5A;
         move.wallZSize = 0x5A5A;
         move.wallLength = 0x5A5A;

@@ -14,15 +14,9 @@ import java.nio.file.Path;
 import java.util.List;
 
 /**
- * Verifie la ROTATION DES CHOSES : ou se trouve, vu de l'oeil, chaque entite du niveau.
+ * Verifie la rotation des choses : ou chaque entite se trouve, vue de l'oeil.
  *
- * <p>Trois valeurs par point — l'abscisse tournee, la profondeur, et l'abscisse remise a
- * l'echelle du decor —, sur toutes les entites de tous les niveaux.
- *
- * <p>La verification porte aussi sur deux invariants que le fichier affirme sans les dire : que
- * le nombre de points annonce vaut exactement le nombre d'entites non auxiliaires, et que le
- * rang de point d'une entite ordinaire est son rang parmi celles-la. S'ils tombaient, la
- * rotation serait juste et l'INDEXATION fausse — et rien dans les trois valeurs ne le dirait.
+ * <p>Verifie aussi le rang de point des entites, sans quoi une rotation juste irait a la mauvaise.
  */
 public final class ObjXformCheck {
 
@@ -109,11 +103,8 @@ public final class ObjXformCheck {
     }
 
     /**
-     * Les deux invariants de l'indexation.
-     *
-     * <p>Le premier : le compte annonce vaut le nombre d'entites non auxiliaires. Le second :
-     * le rang de point d'une entite est le nombre d'entites non auxiliaires qui la precedent —
-     * ce qui, pour une auxiliaire, revient a dire qu'elle porte le rang de la suivante.
+     * Le nombre de points vaut celui des entites non auxiliaires, et le rang de point d'une entite
+     * est le nombre de non auxiliaires qui la precedent.
      */
     private static int invariants(Level lvl) {
         int rang = 0;

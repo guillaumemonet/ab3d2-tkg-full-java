@@ -15,12 +15,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 /**
- * Verifie le tri des ouvertures visibles et la tranche d'ecran qu'elles donnent.
- *
- * <p>C'est le seul maillon du mecanisme de visibilite qui depende de l'angle. On compare quatre
- * choses, et il faut les quatre : quelles ouvertures sont retenues, les sommets qu'elles
- * portent, la reunion de leurs listes, et la tranche d'ecran qui en sort. Une reunion juste
- * tiree des mauvaises ouvertures serait un hasard, pas une preuve.
+ * Verifie le tri des ouvertures visibles : lesquelles sont retenues, leurs sommets, la reunion des
+ * secteurs qu'elles laissent voir, et la tranche d'ecran qui en sort.
  */
 public final class VisibleEdgesCheck {
 

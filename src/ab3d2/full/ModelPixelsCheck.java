@@ -27,17 +27,16 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Verifie les PIXELS d'un modele en relief : les quatre remplisseurs de polygones.
+ * Verifie les pixels des modeles en relief : pour chaque colonne peinte, ou elle commence, sa
+ * hauteur et ses pixels, dans l'ordre de dessin.
  *
- * <p>Chaque colonne peinte est confrontee a celle de l'oracle : ou elle commence, combien de
- * lignes elle couvre, et les octets qu'elle laisse. Les colonnes se suivent dans l'ordre ou
- * elles sont peintes, ce qui re-eprouve l'ordre des faces et des parties par un autre bout.
- *
- * <p>L'ecran recoit le MEME motif de depart que l'oracle, avant chaque modele. Il n'est pas
- * uniforme : le miroitement lit le pixel deja pose, et un fond d'une seule couleur ne
- * l'eprouverait sur rien.
+ * <p>L'ecran recoit d'abord un motif connu, et pas une seule couleur : le miroitement lit le pixel
+ * deja pose.
  */
 public final class ModelPixelsCheck {
+
+    /** Le jeu ne sait pas designer une arete au-dela de ce rang. */
+    private static final int ARETES = 2048;
 
     private ModelPixelsCheck() {
     }
@@ -216,9 +215,8 @@ public final class ModelPixelsCheck {
                             cols.size());
                     continue;
                 }
-                // L'ecran attendu : le motif, puis les colonnes que l'oracle dit, dans
-                // l'ordre. On le confronte ENTIEREMENT a celui qu'on vient de peindre, de
-                // sorte qu'une colonne de trop, de moins ou decalee se voie aussi.
+                // L'ecran attendu : le motif, puis les colonnes du releve. On le compare entier,
+                // pour qu'une colonne de trop se voie aussi.
                 motif(attendu);
                 for (int n = 0; n < cols.size(); n++) {
                     JsonArray q = cols.get(n).getAsJsonArray();
@@ -261,7 +259,7 @@ public final class ModelPixelsCheck {
         motif(screen.pixels());
     }
 
-    /** Le motif de depart, fonction des coordonnees absolues de l'ecran. */
+    /** Le motif de depart, fonction des coordonnees de l'ecran. */
     private static void motif(byte[] out) {
         for (int y = 0; y < Screen.FULL_HEIGHT; y++) {
             int ligne = y * Screen.WIDTH;
@@ -271,7 +269,7 @@ public final class ModelPixelsCheck {
         }
     }
 
-    /** Rejoue la semaille d'eclairage de l'oracle. */
+    /** Rejoue l'eclairage qui precede le releve. */
     private static Lights eclaire(Level lvl, int zone, JsonObject c) {
         Lights lights = new Lights(lvl, Data.sinCos());
         for (int n = 0; n < c.get("frames").getAsInt(); n++) {
@@ -294,18 +292,16 @@ public final class ModelPixelsCheck {
     }
 
     /**
-     * Vrai si la boussole de ce secteur lirait hors des tables du jeu.
-     *
-     * <p>Copie deliberee de {@code BrightRingsCheck} : la decision d'ecarter ne doit rien
-     * devoir au code qu'on eprouve.
+     * Vrai si l'eclairage de ce secteur sort des tables du jeu, qui lirait alors n'importe quoi. Le
+     * parcours est refait ici expres : la decision d'ecarter un cas ne doit rien devoir au code
+     * verifie.
      */
     private static boolean horsDesTables(Level lvl, int zone) {
         if (horsDuSecteur(lvl, zone)) {
             return true;
         }
         for (int e : lvl.zones().get(zone).outline()) {
-            int off = (short) (e << 4);
-            if ((off >> 4) != e || e >= lvl.edges().size()) {
+            if (e >= ARETES || e >= lvl.edges().size()) {
                 return true;
             }
             int join = lvl.edges().get(e).joinZone();

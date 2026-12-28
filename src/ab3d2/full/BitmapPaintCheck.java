@@ -1,6 +1,5 @@
 package ab3d2.full;
 
-import ab3d2.full.M68k;
 import ab3d2.full.level.Level;
 import ab3d2.full.level.SpriteSheet;
 import ab3d2.full.render.Bitmap;
@@ -22,21 +21,12 @@ import java.util.Base64;
 import java.util.List;
 
 /**
- * Verifie les PIXELS DU SPRITE : la boucle simple et le melange additif.
+ * Verifie les pixels des sprites : la boucle simple et le melange additif, qui ajoute la couleur du
+ * sprite a celle du fond.
  *
- * <p>Un sprite ne couvre pas tout ce qu'il touche — la teinte zero est transparente — et la
- * verification n'a donc de sens que si le tampon est connu avant son passage. On y pose le
- * meme motif que l'oracle, sur le rectangle du sprite et sur lui seul. Le melange additif, lui,
- * LIT ce tampon autant qu'il l'ecrit : le motif n'y est plus une precaution mais la moitie de
- * l'epreuve.
- *
- * <p>Les deux boucles se partagent le releve. L'additif demande une palette de huit mille cent
- * quatre-vingt-douze octets, et deux feuilles seulement en portent autant — les gros
- * projectiles et les explosions. L'oracle seme donc l'additif sur celles-la et la boucle simple
- * sur les douze autres, comme le jeu le fait.
- *
- * <p>Chaque sprite est confronte SEUL : c'est ce qui permet de dire lequel se trompe, et de
- * combien.
+ * <p>Le tampon recoit d'abord un motif connu, le meme que pour le releve : la teinte zero le laisse
+ * voir, et le melange additif le lit. Deux feuilles seulement ont la palette du melange, les gros
+ * projectiles et les explosions.
  */
 public final class BitmapPaintCheck {
 
@@ -108,7 +98,7 @@ public final class BitmapPaintCheck {
 
             for (int e = 0; e < objets.size(); e++) {
                 if (attendus.get(e).isJsonNull()) {
-                    continue;                          // laisse de cote par l'oracle
+                    continue;                          // le releve ne l'a pas garde
                 }
                 JsonArray o = objets.get(e).getAsJsonArray();
                 boolean aux = o.get(8).getAsInt() == 3;
@@ -119,9 +109,8 @@ public final class BitmapPaintCheck {
                 bitmap.clearOffTable();
                 Bitmap.Placed p = bitmap.place(t, view);
                 if (bitmap.offTable() > 0 || bitmap.offScale() > 0) {
-                    // La luminosite ou l'echelle est sortie de sa table : la rampe que
-                    // l'original retient vient d'ailleurs que de la table, et les pixels
-                    // qu'il pose n'ont pas de sens a confronter.
+                    // La luminosite ou l'echelle sort de sa table : le jeu y lit autre chose, il
+                    // n'y a rien a comparer.
                     horsTable++;
                     continue;
                 }
@@ -158,10 +147,9 @@ public final class BitmapPaintCheck {
                     paint.paint(p, feuille);
                 }
                 if (paint.offSheet() > 0) {
-                    // La rampe de luminosite sort de la palette de la feuille — plusieurs
-                    // n'en portent que seize niveaux la ou le calcul en designe trente-deux —
-                    // ou la bande sort du fichier de pixels. L'original y lit la memoire
-                    // voisine ; on ne confronte pas du hasard.
+                    // La rampe sort de la palette de la feuille, qui n'a parfois que seize niveaux
+                    // sur trente-deux, ou la bande sort du fichier : le jeu y lit la memoire
+                    // voisine.
                     horsFeuille++;
                     continue;
                 }
@@ -203,21 +191,14 @@ public final class BitmapPaintCheck {
     }
 
     /**
-     * Vrai si le sprite lit une bande au-dela de la table des bandes de sa feuille.
-     *
-     * <p>Le cas existe — six cent quatre-vingts sprites du releve le font — et l'original y
-     * lit la memoire qui suit le fichier. On les ecarte, mais on decide ICI, en refaisant le
-     * parcours des bandes, et non d'apres ce que la routine eprouvee a lu.
-     *
-     * <p>La difference n'est pas de style. Laisser la routine decider donnait a une faute un
-     * moyen de se cacher : une bande prise sur la mauvaise moitie de l'accumulateur sort de la
-     * table, le sprite est ecarte, et rien ne le contredit. Une mutation qui RETIRE des cas
-     * passait ainsi au travers du corpus.
+     * Vrai si ce sprite lit au-dela de la table des bandes de sa feuille : le jeu y lit la memoire
+     * voisine, il n'y a rien a comparer. Le parcours est refait ici, pour qu'une faute du code
+     * verifie ne puisse pas ecarter le cas qui la montrerait.
      */
     private static boolean horsBande(Bitmap.Placed p, SpriteSheet feuille) {
         int acc = 0;
         for (int k = p.columns(); k > 0; k--) {
-            if (feuille.beyond(p.strip() + M68k.s16(acc >>> 16))) {
+            if (feuille.beyond(p.strip() + (acc >> 16))) {
                 return true;
             }
             acc += p.stripStep();
@@ -225,7 +206,7 @@ public final class BitmapPaintCheck {
         return false;
     }
 
-    /** Le motif de depart, fonction des coordonnees ABSOLUES de l'ecran. */
+    /** Le motif de depart, fonction des coordonnees de l'ecran. */
     private static void motif(Screen screen, int haut, int colonne, int colonnes, int lignes) {
         byte[] pixels = screen.pixels();
         for (int l = 0; l < lignes; l++) {

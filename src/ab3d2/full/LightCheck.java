@@ -17,16 +17,11 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Verifie l'ECLAIRAGE : les sept sequences de clignotement, le recalcul par image, et ce que
- * les lumieres mobiles y ajoutent.
+ * Verifie l'eclairage : les sept sequences de clignotement, le calcul de chaque image, puis ce que
+ * les lumieres mobiles y ajoutent. La table se compare apres chacun des deux derniers.
  *
- * <p>La table est comparee DEUX fois par pose — une fois le recalcul fait, une fois les
- * lumieres posees. C'est ce qui permet de dire lequel des deux mecanismes s'ecarte, et sans
- * quoi on ne saurait que la table differe.
- *
- * <p>Troisieme comparaison, et la plus facile a oublier : que les secteurs ABSENTS du releve
- * soient restes vierges chez nous aussi. Le recalcul ne porte que sur ce que l'on regarde, et
- * ce qu'il laisse de cote compte autant que ce qu'il touche.
+ * <p>Le calcul ne porte que sur les secteurs vus : ceux que le releve ne cite pas doivent rester
+ * intacts.
  */
 public final class LightCheck {
 
@@ -116,10 +111,8 @@ public final class LightCheck {
     }
 
     /**
-     * Confronte la table a un releve, et rend le nombre de secteurs qu'il porte.
-     *
-     * <p>Les secteurs que le releve ne mentionne pas doivent etre restes vierges : on le
-     * verifie aussi, et c'est la moitie de ce que cette comparaison dit.
+     * Compare la table a un releve, secteurs intacts compris, et rend le nombre de secteurs du
+     * releve.
      */
     private static int compare(Lights lights, Level lvl, JsonArray releve, String quoi) {
         Set<Integer> vus = new HashSet<>();

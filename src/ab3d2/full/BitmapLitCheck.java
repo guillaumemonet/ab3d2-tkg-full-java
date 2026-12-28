@@ -1,6 +1,5 @@
 package ab3d2.full;
 
-import ab3d2.full.M68k;
 import ab3d2.full.level.Level;
 import ab3d2.full.level.SpriteSheet;
 import ab3d2.full.render.Bitmap;
@@ -23,33 +22,14 @@ import java.util.Base64;
 import java.util.List;
 
 /**
- * Verifie l'image ECLAIREE : la palette qu'elle se fabrique, puis les pixels qu'elle pose.
+ * Verifie l'image eclairee : la palette que le sprite se fabrique, puis les pixels qu'il pose.
+ * Seize des vingt monstres du jeu se dessinent ainsi.
  *
- * <p>C'est la quatrieme et derniere des boucles de sprite, et la seule qui ne lise aucune
- * palette toute faite. Seize des vingt monstres du jeu se dessinent ainsi : ce n'est pas un cas
- * de bord, c'est la voie ordinaire des aliens.
+ * <p>Les deux se comparent a part, pour savoir laquelle est fausse. La palette part des anneaux de
+ * lumiere du releve, qui ont leur propre verification.
  *
- * <h2>Deux epreuves, pas une</h2>
- *
- * <p>On confronte d'abord les deux cent trente-deux octets de palette, puis le rectangle de
- * pixels. Les separer n'est pas un luxe : une erreur dans le calcul d'eclairage et une erreur
- * dans la boucle de pixels donnent toutes deux des pixels faux, et rien ne les distinguerait.
- *
- * <h2>Les anneaux viennent de l'oracle</h2>
- *
- * <p>La palette ne depend des anneaux d'eclairage que par leurs soixante-quatre octets. On les
- * prend donc tels que l'oracle les a releves, plutot que de refaire le chemin qui y mene : ce
- * chemin a sa propre verification, et l'y melanger ne ferait que rendre les ecarts illisibles.
- *
- * <h2>La trainee</h2>
- *
- * <p>Le tampon du jeu fait trois cent quatre-vingt-douze octets, la boucle n'en remplit que
- * deux cent trente-deux, et l'octet du sprite va jusqu'a deux cent cinquante-cinq. Ce qui se
- * trouve au-dela est, dans le jeu, ce que le sprite PRECEDENT y a laisse — la source l'a
- * remarque et a note {@code FIXME: illegal reads} en face de la ligne. Rien ne le definit, et
- * deux programmes differents ne sauraient en heriter la meme chose. L'oracle le met donc a zero
- * avant chaque sprite, et ce portage ne l'ecrit jamais : la confrontation porte sur ce que la
- * routine ECRIT, et le tampon entier est compare, trainee comprise.
+ * <p>Le jeu n'ecrit que le debut de cette palette, alors qu'un pixel peut en designer la suite, ou
+ * reste ce qu'un sprite precedent y a mis. Le releve l'a mise a zero avant chaque sprite.
  */
 public final class BitmapLitCheck {
 
@@ -129,7 +109,7 @@ public final class BitmapLitCheck {
 
             for (int e = 0; e < objets.size(); e++) {
                 if (attendus.get(e).isJsonNull()) {
-                    continue;                          // laisse de cote par l'oracle
+                    continue;                          // le releve ne l'a pas garde
                 }
                 JsonArray o = objets.get(e).getAsJsonArray();
                 boolean aux = o.get(8).getAsInt() == 3;
@@ -162,8 +142,8 @@ public final class BitmapLitCheck {
                     continue;
                 }
 
-                // Ce que la POSE a decide de l'eclairage : si cela diverge, la palette qui suit
-                // divergerait pour une raison qui n'est pas la sienne. On le dit ici.
+                // La pose d'abord : si elle differe, la palette differe pour une raison qui n'est
+                // pas la sienne.
                 JsonArray dit = entrees.get(e).getAsJsonArray();
                 int ditFlip = dit.get(6).getAsInt();
                 int ditBright = dit.get(7).getAsInt();
@@ -184,10 +164,9 @@ public final class BitmapLitCheck {
                 pals.clearCounts();
                 pals.build(ring, dit.get(5).getAsInt(), p.flip(), p.bright(), p.lightPal(),
                         feuille);
-                // La TACHE : si l'ORACLE l'a puisee hors de la grille, il a lu la memoire
-                // voisine et il n'y a rien a confronter. C'est lui qui en decide, et non nous :
-                // laisser le portage s'exclure lui-meme donnerait a une faute qui deplace la
-                // tache le moyen de se taire. Une mutation faisait exactement cela.
+                // La tache. Si le releve l'a prise hors de la grille, le jeu a lu la memoire
+                // voisine et il n'y a rien a comparer. C'est au releve de le dire, et non au code
+                // verifie.
                 int socle = socles.get(e).getAsInt();
                 if (socle < 0 || socle + (LitPalette.SIDE - 1) * 16 + 15 >= Data.guff().length) {
                     horsGrille++;
@@ -220,8 +199,8 @@ public final class BitmapLitCheck {
                     continue;
                 }
                 if (pals.offPal() > 0) {
-                    // La feuille ne porte pas les quatre jeux eclaires : l'original lit au-dela
-                    // du fichier. Les clartes, elles, viennent d'etre confrontees.
+                    // La feuille n'a pas les quatre jeux de couleurs eclaires : le jeu lit au-dela
+                    // du fichier. Les clartes, elles, viennent d'etre comparees.
                     horsFeuille++;
                     continue;
                 }
@@ -289,16 +268,14 @@ public final class BitmapLitCheck {
     }
 
     /**
-     * Vrai si le sprite lit une bande au-dela de la table des bandes de sa feuille.
-     *
-     * <p>On refait ICI le parcours des bandes, plutot que de demander a la routine eprouvee ce
-     * qu'elle a lu : laisser la routine decider de son propre acquittement donnerait a une
-     * faute un moyen de se cacher.
+     * Vrai si ce sprite lit au-dela de la table des bandes de sa feuille : le jeu y lit la memoire
+     * voisine, il n'y a rien a comparer. Le parcours est refait ici, pour qu'une faute du code
+     * verifie ne puisse pas ecarter le cas qui la montrerait.
      */
     private static boolean horsBande(Bitmap.Placed p, SpriteSheet feuille) {
         int acc = 0;
         for (int k = p.columns(); k > 0; k--) {
-            if (feuille.beyond(p.strip() + M68k.s16(acc >>> 16))) {
+            if (feuille.beyond(p.strip() + (acc >> 16))) {
                 return true;
             }
             acc += p.stripStep();
@@ -306,7 +283,7 @@ public final class BitmapLitCheck {
         return false;
     }
 
-    /** Le motif de depart, fonction des coordonnees ABSOLUES de l'ecran. */
+    /** Le motif de depart, fonction des coordonnees de l'ecran. */
     private static void motif(Screen screen, int haut, int colonne, int colonnes, int lignes) {
         byte[] pixels = screen.pixels();
         for (int l = 0; l < lignes; l++) {

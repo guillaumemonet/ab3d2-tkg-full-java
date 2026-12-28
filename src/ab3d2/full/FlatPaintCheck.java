@@ -22,15 +22,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Verifie le PLACAGE des sols et des plafonds : les pixels, et ce qui les a decides.
- *
- * <p>Sept valeurs par tranche — la ligne, l'abscisse de depart, la largeur, la rangee
- * d'ombrage, la tuile, la position dans la texture et son pas — puis les OCTETS relus dans le
- * tampon. Ce sont eux qui eprouvent l'entrelacement des tuiles et la traduction par la table
- * d'ombrage.
- *
- * <p>Les surfaces d'eau sont laissees de cote : elles ont leur propre boucle texel, qui attend
- * l'animation.
+ * Verifie le dessin des sols et des plafonds : les sept valeurs de chaque tranche, puis ses pixels.
+ * L'eau a sa propre verification, {@link WaterPaintCheck}.
  */
 public final class FlatPaintCheck {
 
@@ -187,7 +180,7 @@ public final class FlatPaintCheck {
     private static final String[] CHAMPS = {"ligne", "gauche", "largeur", "rangee d'ombrage",
         "tuile", "position", "pas"};
 
-    /** Les surfaces d'un niveau, retrouvables par leur offset dans le fichier graphe. */
+    /** Les surfaces d'un niveau, par leur position dans le fichier. */
     private static Map<Integer, Level.Flat> index(Level lvl) {
         Map<Integer, Level.Flat> out = new HashMap<>();
         for (Level.Zone z : lvl.zones()) {

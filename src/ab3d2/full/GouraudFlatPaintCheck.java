@@ -22,21 +22,11 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Verifie le PLACAGE des sols et des plafonds a l'ombrage INTERPOLE.
+ * Verifie le dessin des sols et des plafonds a l'ombrage degrade : les neuf valeurs de chaque
+ * tranche, puis ses pixels. Le pendant de {@link FlatPaintCheck}.
  *
- * <p>Le pendant de {@link FlatPaintCheck} pour l'autre eclairage. Neuf valeurs par tranche — la
- * ligne, l'abscisse de depart, la largeur, le DEPART de la luminosite et son PAS, le bloc
- * d'ombrage, la tuile, la position dans la texture et son pas — puis les OCTETS relus dans le
- * tampon.
- *
- * <p>Le depart et le pas sont ce que tout le maillon produit : ils resument le trace du
- * contour, l'interpolation le long des aretes, le recadrage de la ligne et la part que la
- * distance y prend. Les octets, eux, eprouvent que la rangee d'ombrage change bien d'un pixel
- * au suivant.
- *
- * <p>Les luminosites de sommets viennent de l'oracle, qui les a semees : {@link
- * ab3d2.full.render.Lights} est verifie ailleurs, et ce qui se verifie ici est ce qu'on en
- * fait.
+ * <p>Les luminosites des sommets viennent du releve : {@link ab3d2.full.render.Lights} a sa propre
+ * verification.
  */
 public final class GouraudFlatPaintCheck {
 
@@ -199,7 +189,7 @@ public final class GouraudFlatPaintCheck {
     private static final String[] CHAMPS = {"ligne", "gauche", "largeur", "depart du degrade",
         "pas du degrade", "bloc d'ombrage", "tuile", "position", "pas"};
 
-    /** Les surfaces d'un niveau, retrouvables par leur offset dans le fichier graphe. */
+    /** Les surfaces d'un niveau, par leur position dans le fichier. */
     private static Map<Integer, Level.Flat> index(Level lvl) {
         Map<Integer, Level.Flat> out = new HashMap<>();
         for (Level.Zone z : lvl.zones()) {
