@@ -167,6 +167,15 @@ tasks.register('shootCheck', JavaExec) {
     systemProperty 'ab3d2.shoot', new File(refRoot, 'releves/shoot.json').absolutePath
 }
 
+tasks.register('playerCheck', JavaExec) {
+    group = 'verification'
+    description = "Le joueur : marche, rotation, chute et obstacles, image par image"
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'ab3d2.full.sim.PlayerCheck'
+    systemProperty 'ab3d2.adf', adfRoot.absolutePath
+    systemProperty 'ab3d2.player', new File(refRoot, 'releves/player.json').absolutePath
+}
+
 tasks.register('hitCheck', JavaExec) {
     group = 'verification'
     description = "Le coup au but : qui une balle touche, et ce qu'elle lui laisse"
@@ -644,7 +653,7 @@ tasks.register('checkAll') {
             'wallCheck', 'flatCheck', 'wallPaintCheck', 'flatPaintCheck', 'lightCheck',
             'gourWallPaintCheck', 'gourFlatPaintCheck', 'waterPaintCheck', 'skyCheck', 'objXformCheck', 'spriteOrderCheck', 'bitmapCheck', 'bitmapPaintCheck', 'bitmapLitCheck',
             'zoneGraphCheck', 'objAnimCheck', 'alienAnimCheck', 'gameTest', 'glareCheck', 'brightRingsCheck', 'modelPointsCheck', 'modelFacesCheck',
-            'modelEdgesCheck', 'modelPixelsCheck', 'hudCheck', 'gunHoldCheck', 'paulaCheck', 'musicCheck', 'objectLifeCheck', 'blastCheck', 'moveCheck', 'bitsCheck', 'animsCheck', 'hitCheck', 'shootCheck', 'shimmerCheck', 'campaignTest', 'menuCheck', 'storyCheck'
+            'modelEdgesCheck', 'modelPixelsCheck', 'hudCheck', 'gunHoldCheck', 'paulaCheck', 'musicCheck', 'objectLifeCheck', 'blastCheck', 'moveCheck', 'bitsCheck', 'animsCheck', 'hitCheck', 'shootCheck', 'playerCheck', 'shimmerCheck', 'campaignTest', 'menuCheck', 'storyCheck'
 }
 
 // ---------------------------------------------------------------------------

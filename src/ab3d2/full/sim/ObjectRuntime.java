@@ -1,6 +1,5 @@
 package ab3d2.full.sim;
 
-import ab3d2.full.M68k;
 import ab3d2.full.defs.Database;
 import ab3d2.full.level.Level;
 
@@ -407,7 +406,7 @@ public final class ObjectRuntime {
         }
         t.worry &= 0x80;                               // and.b #$80,ShotT_Worry_b(a0)
         animate(t, def, true);
-        t.activeTimer = M68k.setw(t.activeTimer, t.activeTimer + 1); // add.w Anim_TempFrames_w
+        t.activeTimer = (short) (t.activeTimer + 1);
         boolean timeout = def.activeTimeout() >= 0
                 && def.activeTimeout() <= (short) t.activeTimer;     // cmp.w ; ble .DEACTIVATE
         if (timeout || (collide(player, t, def) && actionTap)) {
@@ -507,7 +506,7 @@ public final class ObjectRuntime {
         t.animDelta = pas.delta();
         t.height = objectHeight(lvl, t.zone, t.entity.upperZone() != 0, pas.delta(), def);
         if (def.gfxType() == GFX_VECTOR) {             // .vector : add.w d1,EntT_CurrentAngle_w
-            t.angle = M68k.setw(t.angle, t.angle + pas.word2()) & 0xFFFF;
+            t.angle = t.angle + pas.word2() & 0xFFFF;
         }
         t.animStep = pas.next() & 0xFF;                // moveq #0,d1 ; move.b 5(a3,d0.w),d1
         t.drawn = true;
@@ -536,8 +535,8 @@ public final class ObjectRuntime {
         // CheckHit : distance au carre < rayon au carre (mots signes).
         int dx = (short) (t.entity.x() - (short) (player.xOff >> 16));
         int dz = (short) (t.entity.z() - (short) (player.zOff >> 16));
-        int dist = M68k.muls(dx, dx) + M68k.muls(dz, dz);
-        int radius = M68k.muls(def.collideRadius(), def.collideRadius());
+        int dist = dx * dx + dz * dz;
+        int radius = def.collideRadius() * def.collideRadius();
         return dist < radius;
     }
 

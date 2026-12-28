@@ -14,67 +14,18 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 /**
- * Verification du TIR INSTANTANE DU JOUEUR contre l'oracle {@code shoot.json}
- * ({@code rebirth/.../ShootExport.java}).
+ * Le tir instantane du joueur contre l'oracle : {@code Plr1_Shot} du portage, releve coup par coup
+ * dans {@code shoot.json}.
  *
- * <h2>Ce qui est prouve</h2>
- *
- * <p>Le DE, et rien d'autre. Avec une cible alignee, le jeu d'origine ne trace AUCUN rayon : il
- * tire un de par plomb contre le carre de la distance a plat,
- * {@code (GetRand & $7fff) * 2 > d²/64}, et {@code plr1_HitscanSucceded} ajoute alors un octet
- * de degats et pose le recul {@code (tempxdir << 3) >> 16}. Le portage, lui, choisit sa cible
- * par un rayon — c'est l'ecart assume de la visee souris. Sur les coups ou les deux designent
- * la MEME entite, tout le reste doit coincider : le nombre de plombs qui portent, les degats,
- * le recul, et jusqu'a l'ETAT DU GENERATEUR, qui prouve qu'on a tire autant de des que le jeu.
- *
- * <h2>Les cinq decouvertes du chapitre</h2>
- *
- * <ol>
- *   <li><b>Le fusil du portage ne ratait jamais.</b> Il appliquait {@code N x degats} des que
- *       son rayon touchait, a n'importe quelle distance. Le jeu tire un de par plomb, et la
- *       chance decroit comme {@code 1 - (d/2048)²}.</li>
- *   <li><b>La falaise des 2048 unites.</b> Le plus grand tirage vaut {@code $fffe} ; passe
- *       2048 unites, {@code d²/64} le depasse et le coup ne PEUT plus porter. L'oracle le
- *       mesure : 0 touche sur 1743 plombs tires au-dela.</li>
- *   <li><b>Les monstres sont deux fois plus precis que le joueur.</b>
- *       {@code ai_AttackWithHitScan} roule le meme de avec {@code asl.l #2} au lieu de
- *       {@code asl.l #1} : leur portee utile va a 2896 unites. C'etait deja porte ; seul le
- *       joueur manquait son de, et toute l'asymetrie jouait en sa faveur.</li>
- *   <li><b>Les armes instantanees ne poussaient rien.</b> {@code plr1_HitscanSucceded} pose
- *       {@code EntT_ImpactX/Z_w} a la direction de tir decalee de treize bits — une pichenette
- *       de moins quatre a trois unites, la ou un projectile pousse de sa vitesse entiere. Le
- *       seul lecteur est {@code Anim_ExplodeIntoBits} : un monstre abattu au fusil s'eparpille
- *       presque sur place.</li>
- *   <li><b>Le filtre vertical de l'auto-visee DEBORDE.</b> {@code muls #93,d2} est une
- *       multiplication sur un MOT, et {@code d2} vaut {@code |dy| * 128}, un long. Passe 512
- *       unites d'ecart de hauteur le produit change de signe et le filtre laisse TOUT passer.
- *       Mesure sur 3229 poses : ecart de hauteur 0 -> 793 cibles retenues sur 793 ; ecart 40
- *       -> 688 sur 801 ; ecart 200 -> 610 sur 785 ; ecart <b>1000 -> 850 sur 850</b>. Un
- *       monstre a mille unites au-dessus du joueur est plus facile a viser qu'un monstre a deux
- *       cents. Ce filtre n'est pas repris : il appartient a l'auto-visee, que le portage
- *       remplace par son rayon.</li>
- * </ol>
- *
- * <h2>Ce que l'oracle ne peut pas comparer</h2>
- *
- * <p>Trois familles de coups sont comptees et non comparees, et le harnais les affiche :
- * <ul>
- *   <li>l'auto-visee n'a RIEN retenu (cone, profondeur nulle a bout touchant, ou le filtre
- *       vertical qui deborde) alors que le rayon du portage touche : c'est l'ecart assume ;</li>
- *   <li>le rayon du portage ne rencontre pas l'ancre (un decor entre deux, ou la tolerance de
- *       hauteur) alors que l'auto-visee l'avait retenue ;</li>
- *   <li>le monstre de l'oracle n'existe pas dans le portage (rang absent de la liste).</li>
- * </ul>
+ * <p>Chaque coup pose le joueur devant un monstre en vue, avec une arme, une distance, une hauteur
+ * et une graine. On compare la cible retenue et sa profondeur, les degats et le recul de TOUTES les
+ * entites, le nombre de marques, les munitions, et l'etat du generateur, qui prouve qu'on a tire
+ * autant de des que le jeu.
  */
 public final class ShootCheck {
 
     private ShootCheck() {
     }
-
-    private static int compares;
-    private static int horsVisee;
-    private static int horsRayon;
-    private static int absents;
 
     public static void main(String[] args) throws IOException {
         Path ref = Path.of(System.getProperty("ab3d2.shoot", ""));
@@ -82,7 +33,7 @@ public final class ShootCheck {
         System.out.println();
         if (!Files.isRegularFile(ref)) {
             System.out.println("oracle absent — le produire avec :");
-            System.out.println("    gradle -p ../rebirth extract -Pwhat=shoot");
+            System.out.println("    gradle -p ../ab3d2-tkg-rebirth extract -Pwhat=shoot");
             System.exit(1);
         }
         JsonObject root;
@@ -97,12 +48,9 @@ public final class ShootCheck {
             coups += n.getAsJsonArray("cases").size();
             ecarts += unNiveau(n);
         }
-        System.out.printf("%n%d coups poses, %d compares, %d ecart(s)%n", coups, compares, ecarts);
-        System.out.printf("non compares : %d hors auto-visee, %d hors rayon, %d monstre absent%n",
-                horsVisee, horsRayon, absents);
-        // Un harnais qui ne compare rien passerait sans rien prouver.
-        if (compares < coups / 3) {
-            System.out.printf("TROP PEU DE COUPS COMPARES (%d sur %d)%n", compares, coups);
+        System.out.printf("%n%d coups, %d ecart(s)%n", coups, ecarts);
+        if (coups == 0) {
+            System.out.println("AUCUN COUP COMPARE");
             System.exit(1);
         }
         System.out.println(ecarts == 0 ? "PASS" : "FAIL");
@@ -155,41 +103,32 @@ public final class ShootCheck {
         int ancre = c.get("anchor").getAsInt();
         Aliens.Alien cible = monstre(w, ancre);
         if (cible == null) {
-            absents++;
-            return 0;
+            System.out.printf("%s : pas de monstre au rang %d%n", nom, ancre);
+            return 1;
         }
 
-        // --- tout remis a plat ---
+        // --- tout remis a plat, et la cible seule en vue ---
         for (Aliens.Alien a : w.aliens.aliens()) {
             a.damageTaken = 0;
             a.impactX = 0;
             a.impactZ = 0;
+            a.seePlayer = a == cible;
         }
-        for (ObjectRuntime.Thing t : w.objects.things()) {
-            t.damageTaken = 0;
-            t.impactX = 0;
-            t.impactZ = 0;
+        for (Shots.Shot s : w.shots.shots()) {
+            s.active = false;
         }
         if (cible.hitPoints == 0) {
             cible.hitPoints = 200;
         }
 
-        // --- le joueur, pose comme l'oracle l'a pose ---
         PlayerSim p = w.player;
         p.xOff = p.snapXOff = c.get("playerX").getAsInt() << 16;
         p.zOff = p.snapZOff = c.get("playerZ").getAsInt() << 16;
-        p.yOff = c.get("playerY").getAsInt();
+        p.yOff = p.height = c.get("playerY").getAsInt();
         p.angPos = c.get("angle").getAsInt() & SinCos.MASK;
         p.zone = c.get("playerZone").getAsInt();
         p.stoodInTop = c.get("playerUpper").getAsInt() != 0;
-
-        // La VISEE. L'oracle tire a plat — son de ignore la geometrie — tandis que le portage
-        // suit un rayon : pour que les deux designent la meme entite, on pointe le reticule SUR
-        // la cible. Une unite monde vaut 64 unites de position et 128 de hauteur de dessin.
-        int dist = c.get("dist").getAsInt();
-        int oeil = p.yOff + 10 * 128;
-        int viseeY = c.get("targetHeight").getAsInt() * 128;
-        float pente = dist == 0 ? 0f : (oeil - viseeY) / (128f * dist);
+        p.aimSpeed = 0;
 
         Inventory inv = new Inventory();
         for (int b = 0; b < 20; b++) {
@@ -197,28 +136,31 @@ public final class ShootCheck {
         }
         int gun = c.get("gun").getAsInt();
         w.nav.seed(c.get("seed").getAsInt());
-        w.shots.timeToShoot = 0;
-        w.shots.lastHitscanTarget = null;
-        w.shots.fire(p, inv, gun, true, pente);
+        w.gunfire.timeToShoot = 0;
+        w.gunfire.fire(p, inv, gun, true);
 
-        JsonObject a = c.getAsJsonObject("after");
-        boolean visee = a.get("selected").getAsBoolean();
-        boolean rayon = w.shots.lastHitscanTarget == cible;
-        if (!visee) {
-            horsVisee++;
-            return 0;
+        JsonObject o = c.getAsJsonObject("after");
+        int e = cmp(nom + " profondeur retenue", w.gunfire.depth(), o.get("targdist").getAsInt());
+        int blesse = -1;
+        for (Aliens.Alien a : w.aliens.aliens()) {
+            if (blesse < 0 && (a.damageTaken != 0 || a.impactX != 0 || a.impactZ != 0)) {
+                blesse = a.index;
+            }
         }
-        if (!rayon) {
-            horsRayon++;
-            return 0;
+        e += cmp(nom + " blesse", blesse, o.get("slot").getAsInt());
+        e += cmp(nom + " degats", cible.damageTaken, o.get("anchorDamage").getAsInt());
+        e += cmp(nom + " reculX", cible.impactX, o.get("anchorImpactX").getAsInt());
+        e += cmp(nom + " reculZ", cible.impactZ, o.get("anchorImpactZ").getAsInt());
+        int marques = 0;
+        for (Shots.Shot s : w.shots.shots()) {
+            if (s.active) {
+                marques++;
+            }
         }
-
-        compares++;
-        int e = cmp(nom + " degats", cible.damageTaken, a.get("anchorDamage").getAsInt());
-        e += cmp(nom + " reculX", cible.impactX, a.get("anchorImpactX").getAsInt());
-        e += cmp(nom + " reculZ", cible.impactZ, a.get("anchorImpactZ").getAsInt());
-        // L'etat du generateur : autant de des tires, dans le meme ordre, qu'au jeu d'origine.
-        e += cmp(nom + " generateur", w.nav.etat(), a.get("randAfter").getAsInt());
+        e += cmp(nom + " marques", marques, o.get("marks").getAsInt());
+        int balle = w.glf.gun(gun).shoot().bulletType();
+        e += cmp(nom + " munitions", inv.ammo(balle), o.get("ammo").getAsInt());
+        e += cmp(nom + " generateur", w.nav.etat(), o.get("randAfter").getAsInt());
         return e;
     }
 

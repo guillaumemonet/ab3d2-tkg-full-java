@@ -45,7 +45,8 @@ public record Level(
         int exitZone,
         int playerEntity,
         int playerShotEntity,
-        int alienShotEntity) {
+        int alienShotEntity,
+        int missHeight) {
 
     /**
      * Le rang de l'entite qui porte l'ARME EN MAIN du premier joueur.

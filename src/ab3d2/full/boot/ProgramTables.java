@@ -1,5 +1,6 @@
 package ab3d2.full.boot;
 
+import fr.eloane.kit.amiga.pack.SbPack;
 import fr.eloane.kit.amiga.pack.StoneCracker;
 
 import java.io.IOException;
@@ -69,7 +70,7 @@ public final class ProgramTables {
         if (f.length < 3) {
             return Arrays.copyOfRange(program, at, at + length);
         }
-        byte[] data = SbDepack.unpack(Arrays.copyOfRange(program, at,
+        byte[] data = SbPack.unpack(Arrays.copyOfRange(program, at,
                 at + 12 + s32(program, at + 8)));   // en-tete =SB= : magie, taille, taille packee
         if (data.length != length) {
             throw new IllegalStateException(path + " : " + data.length + " octets au lieu de " + length);

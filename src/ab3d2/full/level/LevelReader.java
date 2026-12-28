@@ -377,7 +377,8 @@ public final class LevelReader {
                 List.copyOf(switches), clips.groups(), links, exitZone,
                 (f.s32(h + OFFSET_PLAYER1) - f.s32(h + OFFSET_OBJECTS)) / OBJECT_SIZE,
                 (f.s32(h + OFFSET_SHOT_DATA) - f.s32(h + OFFSET_OBJECTS)) / OBJECT_SIZE,
-                (f.s32(h + OFFSET_ALIEN_SHOT_DATA) - f.s32(h + OFFSET_OBJECTS)) / OBJECT_SIZE);
+                (f.s32(h + OFFSET_ALIEN_SHOT_DATA) - f.s32(h + OFFSET_OBJECTS)) / OBJECT_SIZE,
+                f.s16(f.s32(h + OFFSET_OBJECTS) + entities.size() * ENTITY_SIZE + ENT_HEIGHT));
     }
 
     /**

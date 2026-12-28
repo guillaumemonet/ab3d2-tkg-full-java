@@ -1,6 +1,5 @@
 package ab3d2.full.sim;
 import ab3d2.full.Data;
-import ab3d2.full.M68k;
 import ab3d2.full.SinCos;
 import ab3d2.full.defs.Database;
 import ab3d2.full.defs.DatabaseReader;
@@ -304,8 +303,8 @@ public final class MoveTest {
         // joueur heurte. Sans elle le decor flotterait a la hauteur zero.
         objets.worryAll();                             // le harnais regarde partout
         objets.run(new PlayerSim(sim, lvl, Data.sinCos()), false);
-        Collide col = new Collide(sim, glf, objets);
-        col.aliens = new Aliens(sim, lvl, glf, Data.sinCos(), new Nav(lvl), new Los(sim, lvl));
+        Collide col = new Collide(glf, objets);
+        col.setAliens(new Aliens(sim, lvl, glf, Data.sinCos(), new Nav(lvl), new Los(sim, lvl)));
 
         int decor = 0;
         int decorBlocks = 0;
@@ -332,7 +331,7 @@ public final class MoveTest {
         int freed = 0;
         int blockedZ = 0;
         int freedZ = 0;
-        java.util.List<Aliens.Alien> all = col.aliens.aliens();
+        java.util.List<Aliens.Alien> all = col.aliens().aliens();
         int[] zones = new int[all.size()];
         for (int i = 0; i < all.size(); i++) {
             zones[i] = all.get(i).zone;
@@ -349,7 +348,7 @@ public final class MoveTest {
             }
             // Le joueur a les PIEDS a la hauteur du monstre (c'est ce que compare .ycol) et
             // avance depuis 100 unites a l'ouest jusqu'a 40 de lui : ca doit coincer.
-            int newy = (M68k.s16(a.height) << 7) - PlayerSim.PLR_STAND_HEIGHT;
+            int newy = ((short) a.height << 7) - PlayerSim.PLR_STAND_HEIGHT;
             if (col.check(a.x - 40, a.z, a.x - 100, a.z, newy, PlayerSim.PLR_STAND_HEIGHT,
                     a.zone, a.upperZone)) {
                 blocked++;
@@ -376,7 +375,7 @@ public final class MoveTest {
         boolean ok = blocked == total && freed == total
                 && blockedZ == total && freedZ == total;
         System.out.printf("  entites : %d/%d monstres bloquent, %d/%d laissent repartir (Z : %d/%d, %d/%d) | "
-                + "decor %d dont %d bloquent (quirk a2)%s%n",
+                + "decor %d dont %d bloquent%s%n",
                 blocked, total, freed, total, blockedZ, total, freedZ, total,
                 decor, decorBlocks, ok ? "" : "  [!] ECHEC");
         return ok;

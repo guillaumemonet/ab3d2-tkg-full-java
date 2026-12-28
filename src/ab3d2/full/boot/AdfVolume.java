@@ -1,6 +1,8 @@
 package ab3d2.full.boot;
 
 import fr.eloane.kit.adf.Adf;
+import fr.eloane.kit.amiga.pack.DepackException;
+import fr.eloane.kit.amiga.pack.SbPack;
 import fr.eloane.kit.data.DataDirs;
 import fr.eloane.kit.data.DiskScanner;
 import fr.eloane.kit.data.DiskSet;
@@ -55,10 +57,23 @@ public final class AdfVolume {
     public static Path mount(List<Adf> disks) throws IOException {
         long t0 = System.nanoTime();
         Path root = MemoryVolume.mount("ab3d2", disks,
-                (path, data) -> SbDepack.isPacked(data) ? SbDepack.unpack(data) : data);
+                (path, data) -> SbPack.is(data) ? unpack(path, data) : data);
         System.out.printf("[ADF] %d disquettes montees en memoire (%d ms)%n",
                 disks.size(), (System.nanoTime() - t0) / 1_000_000);
         return root;
+    }
+
+    /**
+     * Un fichier abime reste compresse : la disquette 2 en porte un, l'ecran titre de la version
+     * 2 Mo, tronque a cent un secteurs, que le jeu ne lit pas.
+     */
+    private static byte[] unpack(String path, byte[] data) {
+        try {
+            return SbPack.unpack(data);
+        } catch (DepackException e) {
+            System.out.println("[ADF] " + path + " : " + e.getMessage());
+            return data;
+        }
     }
 
     /**

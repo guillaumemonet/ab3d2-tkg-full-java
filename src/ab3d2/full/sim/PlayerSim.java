@@ -1,620 +1,482 @@
 package ab3d2.full.sim;
 
+import ab3d2.full.Fixed;
 import ab3d2.full.SinCos;
 import ab3d2.full.level.Level;
-
-import static ab3d2.full.M68k.asrw;
-import static ab3d2.full.M68k.muls;
-import static ab3d2.full.M68k.s16;
-import static ab3d2.full.M68k.setw;
+import ab3d2.full.render.Screen;
 
 /**
- * Joueur : port fidele de la chaine d'origine
- * plr_KeyboardControl (modules/Player.java:520-700, partie deplacement)
- * -&gt; plr_Fall (Player.java:742-909) -&gt; Plr1_Control (Hires.java:3456-3620).
+ * Le joueur : ce qu'il demande, sa chute, puis son deplacement.
  *
- * <p>Deux couches comme dans le port : les entrees produisent une INTENTION ({@code snap*}),
- * puis {@link #control()} la fait passer par {@link Move} (collision + marche de portails) et
- * COMMET la position ({@code xOff/zOff/zone}).
+ * <p>Les commandes produisent une INTENTION ({@code snap*}) ; {@link #control()} la fait passer par
+ * la collision et arrete la position ({@code xOff}, {@code zOff}, {@code zone}).
  *
- * <p>Unites d'origine conservees : {@code xOff/zOff} en virgule fixe 16.16 (la partie entiere
- * est la coordonnee monde vue par la collision), {@code yOff} en virgule fixe (8192 = 1 m),
- * {@code angPos} en unites de la table sinus (8192 = tour complet, toujours pair, cf. AMOD_A).
- *
- * <p>Non porte (systemes absents) : joueur 2.
+ * <p>{@code xOff} et {@code zOff} sont en 16.16. Une unite horizontale en vaut 128 de hauteur, et la
+ * hauteur croit vers le bas. Un tour fait 8192 unites d'angle.
  */
 public final class PlayerSim {
 
-    /** PLR_STAND_HEIGHT (Hires.java:212). */
+    /** La taille du joueur, debout et accroupi. */
     public static final int PLR_STAND_HEIGHT = 12 * 1024;
-    /** PLR_CROUCH_HEIGHT (Hires.java:213). */
     public static final int PLR_CROUCH_HEIGHT = 8 * 1024;
-    /** InvIT_JetPack_w / InvCT_JetpackFuel_w : le jetpack et son carburant, dans l'inventaire. */
+
+    /** Le rang du jetpack parmi les objets, et de son carburant parmi les consommables. */
     private static final int JETPACK_ITEM = 1;
     private static final int JETPACK_FUEL = 1;
+    private static final int MAX_JETPACK_FUEL = 250;
+
+    /** Le regard vers le haut ou le bas : en lignes d'ecran, et en vitesse verticale de tir. */
+    private static final int MAX_LOOK = Screen.FULL_HEIGHT / 2;
+    private static final int KEY_LOOK = 6;
+    private static final int KEY_AIM = 512;
+    private static final int MOUSE_AIM = 85;
+    private static final int MAX_AIM = 512 * 20;
+
+    /** Les identifiants des bruits du joueur, et ceux de quelques sons. */
+    private static final int FEET_ID = 0xFFF8;
+    private static final int TELEPORT_ID = 0xFFF9;
+    private static final int SPLASH = 6;
+    private static final int TELEPORT = 26;
 
     private final LevelSim lvl;
     private final Move move;
     private final SinCos sinCos;
 
-    // ---- etat (PlrT_*) ----
-    public int xOff, zOff;              // Plr1_XOff_l / ZOff_l : 16.16, partie entiere = monde
-    public int snapXOff, snapZOff;      // intention
-    public int yOff;                    // Plr1_YOff_l (vue = SnapYOff + bobbleY)
-    public int snapYOff;                // hauteur "physique"
-    public int snapTYOff;               // hauteur cible (sol de la zone - taille)
-    public int snapYVel;                // vitesse verticale
-    public int xSpdVal, zSpdVal;        // PlrT_SnapXSpdVal_l / ZSpdVal
-    public int angPos;                  // PlrT_SnapAngPos_w (unites table sinus)
-    /** PlrT_SnapAngSpd_w : vitesse de rotation. Un coup recu fait tourner la vue par elle. */
+    // --- la position arretee, et l'intention ---
+    public int xOff, zOff;
+    public int snapXOff, snapZOff;
+    /** La hauteur de l'oeil, balancement du pas compris ; puis sans lui ; puis celle du sol. */
+    public int yOff;
+    public int snapYOff;
+    public int snapTYOff;
+    public int snapYVel;
+    public int xSpdVal, zSpdVal;
+    public int angPos;
+    /** La vitesse de rotation : les touches et les coups recus la changent, le frottement la tue. */
     public int angSpd;
     public int height = PLR_STAND_HEIGHT;
     public int bobble, walkSfxTime, addToBobble;
     public int bobbleY;
 
+    /** De combien l'horizon est decale, en lignes : negatif quand on regarde vers le haut. */
+    public int lookOffset;
+    /** La vitesse verticale que le regard donne aux tirs, avant la mise a l'echelle de la balle. */
+    public int aimSpeed;
+
     /**
-     * LE BALANCEMENT LATERAL DU PAS (xwobble, hires.s:2869).
-     *
-     * <p>Le meme sinus qui fait monter et descendre la tete la fait aussi aller de gauche a
-     * droite. La partie verticale ({@link #bobbleY}) en prend la VALEUR ABSOLUE — la tete ne
-     * descend jamais sous sa hauteur de repos — tandis que celle-ci garde le SIGNE : c'est ce
-     * qui fait de l'une un rebond et de l'autre un roulis.
-     *
-     * <p>Elle s'ajoute a l'abscisse de CHAQUE point tourne, decor comme objets, et deplace
-     * donc toute la vue lateralement. Sans elle, la marche est raide et l'image glisse de
-     * quinze pixels par rapport au jeu d'origine.
+     * Le balancement lateral du pas, ajoute a l'abscisse de tout ce qu'on dessine ; puis le meme
+     * dans le plan du sol, pour la texture des sols.
      */
     public int wobble;
-
-    /**
-     * Le meme balancement, mais porte dans le PLAN DU SOL, pour les surfaces horizontales.
-     *
-     * <p>Les sols ne tournent pas leurs points : ils lisent leur texture sous les pieds du
-     * joueur. Il faut donc deplacer ce point-la, et le deplacement se decompose selon le
-     * regard — d'ou ces deux valeurs, qui s'ajoutent EN CROIX (voir {@code Flat.sweep}).
-     */
     public int wobbleX;
-
-    /** Voir {@link #wobbleX}. */
     public int wobbleZ;
+
     public int zone;
     public boolean stoodInTop;
-    public boolean decelerate = true;   // Plr_Decelerate_b (controle possible)
-    public int fallDamage;              // plr_FallDamage_w
-    public int floorSpd;                // PlrT_FloorSpd_w (sol mobile : ascenseur)
-    public boolean teleported;          // plr1_Teleported_b (frame ou l'on vient de sauter)
-    /** PlrT_NoiseVol_w : le bruit qu'il vient de faire (tir, pas) — il ATTIRE les aliens. */
+    /** On controle ses mouvements : pose au sol, dans l'eau ou en vol. */
+    public boolean decelerate = true;
+    public int fallDamage;
+    /** La vitesse du sol, quand un ascenseur l'emporte. */
+    public int floorSpd;
+    /** Vrai l'image ou un teleporteur vient d'agir. */
+    public boolean teleported;
+    /** Le bruit du dernier tir : il attire les monstres. */
     public int noiseVol;
-    /** File de bruitages (null = muet). */
+    /** File de bruitages, ou null si muet. */
     public SfxQueue sfx;
-    /** Collision contre les ENTITES (monstres, decor solide) ; null = rien ne bloque. */
+    /** Les entites qui bloquent, ou null si rien ne bloque. */
     public Collide collide;
-    /** PlrT_Ducked_b : accroupi volontairement (la touche BASCULE l'etat). */
+    /** Accroupi par la touche ; puis par un plafond trop bas. */
     public boolean ducked;
-    /** PlrT_Squished_b : ECRASE — le plafond est trop bas pour se tenir debout. */
     public boolean squished;
-    /** PlrT_SnapTargHeight_l : taille visee ; SnapSquishedHeight_l : celle imposee par le toit. */
-    public int snapTargHeight = PLR_STAND_HEIGHT;
-    public int snapSquishedHeight = PLR_STAND_HEIGHT;
-    /** duck_key : le jeu EFFACE la touche apres l'avoir lue — c'est donc un front montant. */
-    public boolean duckTap;
-    /**
-     * L'inventaire : le jetpack et son carburant y vivent (PlrT_Jetpack_w est le MEME mot que
-     * InvIT_JetPack_w, PlrT_JetpackFuel_w que InvCT_JetpackFuel_w). null = pas de jetpack.
-     */
+    /** L'inventaire, pour le jetpack ; null = pas de jetpack. */
     public Inventory inventory;
-    /** Vrai la frame ou le jetpack pousse : sert au bruit et au HUD. */
+    /** Le jetpack pousse. */
     public boolean jetpackOn;
-    /**
-     * plr_OldHeight_l : la hauteur d'eau de la frame precedente... sauf que l'original ne
-     * l'ECRIT JAMAIS (fall.s). Elle reste a 0, et le PLOUF ne joue donc que pour une eau de
-     * hauteur >= 0. On garde le champ pour que la comparaison reste lisible.
-     */
-    private final int oldHeight = 0;
-    /** GLFT_FloorData : par type de sol, degats infliges et bruit de pas (+1). */
+
+    /** Par type de sol : les degats, et le bruit de pas plus un. */
     public int[] floorDamage = new int[16];
     public int[] floorSfx = new int[16];
-    /** timetodamage : les sols toxiques ne frappent qu'une fois sur cent frames. */
+    /** Les sols toxiques ne frappent qu'une image sur cent. */
     private int timeToDamage = 100;
-    /** EntT_DamageTaken_b de l'objet joueur : degats encaisses cette frame. */
+
+    /** Les degats de l'image, sur un octet, et l'elan des coups recus. */
     public int damageTaken;
-    /** EntT_ImpactX_w / ImpactZ_w : recul applique par les coups recus. */
     public int impactX, impactZ;
-    /**
-     * EntT_ImpactY_w : la part VERTICALE du recul. Seul le SOUFFLE d'une explosion en pose une
-     * (newanims.s:3049) ; une balle ne touche que les deux autres.
-     */
+    /** L'elan vertical : seul le souffle d'une explosion en donne. */
     public int impactY;
-    /**
-     * XDiff_w / ZDiff_w (Hires.java:2686) : deplacement du joueur pendant la frame, MULTIPLIE PAR
-     * 16. Les aliens s'en servent pour ANTICIPER sa position quand ils tirent.
-     */
+
+    /** Le deplacement de la derniere image, en seiziemes : les monstres visent en avant de lui. */
     public int xDiff, zDiff;
-    private int oldXWord, oldZWord;
+    private int lastX, lastZ;
 
-    /**
-     * A appeler au DEBUT de la frame de simulation : memorise la position (plr1_OldX_l) pour que
-     * {@link #xDiff}/{@link #zDiff} soient disponibles apres le deplacement.
-     */
-    public void beginFrame(int tempFrames) {
-        int d1 = tempFrames > 0 ? tempFrames : 1;
-        xDiff = (short) ((((short) (xOff >> 16) - oldXWord) << 4) / d1);
-        zDiff = (short) ((((short) (zOff >> 16) - oldZWord) << 4) / d1);
-        oldXWord = (short) (xOff >> 16);
-        oldZWord = (short) (zOff >> 16);
-    }
-
-    /** Entrees de la frame. */
-    public boolean forward, backward, stepLeft, stepRight, run, jump;
+    // --- les commandes de l'image ---
+    public boolean forward, backward, stepLeft, stepRight, turnLeft, turnRight, run, jump;
+    /** Front montant : chaque appui change d'etat. */
+    public boolean duckTap;
 
     public PlayerSim(LevelSim lvl, Level data, SinCos sinCos) {
+        this(lvl, data.start1(), sinCos, 0b100000000);
+    }
+
+    /** @param wallFlags le bit que ce joueur pose sur les aretes qu'il touche */
+    private PlayerSim(LevelSim lvl, Level.Start start, SinCos sinCos, int wallFlags) {
         this.lvl = lvl;
         this.sinCos = sinCos;
         this.move = new Move(lvl);
-        this.move.wallFlags = 0b100000000;             // bit joueur 1
+        this.move.wallFlags = wallFlags;
         this.move.extLen = 40;
-        this.move.stepUp = 40 * 256;
         this.move.stepDown = 0x1000000;
-
-        Level.Start s = data.start1();
-        int sx = s.x();
-        int sz = s.z();
-        zone = s.zone();
-        xOff = snapXOff = sx << 16;
-        zOff = snapZOff = sz << 16;
-        // SETPLAYERS : YOff = SnapYOff = SnapTYOff = ZoneT_Floor - PLR_STAND_HEIGHT
-        int floorH = lvl.zones[zone] != null ? lvl.zones[zone].floorH : 0;
-        yOff = snapYOff = snapTYOff = floorH - PLR_STAND_HEIGHT;
+        zone = start.zone();
+        xOff = snapXOff = start.x() << 16;
+        zOff = snapZOff = start.z() << 16;
+        int floor = lvl.zones[zone] != null ? lvl.zones[zone].floorH : 0;
+        yOff = snapYOff = snapTYOff = floor - PLR_STAND_HEIGHT;
     }
 
-    /**
-     * plr_MouseControl : la visee souris est la source unique de l'angle
-     * (Vis_AngPos_w -&gt; PlrT_SnapAngPos_w). {@code delta} est en unites d'angle.
-     */
+    /** Au debut de l'image : mesure le deplacement de la precedente. */
+    public void beginFrame(int tempFrames) {
+        int frames = Math.max(1, tempFrames);
+        int x = Fixed.whole(xOff);
+        int z = Fixed.whole(zOff);
+        xDiff = (short) ((x - lastX << 4) / frames);
+        zDiff = (short) ((z - lastZ << 4) / frames);
+        lastX = x;
+        lastZ = z;
+    }
+
+    /** Le milieu du corps, en unites entieres : c'est la que les tirs le touchent. */
+    int middle() {
+        return (short) (yOff + (height >> 1) >> 7);
+    }
+
+    // ------------------------------------------------------------------ les commandes
+
+    /** Tourne d'un coup, comme le fait la souris. */
     public void look(int delta) {
-        angPos = (angPos + delta) & 8190;              // AMOD_A (SINTAB_MASK_ADR)
+        angPos = angPos + delta & SinCos.MASK;
     }
 
-    /**
-     * plr_KeyboardControl, bloc accroupi (Player.java:282-325) : la touche BASCULE la taille
-     * visee, et un plafond a moins de PLR_STAND_HEIGHT+3*1024 du sol l'impose de toute facon
-     * (ECRASE). La taille reelle rejoint la cible par pas de 1024.
-     */
+    /** Une touche leve ou baisse les yeux ; {@code way} vaut -1 vers le haut, 1 vers le bas. */
+    public void lookKey(int way) {
+        tilt(way * KEY_LOOK, way * KEY_AIM);
+    }
+
+    /** La souris leve ou baisse les yeux, de tant de lignes. */
+    public void lookMouse(int lines) {
+        tilt(lines, lines * MOUSE_AIM);
+    }
+
+    /** Le tir et l'image ont chacun leur echelle ; ils ne se recalent qu'en butee. */
+    private void tilt(int lines, int aim) {
+        aimSpeed += aim;
+        lookOffset += lines;
+        if (lookOffset <= -MAX_LOOK) {
+            lookOffset = -MAX_LOOK;
+            aimSpeed = -MAX_AIM;
+        } else if (lookOffset >= MAX_LOOK) {
+            lookOffset = MAX_LOOK;
+            aimSpeed = MAX_AIM;
+        }
+    }
+
+    public void lookAhead() {
+        lookOffset = 0;
+        aimSpeed = 0;
+    }
+
+    /** La taille : la touche la choisit, un plafond bas l'impose, et on y va par pas de 1024. */
     private void duckControl() {
-        if (duckTap) {                                 // clr.b (a5,d7.w) : un seul front
-            snapTargHeight = PLR_STAND_HEIGHT;
-            ducked = !ducked;                          // not.b PlrT_Ducked_b(a0)
-            if (ducked) {
-                snapTargHeight = PLR_CROUCH_HEIGHT;
-            }
+        if (duckTap) {
+            ducked = !ducked;
         }
         LevelSim.Zone z = lvl.zones[zone];
-        int d0 = stoodInTop ? z.upperFloorH - z.upperRoofH : z.floorH - z.roofH;
-        squished = false;
-        snapSquishedHeight = PLR_STAND_HEIGHT;
-        if (d0 <= PLR_STAND_HEIGHT + 3 * 1024) {       // bgt.s .oktostand
-            squished = true;
-            snapSquishedHeight = PLR_CROUCH_HEIGHT;
-        }
-        // .oktostand : la plus PETITE des deux tailles gagne, et on l'approche de 1024 par frame.
-        int d1 = Math.min(snapTargHeight, snapSquishedHeight);
-        if (height != d1) {
-            height += height > d1 ? -1024 : 1024;      // .crouch / add.l #1024,d0
-        }
+        int headroom = stoodInTop ? z.upperFloorH - z.upperRoofH : z.floorH - z.roofH;
+        squished = headroom <= PLR_STAND_HEIGHT + 3 * 1024;
+        int target = low() ? PLR_CROUCH_HEIGHT : PLR_STAND_HEIGHT;
+        height += Integer.signum(target - height) * 1024;
     }
 
-    /** plr_KeyboardControl, partie deplacement (Player.java:520-700). */
+    private boolean low() {
+        return ducked || squished;
+    }
+
+    /** Transforme les commandes en rotation et en vitesse. */
     public void keyboardControl() {
         duckControl();
-        // d1 (vitesse angulaire max : 35 marche / 60 course) n'existe que pour la rotation
-        // clavier, remplacee ici par la souris (cf. look()).
-        // Rotation : les touches de virage sont remplacees par la souris (cf. look()), mais la
-        // FRICTION ANGULAIRE et `angPos += 2*angSpd` restent — c'est par la que le recul des coups
-        // recus fait tourner la vue (Player.java:556-606).
-        int d3a = angSpd;
-        if (decelerate) {
-            int d5a = setw(0, d3a + d3a);
-            d3a = setw(d3a, d3a + d5a);
-            d3a = asrw(d3a, 2);                        // 3/4 de la vitesse
-            if ((short) d3a < 0) {
-                d3a = setw(d3a, d3a + 1);
-            }
-        }
-        angPos = (angPos + d3a + d3a) & 8190;          // add.w d3,d0 (x2) ; AMOD_A
-        angSpd = d3a;
+        turn();
 
-        int d2 = 2;                                    // vitesse de deplacement (marche)
-        if (run) {
-            d2 = 3;
+        int pace = run ? 3 : 2;
+        if (low()) {
+            pace >>= 1;
         }
-        if (squished || ducked) {                      // .crouch_2 : accroupi, deux fois moins vite
-            d2 = asrw(d2, 1);
-        }
-
-        int d6 = xSpdVal;
-        int d7 = zSpdVal;
-        if (decelerate) {                              // frottement : v -= v/8 (avec le quirk d'arrondi)
-            d6 = -d6;
-            if (d6 > 0) {
-                d6 >>= 3;
-                d6 += 1;
-            } else {
-                d6 >>= 3;
-            }
-            d7 = -d7;
-            if (d7 > 0) {
-                d7 >>= 3;
-                d7 += 1;
-            } else {
-                d7 >>= 3;
-            }
-        }
-
-        int d3 = 0;
-        if (forward) {
-            d3 = setw(d3, -d2);                        // neg.w d2 ; move.w d2,d3
-        }
-        if (backward) {
-            d3 = setw(d3, d2);
-        }
-        int d4 = 0;
+        // Avant et arriere ensemble avancent : la marche avant a deja retourne l'allure.
+        int ahead = forward ? pace : backward ? -pace : 0;
+        int aside = 0;
         if (stepLeft) {
-            d4 = setw(d4, d4 + d2);
-            d4 = setw(d4, d4 + d2);
-            d4 = asrw(d4, 1);
+            aside = pace;
         }
         if (stepRight) {
-            d4 = setw(d4, d4 + d2);
-            d4 = setw(d4, d4 + d2);
-            d4 = asrw(d4, 1);
-            d4 = setw(d4, -(short) d4);
+            aside = -(aside + 2 * pace >> 1);
         }
-        addToBobble = setw(0, ((short) d3) << 6);      // Plr_AddToBobble_w
+        addToBobble = -ahead << 6;
 
-        int sin = sinCos.sin(angPos);
-        int cos = sinCos.cos(angPos);
-        d6 -= muls(sin, d3);
-        d7 -= muls(cos, d3);
-        d6 -= muls(cos, d4);
-        d7 += muls(sin, d4);
-
-        if (decelerate) {                              // .no_control_possible
-            xSpdVal += d6;
-            zSpdVal += d7;
+        if (decelerate) {
+            int sin = sinCos.sin(angPos);
+            int cos = sinCos.cos(angPos);
+            xSpdVal += friction(xSpdVal) + sin * ahead - cos * aside;
+            zSpdVal += friction(zSpdVal) + cos * ahead + sin * aside;
         }
         snapXOff += xSpdVal;
         snapZOff += zSpdVal;
     }
 
-    /** plr_Fall (Player.java:742-909) : gravite, saut, sol, plafond. */
+    /** Les touches poussent la vitesse de rotation, le frottement en retire un quart. */
+    private void turn() {
+        if (decelerate) {
+            angSpd = 3 * angSpd >> 2;
+            if (angSpd < 0) {
+                angSpd++;
+            }
+            int push = run ? 14 : 10;
+            int max = run ? 60 : 35;
+            if (turnLeft) {
+                angSpd -= push;
+            }
+            if (turnRight) {
+                angSpd += push;
+            }
+            angSpd = Math.max(-max, Math.min(max, angSpd));
+        }
+        look(2 * angSpd);
+    }
+
+    /** Un huitieme de la vitesse, repris a chaque image ; l'arrondi va toujours vers l'arret. */
+    private static int friction(int speed) {
+        return speed < 0 ? (-speed >> 3) + 1 : -speed >> 3;
+    }
+
+    // ------------------------------------------------------------------ la chute
+
+    /** La pesanteur, le saut, le jetpack, l'eau, le sol et le plafond. */
     public void fall() {
-        int d0 = snapTYOff;
-        int d1 = snapYOff;
-        int d2 = snapYVel;
-
-        if (d0 < d1) {
-            // sous le sol : on est repousse vers le haut
+        if (snapTYOff < snapYOff) {                    // sous le sol : il nous remonte
             decelerate = true;
-            d0 -= d1;
-            if (d0 < -512) {
-                d0 = -512;
-            }
-            d1 += d0;
-            proceed(d1, d2);
-            return;
+            settle(snapYOff + Math.max(snapTYOff - snapYOff, -512), snapYVel);
+        } else if (snapTYOff == snapYOff) {
+            stand();
+        } else {
+            drop();
         }
-        if (d0 == d1) {
-            // .on_ground
-            d2 = ((short) floorSpd) << 6;              // sol mobile (ascenseur)
-            int dmg = setw(fallDamage, fallDamage - 100);
-            if ((short) dmg > 0) {                     // add.b d3,EntT_DamageTaken_b(a4)
-                damageTaken = (damageTaken + dmg) & 0xFF;
-            }
-            decelerate = true;
-            fallDamage = 0;
-            int d3 = addToBobble;
-            int d4 = setw(0, d3);
-            d3 = setw(d3, d3 + bobble);
-            d3 = setw(d3, d3 & 8190);                  // AMOD_A
-            bobble = (short) d3;
-            d4 = setw(d4, d4 + walkSfxTime);
-            d3 = setw(d3, d4);
-            d4 = setw(d4, d4 & 4095);
-            walkSfxTime = (short) d4;
-            d3 = setw(d3, d3 & -4096);
-            if ((short) d3 != 0) {
-                footstepFx();                          // bsr plr_DoFootstepFX
-            }
-            int jumpSpeed = -1024;
-            if (d1 >= lvl.zones[zone].water) {         // dans l'eau : poussee reduite
-                jumpSpeed = -512;
-            }
-            if (jump && (inventory == null || inventory.health() > 0)) {
-                d2 = jumpSpeed;                        // dead dudes don't jump
-            }
-            if (d2 > 0) {
-                d2 = 0;
-            }
-            d1 += d2;
-            proceed(d1, d2);
-            return;
-        }
+    }
 
-        // .above_ground
-        decelerate = false;
+    private void stand() {
+        decelerate = true;
+        land();
+        bobble = bobble + addToBobble & SinCos.MASK;
+        int walked = (short) (addToBobble + walkSfxTime);
+        walkSfxTime = walked & 4095;
+        if ((walked & ~4095) != 0) {
+            footstep();
+        }
+        int speed = (short) floorSpd << 6;
+        if (jump && (inventory == null || inventory.health() > 0)) {
+            speed = snapYOff >= lvl.zones[zone].water ? -512 : -1024;
+        }
+        speed = Math.min(speed, 0);
+        settle(snapYOff + speed, speed);
+    }
+
+    private void drop() {
+        int speed = snapYVel;
+        decelerate = snapTYOff - snapYOff <= 16 * 64;  // presque au sol, on garde le controle
         jetpackOn = false;
         if (inventory != null && inventory.items[JETPACK_ITEM] != 0
-                && inventory.consumables[JETPACK_FUEL] != 0) {  // .not_flying s'il manque l'un des deux
-            if (inventory.consumables[JETPACK_FUEL] > 250) {
-                inventory.consumables[JETPACK_FUEL] = 250;      // plafond du carburant actif
-            }
-            // .have_jetpack_fuel : en vol on garde le controle, et la poussee coute une unite.
+                && inventory.consumables[JETPACK_FUEL] != 0) {
+            inventory.consumables[JETPACK_FUEL] =
+                    Math.min(inventory.consumables[JETPACK_FUEL], MAX_JETPACK_FUEL);
             decelerate = true;
             if (jump) {
                 inventory.consumables[JETPACK_FUEL]--;
-                d2 += -128;                            // plr_JumpSpeed_l
-                fallDamage = 0;                        // on ne se fait plus mal en retombant
-                int b = setw(40, 40 + bobble);
-                bobble = (short) (b & 8190);           // AMOD_A
+                speed -= 128;
+                fallDamage = 0;
+                bobble = bobble + 40 & SinCos.MASK;
                 jetpackOn = true;
             }
         }
-        int d3 = d0 - d1;
-        if (d3 <= 16 * 64) {
-            decelerate = true;                         // assez pres du sol : on garde le controle
-        }
-        d1 += d2;
-        if (d0 <= d1) {
-            // on a atterri
-            int dmg = setw(fallDamage, fallDamage - 100);
-            if ((short) dmg > 0) {                     // .skip_damage_2
-                damageTaken = (damageTaken + dmg) & 0xFF;
-            }
-            fallDamage = 0;
-            d2 = ((short) floorSpd) << 6;
-            proceed(d1, d2);
+        int y = snapYOff + speed;
+        if (snapTYOff <= y) {
+            land();
+            settle(y, (short) floorSpd << 6);
             return;
         }
-        // .still_above
-        d2 += 64;                                      // gravite
-        fallDamage = setw(fallDamage, fallDamage + 1);
+        speed += 64;
+        fallDamage++;
         int water = lvl.zones[zone].water;
-        if (d1 >= water) {                             // on est dans l'eau
-            if (water >= oldHeight && sfx != null) {   // cmp.l plr_OldHeight_l,d0 ; blt .no_splash_fx
-                // player.s:956 : le PLOUF, pose a cent unites DEVANT le joueur.
-                sfx.id = 0xFFF8;                       // move.w #$fff8,IDNUM
-                sfx.notIfPlaying = false;              // clr.b notifplaying
-                sfx.here(6, 80, 0, 100);               // move.w #6,Aud_SampleNum_w : PLOUF
+        if (y >= water) {
+            if (water >= 0) {                          // le jeu ne fait « plouf » que si l'eau est a zero ou plus bas
+                feetSound(SPLASH);
             }
-            decelerate = true;                         // on garde le controle en nageant
+            decelerate = true;
             fallDamage = 0;
-            if (d2 >= 512) {
-                d2 = 512;                              // vitesse terminale
-            }
+            speed = Math.min(speed, 512);
         }
-        proceed(d1, d2);
+        settle(y, speed);
     }
 
-    /** .proceed (fin de plr_Fall) : butee de plafond. */
-    private void proceed(int d1, int d2) {
+    /** Une chute de plus de cent images blesse. */
+    private void land() {
+        if (fallDamage > 100) {
+            damageTaken = damageTaken + fallDamage - 100 & 0xFF;
+        }
+        fallDamage = 0;
+    }
+
+    /** Arrete la hauteur et la vitesse, la tete sous le plafond. */
+    private void settle(int y, int speed) {
         LevelSim.Zone z = lvl.zones[zone];
-        int d3 = stoodInTop ? z.upperRoofH : z.roofH;
-        d3 += 10 * 256;
-        if (d3 >= d1) {
-            d1 = d3;
-            if (d2 < 0) {
-                d2 = 0;
-            }
-        }
-        snapYVel = d2;
-        snapYOff = d1;
+        int ceiling = (stoodInTop ? z.upperRoofH : z.roofH) + 10 * 256;
+        boolean bumped = ceiling >= y;
+        snapYOff = bumped ? ceiling : y;
+        snapYVel = bumped ? Math.max(speed, 0) : speed;
     }
 
-    /** Plr1_Control (Hires.java:3456-3620) : collision, zone, hauteur cible. */
+    /** Le bruit de pas, selon le sol, ou l'eau si l'on patauge. */
+    private void footstep() {
+        if (zone < 0 || zone >= lvl.zones.length) {
+            return;
+        }
+        LevelSim.Zone z = lvl.zones[zone];
+        if (z.water < z.floorH && z.water >= yOff && !stoodInTop) {
+            feetSound(SPLASH);
+            return;
+        }
+        int floor = stoodInTop ? z.upperFloorNoise : z.floorNoise;
+        if (floor >= 0 && floor < floorSfx.length && floorSfx[floor] > 0) {
+            feetSound(floorSfx[floor] - 1);
+        }
+    }
+
+    /** Un bruit pose cent unites devant le joueur. */
+    private void feetSound(int sample) {
+        if (sfx != null) {
+            sfx.id = FEET_ID;
+            sfx.notIfPlaying = false;
+            sfx.here(sample, 80, 0, 100);
+        }
+    }
+
+    // ------------------------------------------------------------------ le deplacement
+
+    /** Fait passer l'intention par la collision, et arrete la position. */
     public void control() {
         teleported = false;
-        // instantane Tmp -> courant
-        int oldx = xOff;
-        int oldz = zOff;
+        int oldx = Fixed.whole(xOff);
+        int oldz = Fixed.whole(zOff);
         xOff = snapXOff;
         zOff = snapZOff;
+        sway();
 
-        // bobble (mouvement de tete) : Plr1_Control calcule bobbleY, thingheight et le
-        // balancement lateral. UNE SEULE lecture de la table pour les deux : d3 garde la
-        // valeur signee, d1 en prend la valeur absolue.
-        int d1 = sinCos.value(bobble);                 // move.w (a1,d1.w),d1
-        int d3 = d1;                                   // move.w d1,d3
-        if (d1 > 0) {
-            d1 = -d1;
-        }
-        d1 = setw(d1, d1 + 16384);
-        d1 = asrw(d1, 4);
-        if (!ducked && !squished) {                    // .notdouble : accroupi, la tete bouge moins
-            d1 = setw(d1, d1 + d1);
-        }
-        bobbleY = (short) d1;
-        int thingHeight = height - bobbleY;
-        yOff = snapYOff + bobbleY;
-
-        //   asr.w #6,d3 ; ext.l d3 ; move.l d3,xwobble
-        //   move.w Plr1_SinVal_w,d1 ; muls d3,d1 ; swap d1 ; asr.w #6,d1 ; move.w d1,xwobxoff
-        //   move.w Plr1_CosVal_w,d2 ; muls d3,d2 ; swap d2 ; asr.w #6,d2 ; neg.w d2 ...
-        // Le signe ne se prend qu'APRES le decalage, et seulement sur l'un des deux : c'est
-        // ce qui met le deplacement PERPENDICULAIRE au regard.
-        wobble = s16(asrw(d3, 6));
-        wobbleX = s16(asrw(muls(sinCos.sin(angPos), wobble) >> 16, 6));
-        wobbleZ = s16(-asrw(muls(sinCos.cos(angPos), wobble) >> 16, 6));
-
-        int oldxw = s16(oldx >> 16);
-        int oldzw = s16(oldz >> 16);
-        int newxw = s16(xOff >> 16);
-        int newzw = s16(zOff >> 16);
-        boolean cantmove = false;
-
-        // Teleporteur de la zone (ZoneT_TelZone_w) : on saute avant tout deplacement, sauf si une
-        // ENTITE occupe deja le point d'arrivee.
-        LevelSim.Zone here = lvl.zones[zone];
-        if (here.telZone >= 0) {
-            if (blocked(here.telX, here.telZ, oldxw, oldzw, thingHeight)) {
-                newxw = s16(xOff >> 16);               // move.w Plr1_XOff_l,newx : on ne saute pas
-                newzw = s16(zOff >> 16);
+        int bodyHeight = height - bobbleY;
+        int newx = Fixed.whole(xOff);
+        int newz = Fixed.whole(zOff);
+        if (!teleport(oldx, oldz, bodyHeight)) {
+            if (blocked(newx, newz, oldx, oldz, bodyHeight)) {
+                commit(oldx, oldz);
             } else {
-                // .teleport
-                int dy = yOff - here.floorH;
-                xOff = (here.telX << 16) | (xOff & 0xFFFF);
-                zOff = (here.telZ << 16) | (zOff & 0xFFFF);
-                zone = here.telZone;
-                int y = dy + lvl.zones[zone].floorH;
-                snapYOff = yOff = snapTYOff = y;
-                snapXOff = xOff;
-                snapZOff = zOff;
-                teleported = true;
-                if (sfx != null) {
-                    // hires.s:2934 : le teleporteur. Il n'ecrit PAS « pas si ca joue » et
-                    // herite donc de ce que le bruit precedent y avait laisse.
-                    sfx.id = 0xFFF9;                   // move.w #$fff9,IDNUM
-                    sfx.here(26, 100, 0, 0);           // move.w #26,Aud_SampleNum_w
-                }
-                cantmove = true;                       // bra .cantmove : pas de deplacement
+                walk(oldx, oldz, newx, newz, bodyHeight);
             }
         }
-
-        if (!cantmove && blocked(newxw, newzw, oldxw, oldzw, thingHeight)) {
-            // On rentre dans un monstre ou dans le decor : la frame ne bouge pas.
-            xOff = (oldxw << 16) | (xOff & 0xFFFF);    // move.w oldx,Plr1_XOff_l
-            zOff = (oldzw << 16) | (zOff & 0xFFFF);
-            snapXOff = xOff;
-            snapZOff = zOff;
-            cantmove = true;
-        }
-
-        if (!cantmove) {
-            // .nothitanything
-            move.oldx = oldxw;
-            move.oldz = oldzw;
-            move.newx = newxw;
-            move.newz = newzw;
-            move.newy = yOff;
-            move.oldy = yOff;
-            move.zone = zone;
-            move.stoodInTop = stoodInTop;
-            move.thingHeight = thingHeight;
-            move.stepUp = ducked || squished ? 10 * 256 : 40 * 256;   // .smallstep / .okbigstep
-            move.stepDown = 0x1000000;
-            move.moveObject();
-
-            stoodInTop = move.stoodInTop;
-            zone = move.zone;
-            xOff = (move.newx << 16) | (xOff & 0xFFFF);  // move.w newx,Plr1_XOff_l (mot fort)
-            zOff = (move.newz << 16) | (zOff & 0xFFFF);
-            snapXOff = xOff;
-            snapZOff = zOff;
-        }
-
-        // .cantmove
         LevelSim.Zone z = lvl.zones[zone];
-        int floorH = stoodInTop ? z.upperFloorH : z.floorH;
-        snapTYOff = floorH - height;
+        snapTYOff = (stoodInTop ? z.upperFloorH : z.floorH) - height;
     }
 
-    /** Obj_DoCollision : vrai si une entite occupe la position visee. */
-    private boolean blocked(int newx, int newz, int oldx, int oldz, int thingHeight) {
+    /** Le balancement du pas : la tete rebondit, et roule d'un cote a l'autre. */
+    private void sway() {
+        int swing = sinCos.value(bobble);
+        bobbleY = 16384 - Math.abs(swing) >> 4;
+        if (!low()) {
+            bobbleY *= 2;
+        }
+        yOff = snapYOff + bobbleY;
+        wobble = swing >> 6;
+        wobbleX = sinCos.sin(angPos) * wobble >> 22;
+        wobbleZ = -(sinCos.cos(angPos) * wobble >> 22);
+    }
+
+    /** Un secteur teleporteur agit tout de suite, sauf si l'arrivee est occupee. */
+    private boolean teleport(int oldx, int oldz, int bodyHeight) {
+        LevelSim.Zone here = lvl.zones[zone];
+        if (here.telZone < 0 || blocked(here.telX, here.telZ, oldx, oldz, bodyHeight)) {
+            return false;
+        }
+        zone = here.telZone;
+        commit(here.telX, here.telZ);
+        yOff += lvl.zones[zone].floorH - here.floorH;
+        snapYOff = snapTYOff = yOff;
+        teleported = true;
+        if (sfx != null) {
+            sfx.id = TELEPORT_ID;
+            sfx.here(TELEPORT, 100, 0, 0);
+        }
+        return true;
+    }
+
+    private void walk(int oldx, int oldz, int newx, int newz, int bodyHeight) {
+        move.oldx = oldx;
+        move.oldz = oldz;
+        move.newx = newx;
+        move.newz = newz;
+        move.newy = yOff;
+        move.oldy = yOff;
+        move.zone = zone;
+        move.stoodInTop = stoodInTop;
+        move.thingHeight = bodyHeight;
+        move.stepUp = low() ? 10 * 256 : 40 * 256;
+        move.moveObject();
+        stoodInTop = move.stoodInTop;
+        zone = move.zone;
+        commit(move.newx, move.newz);
+    }
+
+    private void commit(int x, int z) {
+        xOff = snapXOff = Fixed.withWhole(xOff, x);
+        zOff = snapZOff = Fixed.withWhole(zOff, z);
+    }
+
+    private boolean blocked(int newx, int newz, int oldx, int oldz, int bodyHeight) {
         return collide != null
-                && collide.check(newx, newz, oldx, oldz, yOff, thingHeight, zone, stoodInTop);
+                && collide.check(newx, newz, oldx, oldz, yOff, bodyHeight, zone, stoodInTop);
     }
 
     public boolean hitWall() {
         return move.hitwall;
     }
 
-    // ------------------------------------------------ conversions pour la vue
-
-    /** X monde en unites jME (X/64). */
-    public float worldX() {
-        return (xOff / 65536f) / 64f;
-    }
-
-    /** Z monde en unites jME (Z inverse). */
-    public float worldZ() {
-        return -(zOff / 65536f) / 64f;
-    }
+    // ------------------------------------------------------------------ les coups
 
     /**
-     * Plr1_Use (Hires.java:3813) : encaisse les degats accumules pendant la frame — recul dans les
-     * vitesses, secousse de la vue, et sante en moins. {@code rand} sert au twist aleatoire.
+     * Encaisse les degats de l'image : l'elan entre dans les vitesses, un coup lateral secoue la
+     * vue au hasard, et la sante baisse.
      *
-     * <p>Le joueur est une ENTITE de la table des objets comme une autre : les balles et le
-     * souffle lui ecrivent {@code EntT_DamageTaken_b} et {@code EntT_ImpactX/Y/Z_w}, et c'est
-     * ici, une fois par image, que ces champs se vident dans son corps. Les deux reculs
-     * horizontaux n'entrent que par le MOT FORT des vitesses — {@code add.w} sur un long
-     * 16.16 — tandis que le vertical s'ajoute au long entier, decale de huit : une unite de
-     * recul vertical pese donc deux cent cinquante-six fois une unite horizontale.
-     *
-     * <p>Le « twist » — la secousse d'angle tiree au sort — n'est arme que par un recul
-     * HORIZONTAL. Un souffle pile au-dessus ou pile en dessous souleve sans faire tourner.
-     *
-     * @return les degats appliques (0 si rien)
+     * @return les degats appliques
      */
     public int applyDamage(Inventory inv, Nav rand) {
-        int d2 = damageTaken & 0xFF;
-        if (d2 == 0) {
+        int damage = damageTaken & 0xFF;
+        if (damage == 0) {
             return 0;
         }
-        int d4 = 0;                                    // moveq #0,d4
-        int d3 = s16(impactX);
-        if (d3 != 0) {                                 // beq .notwist
-            d4 = d2;
-        }
-        // Les vitesses sont en 16.16 : l'original n'ecrit QUE le mot fort (move.w).
-        xSpdVal = (s16((xSpdVal >> 16) + d3) << 16) | (xSpdVal & 0xFFFF);
-        d3 = s16(impactZ);
-        if (d3 != 0) {                                 // beq .notwist2
-            d4 = d2;
-        }
-        zSpdVal = (s16((zSpdVal >> 16) + d3) << 16) | (zSpdVal & 0xFFFF);
-        // Le recul VERTICAL, lui, s'ajoute au LONG tout entier, et sans armer le twist : le
-        // souffle qui te blesse te souleve, et seul le souffle en pose un.
-        d3 = s16(impactY);                             // move.w EntT_ImpactY_w(a0),d3
-        snapYVel += ((short) d3) << 8;                 // ext.l d3 ; asl.l #8,d3 ; add.l d3,Plr1_SnapYVel_l
+        int twist = impactX != 0 || impactZ != 0 ? damage : 0;
+        xSpdVal += impactX << 16;
+        zSpdVal += impactZ << 16;
+        snapYVel += impactY << 8;
         impactX = 0;
         impactY = 0;
         impactZ = 0;
-        int d0 = rand.rand();                          // jsr GetRand
-        d0 = muls(d0, d4);
-        d0 = d0 >> 8;
-        d0 = d0 >> 4;
-        angSpd = s16(angSpd + d0);                     // add.w d0,Plr1_SnapAngSpd_w
-        inv.consumables[0] = s16(inv.consumables[0] - d2); // sub.w d2,Plr1_Health_w
+        angSpd = (short) (angSpd + ((short) rand.rand() * twist >> 12));
+        inv.consumables[0] = (short) (inv.consumables[0] - damage);
         damageTaken = 0;
-        return d2;
-    }
-
-    /**
-     * plr_DoFootstepFX (modules/Player.java:916) : le bruit depend du TYPE DE SOL de la zone
-     * (ZoneT_FloorNoise_w -> GLFT_FloorData), et devient un « plouf » (effet 6) si le joueur
-     * patauge — l'eau de la zone est au-dessus de ses yeux et il est a l'etage du bas.
-     */
-    private void footstepFx() {
-        if (sfx == null || zone < 0 || zone >= lvl.zones.length) {
-            return;
-        }
-        LevelSim.Zone z = lvl.zones[zone];
-        int d0 = z.floorNoise;
-        if (z.water < z.floorH && z.water >= yOff && !stoodInTop) {
-            sfx.id = 0xFFF8;                           // move.w #$fff8,IDNUM
-            sfx.notIfPlaying = false;                  // clr.b notifplaying
-            sfx.here(6, 80, 0, 100);                   // .have_water : splash
-            return;
-        }
-        if (stoodInTop) {
-            d0 = z.upperFloorNoise;
-        }
-        int num = (d0 >= 0 && d0 < floorSfx.length ? floorSfx[d0] : 0) - 1; // subq #1
-        if (num >= 0) {
-            sfx.id = 0xFFF8;                           // move.w #$fff8,IDNUM
-            sfx.notIfPlaying = false;                  // clr.b notifplaying
-            sfx.here(num, 80, 0, 100);                 // player.s:1037 : cent unites devant
-        }
+        return damage;
     }
 
     /**
@@ -630,24 +492,28 @@ public final class PlayerSim {
             return;
         }
         LevelSim.Zone z = lvl.zones[zone];
-        int sol = stoodInTop ? z.upperFloorNoise : z.floorNoise;
-        if (sol >= 0 && sol < floorDamage.length) {
-            damageTaken = (damageTaken + floorDamage[sol]) & 0xFF;
+        int floor = stoodInTop ? z.upperFloorNoise : z.floorNoise;
+        if (floor >= 0 && floor < floorDamage.length) {
+            damageTaken = damageTaken + floorDamage[floor] & 0xFF;
         }
     }
 
-    /** Y de l'oeil en unites jME (8192 unites = 1 m, axe inverse). */
+    // ------------------------------------------------------------------ pour une vue en metres
+
+    /** La position de l'oeil, en metres (64 unites), Z et hauteur retournes. */
+    public float worldX() {
+        return (xOff / 65536f) / 64f;
+    }
+
+    public float worldZ() {
+        return -(zOff / 65536f) / 64f;
+    }
+
     public float worldY() {
         return -yOff / 8192f;
     }
 
-    /**
-     * Lacet camera. L'angle du jeu donne la direction MONDE {@code (sin a, cos a)} : c'est celle
-     * ou le joueur avance (plr_KeyboardControl ajoute {@code +sin, +cos} en marche avant). En jME
-     * le Z est inverse, donc cette direction vaut {@code (sin a, 0, -cos a)} ; comme une rotation
-     * de lacet {@code t} envoie l'axe de visee (0,0,1) sur {@code (sin t, 0, cos t)}, il faut
-     * {@code t = PI - a}. Sans le PI la vue regardait a l'oppose de la marche.
-     */
+    /** L'angle de la vue pour un repere dont l'axe Z est retourne. */
     public float yawRadians() {
         return (float) (Math.PI - angPos / 8192.0 * Math.PI * 2.0);
     }

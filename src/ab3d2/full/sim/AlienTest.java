@@ -238,6 +238,8 @@ public final class AlienTest {
         p.stoodInTop = a0.upperZone;
         p.yOff = p.snapYOff = sim.zones[a0.zone].floorH - PlayerSim.PLR_STAND_HEIGHT;
         Shots shots = new Shots(sim, glf, sc, lvl);
+        Gunfire gunfire = new Gunfire(shots);
+        FreeAim freeAim = new FreeAim(shots);
         shots.setTargets(al);
         shots.setPlayer(p);
         al.setFire(shots::fireAtPlayer);
@@ -290,7 +292,7 @@ public final class AlienTest {
             // et le test de hauteur du jeu tolere 50 ; un alien volant serait sinon hors de portee.
             p.yOff = p.snapYOff = (a0.height << 7) - 30 * 128;
             p.angPos = (a0.angle + 4096) & SinCos.MASK;
-            shots.fire(p, inv, 1, true, 0f);
+            gunfire.fire(p, inv, 1, true);
             shots.update();
             al.run(p);
             gore = Math.max(gore, shots.alienShotsActive());
@@ -339,7 +341,7 @@ public final class AlienTest {
                 p.stoodInTop = a1.upperZone;
                 p.yOff = p.snapYOff = (a1.height << 7) - 30 * 128;
                 p.angPos = (a1.angle + 4096) & SinCos.MASK;
-                shots.fire(p, inv, 0, true, 0f);       // Shotgun : hitScan = 1
+                freeAim.fire(p, inv, 0, true);       // Shotgun : hitScan = 1
                 shots.update();
                 al.run(p);
                 scanHit = al.hits > hitsBefore || !a1.alive;
@@ -365,7 +367,7 @@ public final class AlienTest {
                 p.stoodInTop = victim.upperZone;
                 p.yOff = p.snapYOff = (victim.height << 7) - 30 * 128;
                 p.angPos = 6144;                       // vers -x : le tir passe a cote
-                shots.fire(p, inv, 5, true, 0f);        // Rocket Launcher
+                gunfire.fire(p, inv, 5, true);        // Rocket Launcher
                 shots.update();
                 al.run(p);
             }

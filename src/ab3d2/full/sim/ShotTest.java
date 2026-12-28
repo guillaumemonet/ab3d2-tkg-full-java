@@ -1,6 +1,5 @@
 package ab3d2.full.sim;
 import ab3d2.full.Data;
-import ab3d2.full.M68k;
 import ab3d2.full.SinCos;
 import ab3d2.full.defs.Database;
 import ab3d2.full.defs.DatabaseReader;
@@ -83,6 +82,7 @@ public final class ShotTest {
             inv.defaultGame(glf);
             inv.setAmmo(g.shoot().bulletType(), 100);            // de quoi tirer 4 fois au minimum
             Shots shots = new Shots(sim, glf, sinCos, lvl);
+            Gunfire gunfire = new Gunfire(shots);
 
             int ammo0 = inv.ammo(g.shoot().bulletType());
             int shotsFired = 0;
@@ -94,7 +94,7 @@ public final class ShotTest {
                 p.fall();
                 p.control();
                 boolean pressed = shotsFired < 4;      // 4 tirs, puis on relache
-                if (shots.fire(p, inv, gun, pressed, 0f)) {
+                if (gunfire.fire(p, inv, gun, pressed)) {
                     shotsFired++;
                 }
                 int before = countActive(shots);
