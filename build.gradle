@@ -4,7 +4,7 @@ plugins {
 }
 
 group = 'ab3d2'
-version = '0.3.0'
+version = '0.4.0'
 
 java {
     toolchain { languageVersion = JavaLanguageVersion.of(21) }
@@ -740,23 +740,26 @@ tasks.register('packageApp') {
             '',
             "Ce dossier ne contient AUCUNE donnee du jeu : seulement le moteur converti.",
             '',
-            "Au premier lancement, l'ecran de demarrage cherche les disquettes (.adf). Il",
+            "Au premier lancement, l'ecran de demarrage cherche les disquettes (.adf ou .ipf). Il",
             'propose de les importer depuis votre disque ; le jeu ne telecharge rien.',
             "Les donnees sont lues directement sur les disquettes : rien n'est extrait.",
             '',
-            'Vous pouvez aussi copier vos fichiers .adf dans le sous-dossier adf.',
+            'Vous pouvez aussi copier vos fichiers dans le sous-dossier adf.',
             '',
             'Dossiers :',
             '  adf     les disquettes du jeu',
             '  run     vos reglages, vos sauvegardes, et le journal',
             '',
             'Touches :',
-            '  fleches ou ZQSD   marcher          A / E      tourner',
-            '  MAJ + direction   pas de cote      CTRL       courir',
-            '  ESPACE            tirer            ALT+ESPACE sauter',
-            '  C                 s accroupir      F          actionner (ouvre les portes)',
-            '  1 a 9             changer d arme   ECHAP      revenir en arriere',
-            '  F11 ou ALT+ENTREE plein ecran      F12        rendu suivant',
+            '  Z / S             avancer, reculer     Q / D      pas de cote',
+            '  fleches           tourner              SOURIS     tourner, viser, tirer',
+            '  MAJ gauche        courir               CTRL       tirer',
+            '  ESPACE            sauter               C          s accroupir',
+            '  F                 ouvrir les portes    1 a 0      choisir une arme',
+            '  TAB               carte                P          pause',
+            '  ECHAP             revenir en arriere   F12        rendu suivant',
+            '  F11 ou ALT+ENTREE plein ecran',
+            '  Toutes les touches de jeu se changent dans le menu, CONTROL OPTIONS.',
             '',
             'Manettes : stick ou croix pour marcher et tourner, A tirer, B actionner,',
             'X courir, Y arme suivante, LB / RB pas de cote, Select sauter, Start revenir.',
