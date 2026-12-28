@@ -53,32 +53,6 @@ public final class Menus {
                 "        EXIT"));
     }
 
-    // ------------------------------------------------- le choix du niveau
-
-    /** L'item « page suivante » / « menu principal » des deux pages de niveaux. */
-    public static final int LEVEL_NEXT = 8;
-
-    /** {@code mnu_MYLEVELMENU} : les niveaux A a H. */
-    public static MenuDef levelsOne() {
-        return levels("ABCDEFGH", "     NEXT  PAGE");
-    }
-
-    /** {@code mnu_MYLEVELMENU2} : les niveaux I a P. */
-    public static MenuDef levelsTwo() {
-        return levels("IJKLMNOP", "     MAIN  MENU");
-    }
-
-    private static MenuDef levels(String lettres, String dernier) {
-        List<String> l = new ArrayList<>();
-        l.add("");
-        l.add("");
-        for (char c : lettres.toCharArray()) {
-            l.add("      LEVEL  " + c);
-        }
-        l.add(dernier);
-        return new MenuDef(0, 0, 0, 40, SPREAD, 9, l);
-    }
-
     // ------------------------------------------------- les reglages
 
     /** Le rang de la premiere ligne de reglage dans {@link #options()}. */

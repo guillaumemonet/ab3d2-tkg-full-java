@@ -14,21 +14,13 @@ import java.util.List;
  *
  * <p>{@code game_ReadMainMenu} (controlloop.s:353) est une suite de comparaisons sur l'indice
  * choisi, et chacune mene a une page ou a une action. On la porte telle quelle — un aiguillage,
- * pas une table — parce que c'est ainsi qu'on voit tout de suite ce qui manque : l'item QUATRE,
- * {@code GAME CREDITS}, appelle une routine dont le {@code jsr} est COMMENTE dans l'original.
- * Il ne fait rien, et ce rien est fidele.
+ * pas une table.
  *
- * <h2>Les choix du menu ne lancent pas le jeu</h2>
+ * <h2>On ne choisit pas son niveau</h2>
  *
- * <p>Choisir un niveau dans la page des niveaux ne demarre rien : cela ne fait qu'ecrire
- * {@code Game_LevelCounter_w} et revenir au menu principal, ou le nom du niveau choisi s'affiche
- * desormais. Il faut ensuite choisir {@code PLAY GAME}. Deux gestes, et le jeu en a toujours eu
- * deux.
- *
- * <p>La page des niveaux appelle aussi {@code DEFGAME}, qui chargeait une partie par defaut
- * propre a chaque niveau depuis le disque ({@code ab3:levels/level_x/deflev.dat}). Ce fichier
- * n'est pas dans les donnees publiees ; ne pas le lire laisse l'inventaire tel quel, ce qui est
- * le comportement du jeu quand le fichier manque.
+ * <p>Regle de 1996 (exe $441830) : la ligne du nom du niveau n'est qu'une etiquette, et la valider
+ * lance la partie au niveau le plus avance atteint. Les pages de niveaux etaient un ajout de
+ * Rebuilt.
  */
 public final class MenuShell {
 
@@ -43,7 +35,7 @@ public final class MenuShell {
     }
 
     /** Quelle page est ouverte. */
-    private enum Page { MAIN, LEVELS_ONE, LEVELS_TWO, OPTIONS, KEYS_ONE, KEYS_TWO, LOAD, SAVE }
+    private enum Page { CREDITS, MAIN, OPTIONS, KEYS_ONE, KEYS_TWO, LOAD, SAVE }
 
     private final MenuFire fire;
     private final MenuPalette palette;
@@ -65,20 +57,25 @@ public final class MenuShell {
     /** De combien le fondu avance par image : {@code mnu_fadespeed}. */
     private static final int FADE_SPEED = 16;
 
+    /** Dix secondes a cinquante images par seconde. */
+    private static final int CREDITS_FRAMES = 500;
+
+    private int creditsLeft;
+
     /** En attente d'une touche pour l'affecter a une action, ou -1. */
     private int awaitingKey = -1;
 
     public MenuShell(Campaign campaign) {
         this.campaign = campaign;
         this.glf = Data.database();
-        this.fire = new MenuFire(Data.menu("back2.raw"), Data.menu("font16x16.raw2"));
+        this.fire = new MenuFire(Data.menu("back2.raw"), Data.menu("font16x16.raw2"), Data.menuSines());
         this.palette = new MenuPalette(Data.menu("back.pal"), Data.menu("firepal.pal2"),
                 Data.menu("font16x16.pal2"));
         this.menu = new Menu(fire);
         Path racine = Data.saveDir();
         this.options = new Options(racine.resolve("prefs.cfg"));
         this.slots = new SaveSlots(racine.resolve("boot.dat"));
-        openMain();
+        openCredits();
     }
 
     /** Les reglages du joueur, que la partie consulte. */
@@ -128,6 +125,13 @@ public final class MenuShell {
             }
             return;
         }
+        if (page == Page.CREDITS) {
+            fire.frame();
+            if (--creditsLeft == 0 || haut || bas || valider || annuler || rawKey != 0) {
+                openMain();
+            }
+            return;
+        }
         menu.frame(haut, bas, valider, annuler);
         if (menu.state() == Menu.State.CHOSEN) {
             choisir(menu.chosen());
@@ -141,8 +145,6 @@ public final class MenuShell {
     private void choisir(int item) {
         switch (page) {
             case MAIN -> mainMenu(item);
-            case LEVELS_ONE -> levels(item, 0);
-            case LEVELS_TWO -> levels(item, 8);
             case OPTIONS -> optionsMenu(item);
             case KEYS_ONE -> keys(item, Menus.KEYS_ONE.length, Page.KEYS_TWO, 0);
             case KEYS_TWO -> keys(item, Menus.KEYS_TWO.length, Page.MAIN,
@@ -156,12 +158,9 @@ public final class MenuShell {
     /** {@code game_ReadMainMenu}. */
     private void mainMenu(int item) {
         switch (item) {
-            case Menus.MAIN_PLAY -> outcome = Outcome.PLAY;
-            case Menus.MAIN_LEVEL -> open(Page.LEVELS_ONE, Menus.levelsOne());
+            case Menus.MAIN_PLAY, Menus.MAIN_LEVEL -> outcome = Outcome.PLAY;
             case Menus.MAIN_CONTROLS -> open(Page.KEYS_ONE, Menus.keysOne());
-            // GAME CREDITS : « ;jsr mnu_viewcredz » est COMMENTE dans l'original. Le jeu
-            // rouvre simplement le menu principal, et c'est tout ce qu'il fait.
-            case Menus.MAIN_CREDITS -> openMain();
+            case Menus.MAIN_CREDITS -> openCredits();
             case Menus.MAIN_LOAD -> open(Page.LOAD, Menus.load(labels(1, Menus.SLOTS)));
             case Menus.MAIN_SAVE -> open(Page.SAVE, Menus.save(labels(1, Menus.SLOTS)));
             case Menus.MAIN_OPTIONS -> openOptions();
@@ -169,20 +168,6 @@ public final class MenuShell {
             // 1 PLAYER mene au menu a deux joueurs, qui n'est pas porte : on reste ici.
             default -> openMain();
         }
-    }
-
-    /** {@code levelMenu} / {@code levelMenu2}. */
-    private void levels(int item, int decalage) {
-        if (item == Menus.LEVEL_NEXT) {
-            if (decalage == 0) {
-                open(Page.LEVELS_TWO, Menus.levelsTwo());
-            } else {
-                openMain();
-            }
-            return;
-        }
-        campaign.goTo(decalage + item);                // move d0,Game_LevelCounter_w
-        openMain();
     }
 
     /** {@code customOptions} : chaque item retourne sa bascule, le dernier ramene. */
@@ -239,6 +224,14 @@ public final class MenuShell {
     }
 
     // ------------------------------------------------- l'ouverture des pages
+
+    /** Les credits : au lancement et depuis le menu, jusqu'a une touche ou dix secondes. */
+    private void openCredits() {
+        page = Page.CREDITS;
+        creditsLeft = CREDITS_FRAMES;
+        fire.clearText();
+        fire.putCredits(Data.menu("credits_only.raw"));
+    }
 
     private void openMain() {
         MenuDef d = Menus.main();

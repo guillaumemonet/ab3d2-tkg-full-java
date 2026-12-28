@@ -191,7 +191,7 @@ public final class ShootCheck {
         int viseeY = c.get("targetHeight").getAsInt() * 128;
         float pente = dist == 0 ? 0f : (oeil - viseeY) / (128f * dist);
 
-        Inventory inv = new Inventory(Database.MAX_INVENTORY);
+        Inventory inv = new Inventory();
         for (int b = 0; b < 20; b++) {
             inv.setAmmo(b, 999);
         }

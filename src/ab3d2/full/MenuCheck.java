@@ -45,7 +45,7 @@ public final class MenuCheck {
         }
         Base64.Decoder d = Base64.getDecoder();
 
-        MenuFire feu = new MenuFire(Data.menu("back2.raw"), Data.menu("font16x16.raw2"));
+        MenuFire feu = new MenuFire(Data.menu("back2.raw"), Data.menu("font16x16.raw2"), Data.menuSines());
 
         comparer("la source de bruit", d.decode(racine.get("noise").getAsString()), feu.noise());
         comparer("le fond dedouble", d.decode(racine.get("background").getAsString()),

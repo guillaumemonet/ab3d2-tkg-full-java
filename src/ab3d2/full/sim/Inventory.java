@@ -5,79 +5,30 @@ import ab3d2.full.defs.Database;
 import java.util.List;
 
 /**
- * Inventaire du joueur : port de {@code Game_CheckInventoryLimits} et {@code Game_AddToInventory}
- * (c/GameC.java:46-125).
+ * Ce que le joueur porte.
  *
- * <p>Deux tableaux de mots, indexés comme dans le jeu : 22 CONSOMMABLES (santé, carburant du
- * jetpack, puis une munition par type de projectile) et 12 ITEMS (armes, jetpack...). Un objet
- * ramassable porte les mêmes tableaux ({@code ammoGive} / {@code gunGive} de sa définition) ; les
- * plafonds viennent de {@code game_ModProps.gmp_MaxInventory} (santé 10000, carburant 250,
- * munitions 10000).
+ * <p>Deux tableaux : 22 consommables (sante, carburant du jetpack, puis une munition par type de
+ * projectile) et 12 objets (bouclier, jetpack, dix armes). Une chose a ramasser porte les memes
+ * tableaux dans sa definition.
+ *
+ * <p>Regle de 1996 (exe $4145a4) : tout se ramasse, sans plafond ni refus. Les limites et le
+ * message « je ne peux pas en porter plus » sont des ajouts de Rebuilt.
  */
 public final class Inventory {
 
     public static final int NUM_CONSUMABLES = 22;
     public static final int NUM_ITEMS = 12;
-    /** InvIT_JetPack_w : les boucles du jeu démarrent à ce décalage dans les items. */
-    private static final int ITEM_START = 1;
 
     public final int[] consumables = new int[NUM_CONSUMABLES];
     public final int[] items = new int[NUM_ITEMS];
-    private final int[] limits = new int[NUM_CONSUMABLES];
-
-    public Inventory(List<Integer> maxInventory) {
-        for (int i = 0; i < NUM_CONSUMABLES && maxInventory != null && i < maxInventory.size(); i++) {
-            limits[i] = maxInventory.get(i);
-        }
-    }
-
-    /**
-     * Game_CheckInventoryLimits (c/GameC.java) : vrai si l'objet apporte au moins quelque chose.
-     * En SOLO, tout item donné suffit ; un consommable ne compte que si le joueur n'est pas déjà
-     * au plafond.
-     *
-     * <p>Et surtout, la DERNIÈRE ligne du C : {@code return givesAnything ? FALSE : TRUE} — un
-     * objet qui ne donne RIEN DU TOUT est toujours ramassable. C'est ce qui fait marcher les
-     * marqueurs narratifs du jeu (définition 0, sans nom, posés devant les portes scellées) :
-     * on les « ramasse » et leur texte s'affiche.
-     */
-    public boolean canCollect(List<Integer> give, List<Integer> giveItems, int debordement) {
-        int givesAnything = 0;
-        for (int n = ITEM_START; n < ITEM_START + NUM_ITEMS; n++) {
-            // La boucle du C part du JETPACK et compte douze fois : son dernier tour lit donc
-            // un mot AU-DELA de la table. Pour la derniere definition d'objet ce mot tombe
-            // dans les animations de monstres et n'est pas nul.
-            int donne = n < NUM_ITEMS ? at(giveItems, n) : debordement;
-            if (donne != 0) {
-                return true;                           // solo : un item donné suffit
-            }
-            givesAnything |= donne;
-        }
-        for (int n = 0; n < NUM_CONSUMABLES; n++) {
-            givesAnything += at(give, n);
-            if (at(give, n) > 0 && consumables[n] < limits[n]) {
-                return true;
-            }
-        }
-        return givesAnything == 0;
-    }
-
-    /** Game_AddToInventory : items en OU logique, consommables ajoutés puis bornés au plafond. */
+    /** Ramasse une chose : les consommables s'ajoutent, les objets s'acquierent. */
     public void add(List<Integer> give, List<Integer> giveItems) {
-        for (int n = ITEM_START; n < ITEM_START + NUM_ITEMS; n++) {
-            if (n < NUM_ITEMS) {
-                items[n] |= at(giveItems, n);
-            }
-        }
         for (int n = 0; n < NUM_CONSUMABLES; n++) {
-            consumables[n] = addSaturated(consumables[n], at(give, n), limits[n]);
+            consumables[n] = (short) (consumables[n] + at(give, n));
         }
-    }
-
-    /** addSaturated (GameC) : somme bornée au plafond, sans dépasser. */
-    private static int addSaturated(int value, int add, int limit) {
-        int sum = value + add;
-        return sum > limit ? limit : sum;
+        for (int n = 0; n < NUM_ITEMS; n++) {
+            items[n] |= at(giveItems, n);
+        }
     }
 
     private static int at(List<Integer> l, int i) {

@@ -219,7 +219,7 @@ public final class ObjectRuntime {
             }
             pvs[z.id()] = v;
         }
-        this.inventory = new Inventory(Database.MAX_INVENTORY);
+        this.inventory = new Inventory();
         int rank = -1;
         for (Level.Entity o : data.entities()) {
             rank++;
@@ -368,7 +368,8 @@ public final class ObjectRuntime {
         }
         t.worry &= 0x80;                               // and.b #$80,ShotT_Worry_b(a0)
         animate(t, def, false);
-        if (collide(player, t, def) && collect(t, def)) {
+        if (collide(player, t, def)) {
+            collect(t, def);
             t.zone = -1;                               // ObjT_ZoneID_w = -1 : retire du niveau
             collectedThisFrame.add(t);
         }
@@ -562,23 +563,7 @@ public final class ObjectRuntime {
     }
 
     /** Plr1_CollectItem (newaliencontrol.s:600). */
-    private boolean collect(Thing t, Database.ObjectDef def) {
-        if (t.entity.unlocks() == 0
-                && !inventory.canCollect(def.ammoGive(), def.gunGive(), def.gunGiveOverrun())) {
-            // Le refus a un COMPTEUR, et ce compteur vit dans l'enregistrement de la chose —
-            // chacune a donc le sien. Le jeu ne redit « je ne peux pas en porter plus » qu'une
-            // fois sur deux cents tentatives, faute de quoi marcher sur une trousse de soins
-            // pleine noierait le bandeau de messages. C'est le MEME mot que le compteur
-            // d'activation : une chose ne peut pas etre les deux a la fois.
-            if ((short) t.activeTimer <= 0) {          // tst.w EntT_Timer2_w ; bgt .skip
-                if (messages != null) {                // Game_CantCollectItemText_vb
-                    messages.push("I can't carry any more of these just now.");
-                }
-                t.activeTimer = 200;                   // move.w #200,EntT_Timer2_w
-            }
-            t.activeTimer = M68k.setw(t.activeTimer, t.activeTimer - 1); // sub.w #1
-            return false;                              // plein : la chose reste au sol
-        }
+    private void collect(Thing t, Database.ObjectDef def) {
         inventory.add(def.ammoGive(), def.gunGive());
         if (sfx != null) {                             // ODefT_SFX_w (newaliencontrol.s:705)
             // volume 80, identifiant = le POINT de la chose.
@@ -594,6 +579,5 @@ public final class ObjectRuntime {
                 messages.push(def.name());
             }
         }
-        return true;
     }
 }

@@ -242,7 +242,7 @@ public final class AlienTest {
         shots.setPlayer(p);
         al.setFire(shots::fireAtPlayer);
         al.shots = shots;                              // SHOOTPLAYER1 : l'impact des tirs rates
-        Inventory inv = new Inventory(Database.MAX_INVENTORY);
+        Inventory inv = new Inventory();
         inv.defaultGame(glf);
         int reacted = 0;
         int alienShots = 0;

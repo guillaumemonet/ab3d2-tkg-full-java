@@ -618,26 +618,22 @@ public final class PlayerSim {
     }
 
     /**
-     * floorDamage (Hires.java:4283) : un sol toxique (ou un liquide) ronge le joueur une frame
-     * sur cent, tant qu'il y a les pieds dedans. Renvoie les degats infliges.
+     * Le type de sol du secteur ronge le joueur une image sur cent, qu'il le touche ou non : c'est
+     * la regle de 1996 (exe $43ae8c), Rebuilt exigeait le contact.
      */
-    public int floorDamage() {
-        if (--timeToDamage > 0) {                      // sub.w #1,timetodamage ; bgt .skip_damage
-            return 0;
+    public void floorDamage() {
+        if (--timeToDamage > 0) {
+            return;
         }
-        timeToDamage = 100;                            // move.w #100,timetodamage
+        timeToDamage = 100;
         if (zone < 0 || zone >= lvl.zones.length) {
-            return 0;
+            return;
         }
         LevelSim.Zone z = lvl.zones[zone];
-        int d0 = stoodInTop ? z.upperFloorNoise : z.floorNoise;
-        boolean apply = z.water < snapYOff || snapTYOff <= snapYOff; // liquide, ou pose au sol
-        if (!apply) {
-            return 0;
+        int sol = stoodInTop ? z.upperFloorNoise : z.floorNoise;
+        if (sol >= 0 && sol < floorDamage.length) {
+            damageTaken = (damageTaken + floorDamage[sol]) & 0xFF;
         }
-        int dmg = d0 >= 0 && d0 < floorDamage.length ? floorDamage[d0] : 0;
-        damageTaken = (damageTaken + dmg) & 0xFF;      // add.b d0,EntT_DamageTaken_b
-        return dmg;
     }
 
     /** Y de l'oeil en unites jME (8192 unites = 1 m, axe inverse). */

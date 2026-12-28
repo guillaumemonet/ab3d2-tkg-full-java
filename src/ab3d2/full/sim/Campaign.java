@@ -62,7 +62,7 @@ public final class Campaign {
 
     public Campaign(Database glf) {
         this.glf = glf;
-        this.party = new Inventory(Database.MAX_INVENTORY);
+        this.party = new Inventory();
         // DEFAULTGAME (controlloop.s:143) : deux cents de sante, le fusil, vingt cartouches.
         party.defaultGame(glf);
     }

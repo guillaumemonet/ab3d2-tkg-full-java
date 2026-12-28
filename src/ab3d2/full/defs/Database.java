@@ -33,19 +33,6 @@ public record Database(
         int player1Graphic,
         int player2Graphic) {
 
-    /**
-     * Les plafonds de l'inventaire, case par case.
-     *
-     * <p>Ils ne viennent PAS du fichier : {@code game_LoadModProperties} les ecrit en dur au
-     * demarrage, et sans cet appel la table resterait a zero -- aucun ramassage ne donnerait
-     * quoi que ce soit. D'ou leur place ici, en constantes.
-     *
-     * <p>Tout est plafonne a dix mille, sauf le carburant du jetpack.
-     */
-    public static final List<Integer> MAX_INVENTORY = List.of(
-            10000, 250, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000,
-            10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000);
-
     /** La definition d'objet de rang {@code i}, ou {@code null} s'il n'y en a pas. */
     public ObjectDef object(int i) {
         return i >= 0 && i < objects.size() ? objects.get(i) : null;
@@ -139,14 +126,6 @@ public record Database(
      *
      * @param ammoGive ce que son ramassage ajoute aux consommables, case par case
      * @param gunGive  ce que son ramassage ajoute aux objets d'inventaire — armes, jetpack
-     * @param gunGiveOverrun le mot qui SUIT la table des armes donnees, et que le test
-     *                 d'inventaire lit pour de bon. {@code Game_CheckInventoryLimits} boucle
-     *                 douze fois a partir du JETPACK, qui est le deuxieme des douze : la
-     *                 derniere tour lit donc un mot au-dela. Pour les vingt-neuf premieres
-     *                 definitions c'est le bouclier de la suivante, toujours nul ; pour la
-     *                 trentieme c'est le premier mot des ANIMATIONS DE MONSTRES, qui ne l'est
-     *                 pas — et c'est pourquoi la derniere chose ramassable du jeu se ramasse
-     *                 toujours, inventaire plein ou non
      */
     public record ObjectDef(
             int index,
@@ -162,7 +141,6 @@ public record Database(
             int sfx,
             List<Integer> ammoGive,
             List<Integer> gunGive,
-            int gunGiveOverrun,
             List<AnimStep> idleAnim,
             List<AnimStep> activeAnim) {
 

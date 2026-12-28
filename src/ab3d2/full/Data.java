@@ -361,6 +361,13 @@ public final class Data {
         return MENU.computeIfAbsent(nom, k -> incbin("menu", k));
     }
 
+    /** Le sinus qui promene les etincelles du menu : un tour en 512 pas, d'amplitude 1023. */
+    public static short[] menuSines() {
+        short[] t = new short[512];
+        java.nio.ByteBuffer.wrap(menu("sines")).asShortBuffer().get(t);
+        return t;
+    }
+
     /**
      * LE TEXTE QUI OUVRE LES NIVEAUX, ou {@code null} s'il manque.
      *

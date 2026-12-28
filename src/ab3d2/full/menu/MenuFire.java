@@ -39,15 +39,9 @@ package ab3d2.full.menu;
  * c'est l'oracle {@code menuCheck} qui fige ce choix. Cela ne deplace que la fenetre de bruit
  * lue : la logique du feu, elle, est exacte.
  *
- * <h2>Ce qui n'est pas porte</h2>
+ * <h2>Les etincelles</h2>
  *
- * <p>{@code mnu_plot} seme cinquante etincelles de Lissajous dans les plans de feu. Le portage
- * litteral l'a essaye puis retire, et la raison vaut d'etre connue : le blit logiciel ne
- * REFROIDIT pas comme le materiel. Une source fixe reste bornee, mais une source mobile laisse
- * derriere elle une colonne qui monte jusqu'en haut, et l'ecran se remplit en quelques
- * secondes. Deux corrections ont ete tentees — un bruit dynamique, un masque de densite — et
- * toutes deux ont echoue. Les rallumer demande de reproduire d'abord la statistique du bruit
- * materiel, ce qui est un autre sujet.
+ * <p>Cinquante points courent sur des figures de Lissajous et allument le feu sur leur passage.
  */
 public final class MenuFire {
 
@@ -100,6 +94,14 @@ public final class MenuFire {
         5 * PLANESIZE + SPEED * ROWSIZE,
     };
 
+    /** Les cinquante etincelles, et les quatre phases de chacune (deux en X, deux en Y). */
+    private static final int SPARKS = 50;
+    private static final int PHASES = 4;
+    private final int[] phases = new int[SPARKS * PHASES];
+
+    /** Un tour de sinus en 512 pas, d'amplitude 1023. */
+    private final short[] sines;
+
     private int rnd;
     private int rndPtr;
     private int count;
@@ -113,9 +115,11 @@ public final class MenuFire {
     /**
      * @param background {@code menu/back2.raw}, deux plans de 320 sur 256
      * @param font       {@code menu/font16x16.raw2}, trois plans de 320 sur 176
+     * @param sines      le sinus des etincelles
      */
-    public MenuFire(byte[] background, byte[] font) {
+    public MenuFire(byte[] background, byte[] font, short[] sines) {
         this.font = font;
+        this.sines = sines;
         // mnu_init : le fond est ecrit DEUX FOIS, l'un sous l'autre.
         for (int i = 0; i < PLANESIZE; i++) {
             byte p0 = background[i];
@@ -191,6 +195,30 @@ public final class MenuFire {
         counter++;                                         // main_counter++
         screenPos = (screenPos + 1) & 0xFFFF;              // mnu_movescreen
         doFire();                                          // mnu_dofire
+        sparks();
+    }
+
+    /**
+     * Allume chaque etincelle dans les trois plans du feu, puis avance ses phases : de deux a cinq
+     * pas chacune, une allure propre tiree de la table des sinus elle-meme.
+     */
+    private void sparks() {
+        for (int i = 0; i < phases.length; i += PHASES) {
+            int x = (sine(phases[i]) + sine(phases[i + 2]) >> 4) + WIDTH / 2;
+            int y = (sine(phases[i + 1]) + sine(phases[i + 3]) >> 4) + HEIGHT / 2;
+            int at = y * ROWSIZE + (x >> 3);
+            for (int plan = 0; plan < 3; plan++) {
+                more[plan * PLANESIZE + at] |= (byte) (0x80 >> (x & 7));
+            }
+            for (int k = i; k < i + PHASES; k++) {
+                phases[k] += (sines[k] & 3) + 2;
+            }
+        }
+    }
+
+    /** Le sinus d'une phase, qui compte en demi-pas de table. */
+    private int sine(int phase) {
+        return sines[phase >> 1 & sines.length - 1];
     }
 
     /** Quelle ligne du fond se trouve en haut de l'ecran. */

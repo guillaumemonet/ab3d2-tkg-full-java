@@ -211,7 +211,7 @@ public final class MoveTest {
         Database glf = Data.database();
         LevelSim sim = LevelSim.of(lvl);
         PlayerSim p = new PlayerSim(sim, lvl, Data.sinCos());
-        Inventory inv = new Inventory(glf == null ? null : Database.MAX_INVENTORY);
+        Inventory inv = new Inventory();
         p.inventory = inv;
         inv.consumables[0] = 200;
 

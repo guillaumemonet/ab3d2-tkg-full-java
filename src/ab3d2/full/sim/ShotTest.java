@@ -79,7 +79,7 @@ public final class ShotTest {
             Anims anims = new Anims(sim, lvl);
             anims.run();
             p.look(quarter * 2048);
-            Inventory inv = new Inventory(Database.MAX_INVENTORY);
+            Inventory inv = new Inventory();
             inv.defaultGame(glf);
             inv.setAmmo(g.shoot().bulletType(), 100);            // de quoi tirer 4 fois au minimum
             Shots shots = new Shots(sim, glf, sinCos, lvl);
