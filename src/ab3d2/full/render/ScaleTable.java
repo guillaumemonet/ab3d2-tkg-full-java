@@ -15,8 +15,7 @@ package ab3d2.full.render;
  *   <li>un decalage de depart, obtenu en prenant la moitie du rapport, en lui otant deux mille
  *       cinq cent soixante, puis en le multipliant par le pas. Deux mille cinq cent soixante,
  *       c'est quarante fois soixante-quatre — la demi-largeur de l'ecran en quarts de pixel.
- *       Cette valeur recentre donc le plaquage sur le milieu de l'ecran, et le jeu s'en sert
- *       pour les sols et les murs degrades.</li>
+ *       Cette valeur recentre donc le plaquage sur le milieu de l'ecran.</li>
  * </ul>
  *
  * <p>La table se remplit pour des diviseurs de un a huit mille cent quatre-vingt-douze, mais
@@ -47,12 +46,9 @@ public final class ScaleTable {
 
     public ScaleTable() {
         for (int i = 0; i < SIZE; i++) {
-            int divisor = i + 1;                       // moveq #1,d0 ; addq #1,d0 a chaque tour
-            int ratio = RATIO / divisor;               // divs.l d0,d2
-            int pas = (int) (STEP / ratio);            // divs.l d2,d3
-            step[i] = pas;
-            int moitie = (ratio >> 1) - HALF_SCREEN;   // asr.l #1,d2 ; sub.l #40*64,d2
-            start[i] = (moitie * pas) >> 6;            // muls.l d3,d2 ; asr.l #6,d2
+            int ratio = RATIO / (i + 1);
+            step[i] = (int) (STEP / ratio);
+            start[i] = (((ratio >> 1) - HALF_SCREEN) * step[i]) >> 6;
         }
     }
 

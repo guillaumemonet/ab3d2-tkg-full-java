@@ -2,8 +2,6 @@ package ab3d2.full.render;
 
 import ab3d2.full.level.Level;
 
-import static ab3d2.full.M68k.s16;
-
 /**
  * La boucle maitresse : ce qu'il faut dessiner, dans quel ordre, et entre quelles bornes.
  *
@@ -28,48 +26,21 @@ import static ab3d2.full.M68k.s16;
  * <p>Un secteur peut avoir deux etages, et l'ordre entre eux depend d'ou se tient le joueur :
  * sous le plafond du bas, on commence par le bas ; au-dessus, par le haut. Les deux moities ont
  * leur propre habillage, leur propre luminosite, et leur propre rangee dans la table des
- * luminosites de sommets — un mot double plus loin pour l'etage haut.
+ * luminosites de sommets.
  *
- * <h2>Une bizarrerie fidelement gardee</h2>
+ * <h2>Une bizarrerie gardee</h2>
  *
  * <p>Les quatre bornes qui encadrent le plan d'eau ne se posent QUE sur l'etage du bas, parce
  * que l'etage du haut n'a pas d'eau. Mais quand le haut se dessine EN PREMIER, il les trouve
  * telles que le secteur precedent les a laissees. Une commande d'objets « avant l'eau » ou
  * « apres l'eau » a l'etage haut se range donc d'apres un plan d'eau qui n'est pas le sien.
- * Ce n'est pas une faute du portage : l'original fait exactement cela, et {@link Pass} porte
- * ces bornes telles qu'elles sont au moment du passage. Supprimer cette bizarrerie se voit :
- * c'est l'une des mutations du corpus, et elle mord.
- *
- * <h2>Ce que le corpus ne separe pas</h2>
- *
- * <p>Neuf cent soixante poses, quarante et un mille cinq cent quatre commandes, aucun ecart.
- * Sur vingt mutations, dix-sept mordent. Les trois autres se mesurent plutot qu'elles ne
- * s'excusent :
- *
- * <ul>
- *   <li>prendre le secteur du JOUEUR pour racine, au lieu du premier de la liste de
- *       visibilite. Sur les deux mille trois cent quatre-vingt-cinq secteurs des seize
- *       niveaux, la premiere entree de cette liste est TOUJOURS le secteur lui-meme, et
- *       aucune liste n'est vide. Les deux formes coincident donc partout ; on garde celle de
- *       l'original, qui ne suppose rien ;</li>
- *   <li>donner a l'etage haut la luminosite de l'etage bas. Les deux sont egales pour les
- *       deux mille trois cent quatre-vingt-cinq secteurs — mais seulement parce que le releve
- *       est pris sur un niveau qui vient d'etre charge, avant qu'aucune lumiere n'ait bouge.
- *       Celle-la n'est pas demontree inobservable : elle est hors de portee d'un oracle
- *       statique, et le dira des que l'eclairage animé sera du voyage ;</li>
- *   <li>traiter une commande inconnue comme un pan. Les seize niveaux comptent treize mille
- *       neuf cent trente-deux commandes et pas une seule inconnue. La tolerance est fidele a
- *       l'original, et ne sert jamais.</li>
- * </ul>
+ * Ce n'est pas une faute : le jeu fait exactement cela, et {@link Pass} porte ces bornes telles
+ * qu'elles sont au moment du passage.
  */
 public final class Scene {
 
     /**
      * Ce qu'un passage de secteur fixe, et que chaque commande retrouve.
-     *
-     * <p>Toutes ces valeurs sont des variables globales dans l'original — elles y sont posees
-     * avant d'appeler le dessin et relues par lui. Les reunir en un objet immuable dit la meme
-     * chose sans la memoire plate, et rend visible ce dont chaque commande depend vraiment.
      *
      * @param zone              le secteur en cours
      * @param upper             son etage haut, plutot que son etage bas
@@ -92,15 +63,14 @@ public final class Scene {
         /**
          * Le decalage de l'etage dans la table des luminosites de sommets.
          *
-         * <p>Chaque point de bord y a quatre mots : sol et plafond de l'etage bas, puis sol et
-         * plafond de l'etage haut. L'original ne change pas d'index mais de POINTEUR, en
-         * ajoutant quatre octets pour l'etage haut ; c'est le meme deux.
+         * <p>Chaque point de bord y a quatre valeurs : sol et plafond de l'etage bas, puis sol
+         * et plafond de l'etage haut.
          */
         public int brightSlot() {
             return upper ? 2 : 0;
         }
 
-        /** Le haut et le bas que prend une commande d'objets, selon son moment. */
+        /** Le haut que prend une commande d'objets, selon son moment. */
         public int objectsTop(Level.Objects.Moment moment) {
             return switch (moment) {
                 case BEFORE_WATER -> beforeWaterTop;
@@ -122,11 +92,7 @@ public final class Scene {
     /**
      * Qui dessine, quand la boucle a decide quoi.
      *
-     * <p>La separation n'est pas une commodite : elle dit exactement ou passe la frontiere du
-     * portage. La boucle est fidele de bout en bout ; ce qu'elle appelle l'est aussi, mais
-     * toutes les voies ne sont pas encore ouvertes — les modeles vectoriels, les sprites
-     * eclaires et le miroitement manquent encore. Un peintre qui se contente de NOTER ce qu'on
-     * lui demande eprouve donc la boucle seule, sans attendre le reste.
+     * <p>Un peintre qui se contente de NOTER ce qu'on lui demande eprouve la boucle seule.
      */
     public interface Painter {
 
@@ -163,20 +129,20 @@ public final class Scene {
             return;
         }
         // Le secteur RACINE est celui de la premiere entree de la liste, et non celui du
-        // joueur : c'est ce que lit l'original, et les deux ne se confondent pas toujours.
+        // joueur.
         int root = from.visible().get(0).zone();
 
         int[] ordre = order.order();
-        for (int i = ordre.length - 1; i >= 0; i--) {   // .subroomloop, a rebours
+        for (int i = ordre.length - 1; i >= 0; i--) {
             int zoneId = ordre[i];
             if (!edges.draws(zoneId)) {
-                continue;                              // ZoneT_Unused_w nul : rien de visible
+                continue;                              // rien de visible
             }
             int startLeft = edges.startLeft(zoneId);
             int startRight = edges.startRight(zoneId, view);
             Level.Zone zone = level.zones().get(zoneId);
 
-            // .finditit : toutes les entrees de la liste qui parlent de ce secteur, et pas
+            // Toutes les entrees de la liste qui parlent de ce secteur, et pas
             // seulement la premiere — un secteur vu par deux ouvertures se dessine deux fois.
             for (Level.Visible v : from.visible()) {
                 if (v.zone() != zoneId) {
@@ -184,10 +150,10 @@ public final class Scene {
                 }
                 clip.narrow(level, view, v.clip(), startLeft, startRight);
                 if (!clip.visible()) {
-                    continue;                          // .skip_not_visible
+                    continue;
                 }
-                boolean rootZone = v.zone() == root;   // seq Draw_InRootZone_b
-                if (playerY < hauteurs.ceiling(zoneId)) { // cmp.l Zone_SplitHeight_l,d0 ; blt
+                boolean rootZone = zoneId == root;
+                if (playerY < hauteurs.ceiling(zoneId)) {
                     lowerFirst(zone, hauteurs, lights, playerY, rootZone, painter);
                 } else {
                     upperFirst(zone, hauteurs, lights, playerY, rootZone, painter);
@@ -196,20 +162,19 @@ public final class Scene {
         }
     }
 
-    /** .lower_zone_first — l'etage bas d'abord : le joueur est sous le plafond du bas. */
+    /** L'etage bas d'abord : le joueur est sous le plafond du bas. */
     private void lowerFirst(Level.Zone zone, Heights hauteurs, Lights lights, int playerY,
             boolean rootZone, Painter painter) {
         lower(zone, hauteurs, lights, playerY, rootZone, painter);
-        if (!zone.hasUpperGraphics()) {
-            return;                                    // .noupperroom2
+        if (zone.hasUpperGraphics()) {
+            upper(zone, hauteurs, lights, rootZone, painter);
         }
-        upper(zone, hauteurs, lights, rootZone, painter);
     }
 
-    /** .ready_upper — l'etage haut d'abord, s'il existe, puis le bas de toute facon. */
+    /** L'etage haut d'abord, s'il existe, puis le bas de toute facon. */
     private void upperFirst(Level.Zone zone, Heights hauteurs, Lights lights, int playerY,
             boolean rootZone, Painter painter) {
-        if (zone.hasUpperGraphics()) {                 // .lower_zone_only si non
+        if (zone.hasUpperGraphics()) {
             upper(zone, hauteurs, lights, rootZone, painter);
         }
         lower(zone, hauteurs, lights, playerY, rootZone, painter);
@@ -237,7 +202,7 @@ public final class Scene {
         int top = hauteurs.ceiling(zone.id());
         int bottom = hauteurs.floor(zone.id());
         int water = hauteurs.water(zone.id());
-        if (water >= playerY) {                        // cmp.l Plr_YOff_l,d2 ; blt
+        if (water >= playerY) {
             // Le joueur est AU-DESSUS de l'eau : ce qui vient avant, c'est le volume immerge.
             beforeWaterTop = water;
             beforeWaterBottom = bottom;
@@ -261,7 +226,7 @@ public final class Scene {
     private int afterWaterTop;
     private int afterWaterBottom;
 
-    /** draw_RenderCurrentZone — la suite de commandes d'un etage, dans l'ordre du fichier. */
+    /** La suite de commandes d'un etage, dans l'ordre du fichier. */
     private void render(Level.Graphics graphics, Pass pass, Painter painter) {
         if (graphics == null) {
             return;
@@ -276,7 +241,7 @@ public final class Scene {
             } else if (commande instanceof Level.Sky sky) {
                 painter.sky(pass, sky);
             }
-            // Level.Unknown : l'original passe au mot suivant sans se plaindre.
+            // Une commande inconnue est ignoree, comme dans le jeu.
         }
     }
 
@@ -299,18 +264,13 @@ public final class Scene {
         int zone = (champ & 8) != 0 ? wall.otherZone() : pass.zone();
         int slot = (champ & 7) + pass.brightSlot();
         int point = droit ? wall.rightSlot() : wall.leftSlot();
-        int v = s16(lights.pointBright(zone, point, slot));
-        if (v < 0) {
-            v = -v;                                    // neg.w d0
-        }
-        return s16(v + wall.brightOffset());
+        return Math.abs(lights.pointBright(zone, point, slot)) + wall.brightOffset();
     }
 
     /**
      * Ou une surface horizontale lit les luminosites de ses sommets.
      *
-     * <p>C'est l'arithmetique de pointeur de l'original, ramenee a un rang de mot : le secteur
-     * d'abord, puis un mot pour un plafond, puis deux pour l'etage haut.
+     * <p>Le secteur d'abord, puis un rang pour un plafond, puis deux pour l'etage haut.
      */
     public static int flatBrightsAt(Pass pass, Level.Flat flat) {
         return pass.zone() * Lights.POINTS * Lights.SLOTS

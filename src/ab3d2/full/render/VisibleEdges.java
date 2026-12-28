@@ -3,7 +3,7 @@ package ab3d2.full.render;
 import ab3d2.full.SinCos;
 import ab3d2.full.level.Level;
 
-import static ab3d2.full.M68k.s16;
+import java.util.Arrays;
 
 /**
  * Ce que le joueur voit vraiment d'ou il se tient.
@@ -105,10 +105,7 @@ public final class VisibleEdges {
     /**
      * Vrai si ce secteur doit etre dessine.
      *
-     * <p>Le jeu range cette reponse dans le secteur lui-meme et ne la remet pas a zero pour
-     * ceux qu'il n'a pas examines ; ici tout est remis a plat a chaque image. Cela ne fait
-     * aucune difference : le rendu ne parcourt que des secteurs de la liste de visibilite, et
-     * ils y recoivent tous une reponse fraiche.
+     * <p>Tout est remis a plat a chaque image.
      */
     public boolean draws(int zoneId) {
         return zoneId >= 0 && zoneId < zones.length && zones[zoneId] != 0;
@@ -127,7 +124,7 @@ public final class VisibleEdges {
     /**
      * Trie les ouvertures du secteur ou se tient le joueur, et reunit ce qu'elles donnent.
      *
-     * @param angle     l'orientation du regard, en deplacement d'octets dans la table de sinus
+     * @param angle     l'orientation du regard, sur un tour de 8192
      * @param doorState l'etat des portes : un bit par porte, arme quand elle n'est pas fermee
      */
     public void update(Level level, EdgePvs pvs, int from, int playerX, int playerZ, int angle,
@@ -135,17 +132,17 @@ public final class VisibleEdges {
         this.zone = from;
 
         // Le coin du regard : la perpendiculaire a la vue, puis ses deux bords.
-        int perpX = s16(-sinCos.cos(angle));
-        int perpZ = s16(sinCos.sin(angle));
-        int left = s16(angle - FIELD_OF_VIEW / 2);
+        int perpX = -sinCos.cos(angle);
+        int perpZ = sinCos.sin(angle);
+        int left = angle - FIELD_OF_VIEW / 2;
         int leftX = sinCos.sin(left);
         int leftZ = sinCos.cos(left);
-        int right = s16(left + FIELD_OF_VIEW);
+        int right = left + FIELD_OF_VIEW;
         int rightX = sinCos.sin(right);
         int rightZ = sinCos.cos(right);
 
-        int viewX = s16(playerX);
-        int viewZ = s16(playerZ);
+        int viewX = (short) playerX;
+        int viewZ = (short) playerZ;
 
         var openings = pvs.openings(from);
         int listSize = pvs.listSize(from);
@@ -176,9 +173,8 @@ public final class VisibleEdges {
                     edge.x(), edge.z());
             int end = INSIDE;
             if (start != INSIDE) {
-                // Le bout de l'arete est range dans un MOT par le code d'origine.
                 end = corner(viewX, viewZ, perpX, perpZ, leftX, leftZ, rightX, rightZ,
-                        s16(edge.x() + edge.dx()), s16(edge.z() + edge.dz()));
+                        (short) (edge.x() + edge.dx()), (short) (edge.z() + edge.dz()));
                 if (end != INSIDE) {
                     // Ni l'un ni l'autre bout n'est dans le coin : reste le cas de l'ouverture
                     // qui le traverse, un bout debordant a gauche et l'autre a droite.
@@ -200,7 +196,7 @@ public final class VisibleEdges {
 
         // La reponse, rangee par secteur. Le rang zero garde sa valeur pleine : le secteur ou
         // l'on se tient se dessine toujours.
-        java.util.Arrays.fill(zones, 0);
+        Arrays.fill(zones, 0);
         int[] list = pvs.potentiallyVisible(from);
         for (int i = 0; i < listSize; i++) {
             zones[list[i]] = slots[i];

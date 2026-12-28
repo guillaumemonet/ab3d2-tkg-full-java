@@ -5,8 +5,6 @@ import ab3d2.full.level.Level;
 import java.util.ArrayList;
 import java.util.List;
 
-import static ab3d2.full.M68k.s16;
-
 /**
  * Qui se voit depuis ou, et <b>par quelle ouverture</b>.
  *
@@ -44,7 +42,7 @@ public final class EdgePvs {
     /** Atteint sans condition. */
     public static final int SEEN = 128;
 
-    /** Au-dela, le chargeur d'origine renonce et laisse le secteur sans donnees. */
+    /** Au-dela, le jeu renonce et laisse le secteur sans donnees. */
     private static final int MAX_OPENINGS = 10;
 
     /** Le jeu ne retient pas plus de portes qu'il n'a de bits pour les conditionner. */
@@ -101,9 +99,7 @@ public final class EdgePvs {
 
         for (Level.Zone zone : level.zones()) {
             ZoneView v = views.get(zone.id());
-            // Le chargeur d'origine renonce au-dela de dix ouvertures et laisse les masques
-            // vides. Aucun secteur des seize niveaux n'en compte autant ; on garde le
-            // renoncement.
+            // Aucun secteur des seize niveaux ne depasse cette limite.
             if (v.openings().size() <= MAX_OPENINGS) {
                 new Walk(v).run(doorBit(zone.id()));
             }
@@ -243,7 +239,8 @@ public final class EdgePvs {
                 continue;
             }
             out.add(new Opening(edgeId, pointIndex(edge.x(), edge.z()),
-                    pointIndex(s16(edge.x() + edge.dx()), s16(edge.z() + edge.dz()))));
+                    pointIndex((short) (edge.x() + edge.dx()),
+                            (short) (edge.z() + edge.dz()))));
         }
         return List.copyOf(out);
     }
@@ -303,10 +300,8 @@ public final class EdgePvs {
                 Level.Edge edge = level.edges().get(opening.edge());
                 viewX1 = edge.x();
                 viewZ1 = edge.z();
-                // Le bout de l'arete est range dans un MOT par le code d'origine : une somme
-                // qui deborde se replie, et le point de vue avec elle.
-                viewX2 = s16(edge.x() + edge.dx());
-                viewZ2 = s16(edge.z() + edge.dz());
+                viewX2 = (short) (edge.x() + edge.dx());
+                viewZ2 = (short) (edge.z() + edge.dz());
 
                 // Le secteur de depart se voit toujours lui-meme ; le reste de la ligne part
                 // vierge.
@@ -391,7 +386,7 @@ public final class EdgePvs {
 
     // ===== hauteurs =====
 
-    /** La hauteur utile d'une cote : le jeu les porte au 256e et n'en garde qu'un mot. */
+    /** La hauteur utile d'une cote : le jeu les porte au 256e et n'en garde que seize bits. */
     private static int heightOf(int height) {
         return (short) (height >> 8);
     }

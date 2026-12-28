@@ -1,18 +1,13 @@
 package ab3d2.full.render;
 
+import ab3d2.full.Fixed;
 import ab3d2.full.SinCos;
 import ab3d2.full.level.Level;
-
-import static ab3d2.full.M68k.divs;
-import static ab3d2.full.M68k.muls;
-import static ab3d2.full.M68k.s16;
 
 /**
  * La transformation de vue : du plan du niveau a l'ecran.
  *
- * <p>C'est le premier maillon du rendu, et le plus sensible : tout ce qui suit — les murs, les
- * sols, les objets — se place a partir d'ici. Une erreur d'un bit ne fait pas une image un peu
- * fausse, elle fait une image fausse partout.
+ * <p>C'est le premier maillon du rendu : murs, sols et objets se placent a partir d'ici.
  *
  * <p>Le calcul tient en trois gestes par point. On le ramene d'abord dans le repere du joueur en
  * retranchant sa position ; on le TOURNE de l'angle de vue, ce qui donne une abscisse laterale
@@ -24,15 +19,11 @@ import static ab3d2.full.M68k.s16;
  * <ul>
  *   <li>la profondeur subit une correction d'<b>aspect</b> en plein ecran — six cinquiemes,
  *       obtenus par une multiplication entiere plutot qu'une division — parce que les pixels de
- *       l'Amiga ne sont pas carres. En vue encadree, la correction est un simple decalage ;</li>
+ *       l'Amiga ne sont pas carres. La vue encadree s'en passe ;</li>
  *   <li>un point DERRIERE la camera ne se projette pas : le jeu le rabat sur un bord, a droite
  *       s'il etait a droite, a gauche sinon. Ce n'est pas un decoupage, c'est ce qui rend le
  *       decoupage possible plus tard.</li>
  * </ul>
- *
- * <p>Le jeu ne transforme d'ordinaire que les points qu'il va voir. On les transforme TOUS. Ce
- * n'est pas une approximation : les deux chemins du code d'origine appliquent exactement la meme
- * arithmetique, l'un sur un sous-ensemble, l'autre sur la totalite — seul le temps passe change.
  */
 public final class View {
 
@@ -48,10 +39,8 @@ public final class View {
     /**
      * La correction d'aspect du plein ecran.
      *
-     * <p>Le code d'origine veut multiplier la profondeur par six cinquiemes et n'a pas de
-     * division a y consacrer : il multiplie par 1229 et retranche onze bits, ce qui vaut
-     * 0,600097 au lieu de 0,6. On garde le chiffre et l'erreur, parce que c'est elle qui donne
-     * sa geometrie a l'image.
+     * <p>Six cinquiemes, en multipliant par 1229 et en retranchant des bits : 0,600097 au lieu de
+     * 0,6. L'erreur fait partie de la geometrie de l'image.
      */
     private static final int ASPECT = 1229;
 
@@ -122,7 +111,7 @@ public final class View {
     /**
      * Transforme tous les points du niveau pour une pose donnee.
      *
-     * @param angle   l'orientation, en deplacement d'octets dans la table de sinus
+     * @param angle   l'orientation, sur un tour de 8192
      * @param xWobble le balancement lateral du pas, ajoute a l'abscisse de chaque point : c'est
      *                lui qui fait tanguer l'image quand on marche
      */
@@ -135,43 +124,29 @@ public final class View {
         }
         int sin = sinCos.sin(angle);
         int cos = sinCos.cos(angle);
-        int px = s16(playerX);
-        int pz = s16(playerZ);
 
         for (int i = 0; i < n; i++) {
             Level.Point p = level.points().get(i);
-            int dx = s16(p.x() - px);                  // sub.w d4,d0
-            int dz = s16(p.z() - pz);                  // sub.w d5,d1
+            int dx = (short) (p.x() - playerX);
+            int dz = (short) (p.z() - playerZ);
 
-            // x' = x*cos - z*sin, garde sur 32 bits puis ramene de huit : la rotation travaille
-            // en virgule fixe et ne redescend qu'une fois les deux termes reunis.
-            int x = (muls(dx, cos) - muls(dz, sin)) >> 8;
-            x += xWobble;
-            rotX[i] = x;
-
-            // z' = x*sin + z*cos, puis la correction d'aspect.
-            int z = muls(dx, sin) + muls(dz, cos);
+            int x = ((dx * cos - dz * sin) >> 8) + xWobble;
+            int z = dx * sin + dz * cos;
             if (fullScreen) {
-                // Le code d'origine decale de deux bits, ECHANGE les deux moities du registre
-                // et multiplie le mot bas : il ne garde donc que les seize bits de poids fort
-                // du decalage. On reproduit cette troncature, elle fait partie du resultat.
-                z = ((s16((z << 2) >>> 16) * ASPECT) >> 8) >> 4;
+                // Seize bits seulement passent la correction d'aspect.
+                z = ((short) (z >> 14) * ASPECT) >> 12;
             } else {
-                z = (z >> 8) >> 7;
+                z >>= 15;
             }
+            rotX[i] = x;
             rotZ[i] = z;
 
-            // La perspective, et le rabattement de ce qui est derriere. Une division dont le
-            // quotient deborde laisse le dividende en place, et l'addition se fait sur un mot.
-            int sx;
+            // La perspective, et le rabattement de ce qui est derriere.
             if (z > 0) {
-                sx = s16(divs(x, z) + centreX);
-            } else if (x > 0) {
-                sx = rightX;
+                screenX[i] = (short) (Fixed.div(x, (short) z) + centreX);
             } else {
-                sx = 0;
+                screenX[i] = x > 0 ? rightX : 0;
             }
-            screenX[i] = sx;
         }
     }
 }
