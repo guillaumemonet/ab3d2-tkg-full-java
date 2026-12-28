@@ -102,6 +102,14 @@ public final class ScenePainter implements Scene.Painter {
         this.deform = d == null ? Deform.NONE : d;
     }
 
+    /** Ou la carte note les pans dessines, ou {@code null} si personne ne la tient. */
+    private SeenWalls seen;
+
+    /** Donne au peintre la memoire de la carte. */
+    public void seen(SeenWalls walls) {
+        this.seen = walls;
+    }
+
     private int angle;
 
     private int wallsDrawn;
@@ -374,6 +382,9 @@ public final class ScenePainter implements Scene.Painter {
         if (!simple) {
             gourWall.draw(view, w, playerY, centreY, pass.leftClip(), pass.rightClip(),
                     gauche, droite, gaucheHaut, droiteHaut, true);
+            if (seen != null && gourWall.onScreen()) {
+                seen.mark(pass.zone(), w);
+            }
             if (gourWall.outOfTable() > 0) {
                 offTable++;                            // voir le pan simple : on peint quand meme
             }
@@ -402,6 +413,9 @@ public final class ScenePainter implements Scene.Painter {
 
         wall.draw(view, w, playerY, centreY, pass.leftClip(), pass.rightClip(), gauche, droite,
                 true);
+        if (seen != null && wall.onScreen()) {
+            seen.mark(pass.zone(), w);
+        }
         if (wall.outOfTable() > 0) {
             // La table des pas ne couvre que 512 largeurs, et colle contre un mur chacun de ses
             // pans la depasse. On peint l'extension que Wall.beyond calcule, et on compte.

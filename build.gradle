@@ -338,6 +338,16 @@ tasks.register('zoneGraphCheck', JavaExec) {
     systemProperty 'ab3d2.zonegraph', new File(refRoot, 'releves/zonegraph.json').absolutePath
 }
 
+tasks.register('autoMapCheck', JavaExec) {
+    group = 'verification'
+    description = "La carte : les murs retenus et les pixels des traits, confrontes au portage"
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'ab3d2.full.AutoMapCheck'
+    maxHeapSize = '4g'
+    systemProperty 'ab3d2.adf', adfRoot.absolutePath
+    systemProperty 'ab3d2.automap', new File(refRoot, 'releves/automap.json').absolutePath
+}
+
 tasks.register('clipCheck', JavaExec) {
     group = 'verification'
     description = "La fenetre de dessin des secteurs, confrontee au portage"
