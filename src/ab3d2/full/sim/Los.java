@@ -1,42 +1,43 @@
 package ab3d2.full.sim;
 
-import static ab3d2.full.M68k.divs;
-import static ab3d2.full.M68k.muls;
-import static ab3d2.full.M68k.s16;
-
-import ab3d2.full.M68k;
+import ab3d2.full.Fixed;
 import ab3d2.full.level.Level;
 
 import java.util.List;
 
 /**
- * Ligne de vue : port de {@code CanItBeSeen} / {@code InList} / {@code GoThroughZones}
- * (Objectmove.java:973-1210). C'est ce qui décide si un alien voit le joueur.
+ * Ligne de vue : ce qui decide si un monstre voit le joueur, et si un souffle atteint sa cible.
  *
- * <p>Trois étages, comme l'original :
+ * <p>Trois etages :
  * <ol>
- *   <li>même zone → vu (sauf si l'un est à l'étage haut et l'autre en bas) ;</li>
- *   <li>la zone cible doit être dans la liste des zones POTENTIELLEMENT VISIBLES de la zone
- *       de départ, et le segment doit passer entre les points de découpe du portail
- *       ({@code clips} : points gauches, -1, points droits, -2) ;</li>
- *   <li>marche de zone en zone le long du segment : à chaque arête traversée on calcule la
- *       HAUTEUR de croisement et on vérifie qu'elle passe entre sol et plafond des deux côtés
- *       (c'est ce test qui cache un alien derrière une marche ou sous un plafond bas).</li>
+ *   <li>meme zone : vu, sauf si l'un est a l'etage et l'autre en bas ;</li>
+ *   <li>la zone cible doit etre dans la liste des zones POTENTIELLEMENT VISIBLES de la zone de
+ *       depart, et le segment doit passer entre les points de decoupe du portail ;</li>
+ *   <li>marche de zone en zone le long du segment : a chaque arete traversee on calcule la
+ *       HAUTEUR de croisement et on verifie qu'elle passe entre sol et plafond des deux cotes.
+ *       C'est ce test qui cache un monstre derriere une marche ou sous un plafond bas.</li>
  * </ol>
  */
 public final class Los {
 
+    /** Nombre de zones au-dela duquel la marche renonce. */
+    private static final int MAX_ZONES = 64;
+
     private final LevelSim lvl;
     private final int[] ptX, ptZ;
+    /** Zones potentiellement visibles depuis chaque zone, et decoupe du portail pour chacune. */
     private final int[][] pvsZone;
     private final Level.Clip[][] pvsClip;
 
-    // Entrées (Viewer* / Target* / ViewerTop / TargetTop de ObjectmoveData).
+    // Entrees.
     public int viewerX, viewerZ, viewerY, viewerZone;
     public int targetX, targetZ, targetY, targetZone;
     public boolean viewerTop, targetTop;
-    /** CanSee. */
+    /** Resultat. */
     public boolean canSee;
+
+    /** Hauteur a laquelle le segment franchit l'arete rendue par {@link #findWayOut}. */
+    private int crossHeight;
 
     public Los(LevelSim lvl, Level data) {
         this.lvl = lvl;
@@ -47,176 +48,150 @@ public final class Los {
             ptX[i] = pts.get(i).x();
             ptZ[i] = pts.get(i).z();
         }
-        int maxId = lvl.zones.length;
-        pvsZone = new int[maxId][];
-        pvsClip = new Level.Clip[maxId][];
+        pvsZone = new int[lvl.zones.length][];
+        pvsClip = new Level.Clip[lvl.zones.length][];
         for (Level.Zone z : data.zones()) {
-            List<Level.Visible> l = z.visible();
-            pvsZone[z.id()] = new int[l.size()];
-            pvsClip[z.id()] = new Level.Clip[l.size()];
-            for (int i = 0; i < l.size(); i++) {
-                pvsZone[z.id()][i] = l.get(i).zone();
-                pvsClip[z.id()][i] = l.get(i).clip();
+            List<Level.Visible> visible = z.visible();
+            int[] zones = new int[visible.size()];
+            Level.Clip[] clips = new Level.Clip[visible.size()];
+            for (int i = 0; i < zones.length; i++) {
+                zones[i] = visible.get(i).zone();
+                clips[i] = visible.get(i).clip();
             }
+            pvsZone[z.id()] = zones;
+            pvsClip[z.id()] = clips;
         }
     }
 
-    /** CanItBeSeen : résultat dans {@link #canSee}. */
+    /** Pose {@link #canSee}. */
     public void canItBeSeen() {
-        canSee = false;
+        canSee = compute();
+    }
+
+    private boolean compute() {
         if (viewerZone < 0 || targetZone < 0 || viewerZone >= lvl.zones.length
                 || targetZone >= lvl.zones.length) {
-            return;
+            return false;
         }
-        if (viewerZone == targetZone) {                // cmp.l a0,a1 ; beq insameroom
-            canSee = viewerTop == targetTop;           // eor.b d0,d1 ; bne outlist
-            return;
+        if (viewerZone == targetZone) {
+            return viewerTop == targetTop;
         }
-        // InList : la zone cible est-elle dans la liste des zones visibles depuis la nôtre ?
-        int[] zs = pvsZone[viewerZone];
-        if (zs == null) {
-            return;
+        int rank = visibleRank();
+        if (rank < 0) {
+            return false;
         }
-        int found = -1;
-        for (int i = 0; i < zs.length; i++) {
-            if (zs[i] == targetZone) {
-                found = i;
-                break;
-            }
-        }
-        if (found < 0) {
-            return;                                    // outlist
-        }
+        int dirX = (short) (targetX - viewerX);
+        int dirZ = (short) (targetZ - viewerZ);
+        return insidePortal(pvsClip[viewerZone][rank], dirX, dirZ) && walkZones(dirX, dirZ);
+    }
 
-        // isinlist : découpe du portail
-        canSee = true;
-        int d1 = s16(s16(targetX) - s16(viewerX));
-        int d2 = s16(s16(targetZ) - s16(viewerZ));
-        Level.Clip clip = pvsClip[viewerZone][found];
-        if (clip != null) {
-            for (int p : clip.left()) {                // checklcliploop
-                int d3 = s16(ptX[p] - s16(viewerX));
-                int d4 = s16(ptZ[p] - s16(viewerZ));
-                d3 = muls(d3, d2);
-                d4 = muls(d4, d1);
-                if (d4 - d3 <= 0) {                    // ble outlist
-                    canSee = false;
-                    return;
-                }
-            }
-            for (int p : clip.right()) {               // checkrcliploop
-                int d3 = s16(ptX[p] - s16(viewerX));
-                int d4 = s16(ptZ[p] - s16(viewerZ));
-                d3 = muls(d3, d2);
-                d4 = muls(d4, d1);
-                if (d4 - d3 >= 0) {                    // bge outlist
-                    canSee = false;
-                    return;
+    /** Rang de la zone cible dans la liste des zones visibles depuis la notre, ou -1. */
+    private int visibleRank() {
+        int[] zones = pvsZone[viewerZone];
+        if (zones != null) {
+            for (int i = 0; i < zones.length; i++) {
+                if (zones[i] == targetZone) {
+                    return i;
                 }
             }
         }
+        return -1;
+    }
 
-        // nomorerclips : travail vertical, zone après zone
-        int d0v = s16(s16(targetX) - s16(viewerX));
-        int d1v = s16(s16(targetZ) - s16(viewerZ));
+    /**
+     * De quel cote du regard se trouve un point : positif d'un cote, negatif de l'autre. Les
+     * ecarts bouclent sur seize bits.
+     */
+    private int side(int x, int z, int dirX, int dirZ) {
+        return (short) (z - viewerZ) * dirX - (short) (x - viewerX) * dirZ;
+    }
+
+    /** Le regard passe-t-il entre les points de decoupe du portail ? */
+    private boolean insidePortal(Level.Clip clip, int dirX, int dirZ) {
+        if (clip == null) {
+            return true;
+        }
+        for (int p : clip.left()) {
+            if (side(ptX[p], ptZ[p], dirX, dirZ) <= 0) {
+                return false;
+            }
+        }
+        for (int p : clip.right()) {
+            if (side(ptX[p], ptZ[p], dirX, dirZ) >= 0) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Suit le regard de zone en zone, en verifiant a chaque passage qu'il passe en hauteur. */
+    private boolean walkZones(int dirX, int dirZ) {
+        int dirY = (short) (targetY - viewerY);
         int zone = viewerZone;
-        boolean top = viewerTop;                       // d2
-        int d7 = s16(s16(targetY) - s16(viewerY));
-
-        for (int guard = 0; guard < 64; guard++) {     // GoThroughZones
-            LevelSim.Zone z = lvl.zones[zone];
-            if (z == null) {
-                canSee = false;
-                return;
-            }
-            int next = -1;
-            int crossHeight = 0;
-            for (int ei : z.edgeList) {                // FindWayOut
-                if (ei < 0) {
-                    canSee = false;                    // blt outlist
-                    return;
-                }
-                int d3 = s16(lvl.edgeX[ei] - s16(viewerX));
-                int d4 = s16(lvl.edgeZ[ei] - s16(viewerZ));
-                int d5 = s16(d3);
-                int d6 = s16(d4);
-                d3 = muls(d3, d1v);
-                d4 = muls(d4, d0v);
-                if (d4 - d3 <= 0) {                    // ble FindWayOut
-                    continue;
-                }
-                d5 = s16(d5 + lvl.edgeDx[ei]);
-                d6 = s16(d6 + lvl.edgeDz[ei]);
-                d6 = muls(d6, d0v);
-                d5 = muls(d5, d1v);
-                if (d6 - d5 >= 0) {                    // bge FindWayOut
-                    continue;
-                }
-                if (lvl.edgeJoin[ei] < 0) {            // mur plein
-                    canSee = false;
-                    return;
-                }
-                // Hauteur à laquelle on franchit cette arête.
-                int e3 = s16(s16(targetX) - lvl.edgeX[ei]);
-                int e4 = s16(s16(targetZ) - lvl.edgeZ[ei]);
-                e4 = muls(e4, lvl.edgeDx[ei]);
-                e3 = muls(e3, lvl.edgeDz[ei]);
-                e4 = e4 - e3;
-                int e5 = s16(s16(viewerX) - lvl.edgeX[ei]);
-                int e6 = s16(s16(viewerZ) - lvl.edgeZ[ei]);
-                e6 = muls(e6, lvl.edgeDx[ei]);
-                e5 = muls(e5, lvl.edgeDz[ei]);
-                e5 = e5 - e6;
-                int w5 = lvl.edgeW5[ei];
-                e4 = divs(e4, w5);
-                e5 = divs(e5, w5);
-                e4 = s16(e4 + e5);
-                if (s16(e4) != 0) {                    // beq sameheight
-                    e5 = muls(s16(e5), d7);
-                    e5 = divs(e5, e4);
-                }
-                int h = s16(s16(e5) + s16(viewerY));   // add.w Viewery,d5
-                h = h << 7;                            // ext.l ; asl.l #7
-                if (top) {
-                    if (h < z.upperRoofH || h > z.upperFloorH) {
-                        canSee = false;
-                        return;
-                    }
-                } else {
-                    if (h < z.roofH || h > z.floorH) {
-                        canSee = false;
-                        return;
-                    }
-                }
-                next = lvl.edgeJoin[ei];
-                crossHeight = h;
-                break;                                 // madeit
-            }
+        boolean top = viewerTop;
+        for (int n = 0; n < MAX_ZONES; n++) {
+            LevelSim.Zone from = lvl.zones[zone];
+            int next = findWayOut(from, dirX, dirZ, dirY);
             if (next < 0 || next >= lvl.zones.length || lvl.zones[next] == null) {
-                canSee = false;
-                return;
+                return false;
             }
-            // madeit : on entre dans la zone voisine, en bas ou en haut
+            int h = crossHeight;
+            int roof = top ? from.upperRoofH : from.roofH;
+            int floor = top ? from.upperFloorH : from.floorH;
+            if (h < roof || h > floor) {
+                return false;
+            }
+
+            // On entre dans la zone voisine, en bas ou a l'etage.
+            LevelSim.Zone to = lvl.zones[next];
+            if (h > to.floorH) {
+                return false;
+            }
+            top = h <= to.roofH;
+            if (top && (h > to.upperFloorH || h < to.upperRoofH)) {
+                return false;
+            }
             zone = next;
-            LevelSim.Zone n = lvl.zones[zone];
-            top = false;
-            if (crossHeight > n.floorH) {
-                canSee = false;
-                return;
-            }
-            if (crossHeight <= n.roofH) {              // bgt.s GotIn
-                top = true;
-                if (crossHeight > n.upperFloorH || crossHeight < n.upperRoofH) {
-                    canSee = false;
-                    return;
-                }
-            }
-            // GotIn
             if (zone == targetZone) {
-                canSee = targetTop == top;             // eor.b d2,d3 ; bne outlist
-                return;
+                return targetTop == top;
             }
         }
-        canSee = false;
+        return false;
+    }
+
+    /**
+     * La zone ou le regard sort de {@code zone}, ou une valeur negative s'il bute sur un mur
+     * plein. Pose {@link #crossHeight}.
+     */
+    private int findWayOut(LevelSim.Zone zone, int dirX, int dirZ, int dirY) {
+        for (int edge : zone.edgeList) {
+            if (edge < 0) {
+                return -1;                             // tout le contour est vu
+            }
+            int x = lvl.edgeX[edge];
+            int z = lvl.edgeZ[edge];
+            if (side(x, z, dirX, dirZ) > 0
+                    && side(x + lvl.edgeDx[edge], z + lvl.edgeDz[edge], dirX, dirZ) < 0) {
+                crossHeight = heightAt(edge, dirY);
+                return lvl.edgeJoin[edge];
+            }
+        }
+        return -1;
+    }
+
+    /** Hauteur a laquelle le regard franchit cette arete, en unites de zone. */
+    private int heightAt(int edge, int dirY) {
+        int x = lvl.edgeX[edge];
+        int z = lvl.edgeZ[edge];
+        int dx = lvl.edgeDx[edge];
+        int dz = lvl.edgeDz[edge];
+        int length = lvl.edgeW5[edge];
+        int beyond = (short) (targetZ - z) * dx - (short) (targetX - x) * dz;
+        int before = (short) (viewerX - x) * dz - (short) (viewerZ - z) * dx;
+        int targetDist = Fixed.div(beyond, length);
+        int viewerDist = Fixed.div(before, length);
+        int total = (short) (targetDist + viewerDist);
+        int rise = total == 0 ? viewerDist : Fixed.div((short) viewerDist * dirY, total);
+        return (short) (rise + viewerY) << 7;
     }
 }
