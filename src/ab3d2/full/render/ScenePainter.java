@@ -350,6 +350,19 @@ public final class ScenePainter implements Scene.Painter {
                 + " hors table";
     }
 
+    /** L'abscisse de la derniere colonne peinte du pan en cours. */
+    private int lastColumn;
+
+    /**
+     * En vue reduite, un pan subdivise peut donner deux fois la meme colonne : la premiere
+     * reste. En grande vue le jeu repeint, et c'est la derniere.
+     */
+    private boolean repeated(int x) {
+        boolean same = !view.fullScreen() && x == lastColumn;
+        lastColumn = x;
+        return same;
+    }
+
     @Override
     public void wall(Scene.Pass pass, Level.Wall commande) {
         // Une porte ou un ascenseur REECRIT le pan pendant qu'il bouge : on dessine la version
@@ -377,6 +390,7 @@ public final class ScenePainter implements Scene.Painter {
             simple = droiteHaut == droite && gaucheHaut == gauche;
         }
 
+        lastColumn = -1;
         if (!simple) {
             gourWall.draw(view, w, playerY, centreY, pass.leftClip(), pass.rightClip(),
                     gauche, droite, gaucheHaut, droiteHaut, goodRender);
@@ -388,6 +402,9 @@ public final class ScenePainter implements Scene.Painter {
             }
             gourWallPaint.wall(w, peau, wallYOffset);
             for (GouraudWall.Strip st : gourWall.strips()) {
+                if (repeated(st.x())) {
+                    continue;
+                }
                 gourWallPaint.paint(st);
                 wallStrips++;
             }
@@ -423,6 +440,9 @@ public final class ScenePainter implements Scene.Painter {
         int premiere = -1;
         int derniere = -1;
         for (Wall.Strip s : wall.strips()) {
+            if (repeated(s.x())) {
+                continue;
+            }
             wallPaint.paint(s);
             if (premiere < 0) {
                 premiere = s.x();
