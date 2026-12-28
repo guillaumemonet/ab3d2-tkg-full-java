@@ -88,15 +88,14 @@ l'assembleur d'origine.
 1. **Aucune mémoire plate.** Pas de `Mem`, pas d'adresses globales. Chaque fichier d'origine est
    lu par un lecteur d'octets local et devient des objets.
 2. **Aucune émulation de registres.** Pas de boucle d'instructions, pas de drapeaux.
-3. **Une seule concession, assumée et isolée** : `M68k`. Les algorithmes d'origine *dépendent* de
-   la troncature à 16 bits, de l'écriture d'un mot dans un registre de 32, et du fait qu'une
-   division impossible laisse le registre **inchangé** au lieu de lever une exception. Changer
-   cela change les trajectoires, pas seulement les arrondis.
+3. **De l'arithmétique Java ordinaire.** Là où une trajectoire dépend de l'arrondi à 16 bits
+   d'origine, le code le dit avec un simple `short` ou une fonction à virgule fixe nommée (`Fixed`),
+   et rien d'autre.
 4. **Des noms, pas des nombres.** `zone.floor()`, pas `Mem.l(z + 2)`.
 5. **Immuable pour le niveau, mutable pour l'état de jeu.** Le fichier dit ce qui est posé et où,
    une fois pour toutes ; ce qui change vit ailleurs.
-6. **Aucune dépendance.** Gson ne sert qu'aux outils de validation ; le jeu lui-même n'importe
-   rien d'autre que le JDK.
+6. **Une seule dépendance** : [amiga-port-kit](https://github.com/guillaumemonet/amiga-port-kit),
+   pour l'affichage, le son, les commandes et les disquettes. Gson ne sert qu'aux outils de validation.
 
 ---
 
@@ -149,23 +148,26 @@ table de décalages. Huit pas, du presque net à l'illisible.*
 | sauvegardes et réglages | **fait** |
 | release Windows portable | **fait** — `./gradlew packageApp` |
 | release Android (APK) | **fait** — `./gradlew -p android assembleRelease` |
-| texte narratif d'intro | à faire |
+| intro de 1996 : ses images et sa musique | **fait** — 0 écart |
+| texte narratif avant un niveau | **fait** |
+| carte du niveau | **fait** |
 | mode deux joueurs | à faire |
 
-Environ **41 300 lignes** de Java, réparties ainsi :
+Environ **37 200 lignes** de Java, réparties ainsi :
 
 | paquet | fichiers | lignes | ce qu'il fait |
 | --- | ---: | ---: | --- |
-| `level` | 11 | 2 249 | lire un niveau : secteurs, arêtes, textures, palettes, modèles |
-| `defs` | 2 | 699 | la base de liaison : armes, monstres, objets |
-| `sim` | 32 | 11 551 | la simulation : joueur, IA, tirs, collisions, portes, la partie |
-| `render` | 36 | 10 753 | le rastériseur logiciel au complet |
-| `sound` | 7 | 2 355 | le moteur audio Paula, le lecteur de musique, le mélangeur |
-| `menu` | 8 | 1 502 | le menu : le feu, la police, les pages, les sauvegardes |
-| `boot` | 3 | 522 | les disquettes : montées en mémoire depuis les images `.adf` (`AdfVolume`, avec le kit) |
-| `view` | 10 | 2 328 | la boucle sur l'affichage du kit, la fenêtre, la prise d'image |
-| `android` | 2 | 705 | l'écran de jeu du kit, l'`AudioTrack` |
-| racine | 36 | 8 090 | `M68k`, les lecteurs d'octets, et les **36 vérificateurs** |
+| `level` | 11 | 1 848 | lire un niveau : secteurs, arêtes, textures, palettes, modèles |
+| `defs` | 2 | 616 | la base de liaison : armes, monstres, objets |
+| `sim` | 36 | 9 643 | la simulation : joueur, IA, tirs, collisions, portes, la partie |
+| `render` | 39 | 9 324 | le rastériseur logiciel au complet |
+| `sound` | 7 | 1 574 | le moteur audio Paula, le lecteur de musique, le mélangeur |
+| `menu` | 9 | 1 413 | le menu : le feu, la police, les pages, les sauvegardes |
+| `boot` | 3 | 296 | les disquettes : montées en mémoire depuis les images `.adf` (`AdfVolume`, avec le kit) |
+| `intro` | 8 | 862 | l'intro de 1996 : le relief, le halo, les logos |
+| `view` | 17 | 3 298 | la boucle sur l'affichage du kit, la fenêtre, la prise d'image |
+| `android` | 1 | 237 | l'écran de jeu du kit |
+| racine | 39 | 8 134 | les lecteurs de fichiers, l'arithmétique à virgule fixe, et les vérificateurs |
 
 ---
 
@@ -175,6 +177,7 @@ Environ **41 300 lignes** de Java, réparties ainsi :
 ./gradlew game                   # le menu, puis le jeu
 ./gradlew game -Plevel=c         # tout de suite un niveau, sans passer par le menu
 ./gradlew game -Pmute            # sans le son
+./gradlew game -PnoIntro         # sans l'intro de 1996
 ```
 
 Au premier lancement, s'il ne trouve pas les données, le jeu demande vos propres
@@ -194,17 +197,27 @@ dans `~/.amiga-ports/ab3d2-tkg/display.properties`.
 Dans le menu : **haut** et **bas** pour choisir, **ENTRÉE** pour valider, **ÉCHAP** pour
 reculer.
 
+Les touches sont celles d'origine et se changent toutes dans le menu (CONTROL OPTIONS). N'importe
+quelle touche, clic ou bouton passe l'intro. Les lettres donnent la place des touches sur un clavier QWERTY : en AZERTY, WASD devient ZQSD.
+
 | touche | action |
 | --- | --- |
-| flèches, **ZQSD** | marcher |
-| **A** / **E**, flèches gauche et droite | tourner |
-| **MAJ** + direction | pas de côté |
-| **CTRL** | courir |
-| **ESPACE** | tirer |
-| **ALT** + **ESPACE** | sauter |
+| **W** / **S** | avancer, reculer |
+| flèches gauche et droite | tourner |
+| **A** / **D** | pas de côté (ou **ALT** + gauche ou droite) |
+| **MAJ GAUCHE** | courir |
+| **CTRL** | tirer |
+| **ESPACE** | sauter |
 | **C** | s'accroupir |
-| **F** | actionner — la touche qui ouvre les portes à serrure |
-| **1**–**9** | changer d'arme |
+| **F** | actionner — ouvre les portes |
+| **-** / **=** / **;** | regarder en bas, en haut, droit devant |
+| **L** | regarder derrière |
+| **1**–**0**, **\** | choisir une arme, arme suivante |
+| souris | tourner et lever ou baisser les yeux ; le bouton gauche tire, le droit change d'arme |
+| **M**, **J** / **K** | souris (une seconde fois pour l'inverser), retour au clavier |
+| **TAB**, **F1** / **F2**, pavé numérique | carte : montrer, zoomer, déplacer |
+| **ENTRÉE** et **.** du pavé | vue pleine ou encadrée, viseur |
+| **P**, **ÉCHAP** | pause, quitter le niveau |
 | **F11** ou **ALT** + **ENTRÉE** | plein écran |
 | **F12** | rendu suivant : pixels nets, lissé, lignes de balayage, écran cathodique |
 
@@ -255,10 +268,7 @@ reste à écrire, par plateforme, que trois choses :
 | --- | --- | --- |
 | montrer l'image | `KitWindow` du kit (OpenGL) | `GameScreen` du kit (OpenGL ES) |
 | lire les commandes | clavier, manettes | pad tactile, manettes |
-| pousser le son | `javax.sound` | `AudioTrack` |
-
-Le `classes.dex` de l'APK contient **209 classes du jeu et pas une seule référence** à AWT, à
-Swing ou à `javax.sound`. C'est la preuve que la séparation tient.
+| pousser le son | `kit-audio-desktop` du kit | `kit-audio-android` du kit |
 
 Sur Android, le pad tactile est celui du kit, commun à tous les portages du studio : une croix
 ou un stick pour marcher et tourner, de gros boutons ronds à droite, habillés en console autour de
@@ -269,7 +279,7 @@ l'image.
 ## Vérifier
 
 ```bash
-./gradlew checkAll               # les 51 tâches, d'un coup
+./gradlew checkAll               # les 54 tâches, d'un coup
 ```
 
 Chacune se lance seule. Elles tombent en cinq familles.
@@ -327,6 +337,7 @@ Chacune se lance seule. Elles tombent en cinq familles.
 | `shimmerCheck` | la dématérialisation, pixel par pixel — 1 966 080 pixels |
 | `menuCheck` | le menu : bruit, fond, police, feu et palette — 274 688 octets |
 | `introCheck` | l'intro de 1996 : ses 1 396 images et sa musique |
+| `controlsCheck` | le jeu entier conduit par ses touches, sa souris et ses menus, de l'intro au retour au menu |
 | `campaignTest` | la partie : la sortie, la mort, et ce qu'on emporte |
 
 Les harnais de simulation acceptent `-Plevel=a` (ou `all`).
@@ -385,7 +396,7 @@ retrouve les mêmes valeurs, c'est que la conversion est juste.
 
 ## Construire
 
-JDK 21 et Gradle. Aucune autre dépendance pour le jeu — Gson ne sert qu'aux vérificateurs.
+JDK 21, Gradle, et `amiga-port-kit` cloné à côté du dossier du projet — Gson ne sert qu'aux vérificateurs.
 
 ```bash
 ./gradlew build

@@ -87,15 +87,13 @@ original assembly.
 1. **No flat memory.** No `Mem`, no global addresses. Each original file is
    read by a local byte reader and becomes objects.
 2. **No register emulation.** No instruction loop, no flags.
-3. **A single concession, deliberate and isolated**: `M68k`. The original algorithms *depend* on
-   16-bit truncation, on writing a word into a 32-bit register, and on the fact that an
-   impossible division leaves the register **unchanged** instead of throwing an exception. Changing
-   that changes the trajectories, not just the rounding.
+3. **Pure Java arithmetic.** Where a trajectory depends on the original's 16-bit rounding, the
+   code says so with an ordinary Java `short` or a named fixed-point function (`Fixed`), nothing else.
 4. **Names, not numbers.** `zone.floor()`, not `Mem.l(z + 2)`.
 5. **Immutable for the level, mutable for the game state.** The file says what is placed and where,
    once and for all; what changes lives elsewhere.
-6. **No dependencies.** Gson is only used by the validation tools; the game itself imports
-   nothing but the JDK.
+6. **One dependency**: [amiga-port-kit](https://github.com/guillaumemonet/amiga-port-kit), for the
+   display, the sound, the inputs and the disks. Gson is only used by the validation tools.
 
 ---
 
@@ -148,23 +146,26 @@ table of offsets. Eight steps, from almost sharp to unreadable.*
 | saves and settings | **done** |
 | portable Windows release | **done** — `./gradlew packageApp` |
 | Android release (APK) | **done** — `./gradlew -p android assembleRelease` |
-| intro story text | to do |
+| 1996 intro: its images and its music | **done** — 0 mismatches |
+| story text before a level | **done** |
+| map of the level | **done** |
 | two-player mode | to do |
 
-About **41,300 lines** of Java, split as follows:
+About **37,200 lines** of Java, split as follows:
 
 | package | files | lines | what it does |
 | --- | ---: | ---: | --- |
-| `level` | 11 | 2,249 | read a level: sectors, edges, textures, palettes, models |
-| `defs` | 2 | 699 | the link database: weapons, monsters, objects |
-| `sim` | 32 | 11,551 | the simulation: player, AI, shots, collisions, doors, the game session |
-| `render` | 36 | 10,753 | the complete software rasteriser |
-| `sound` | 7 | 2,355 | the Paula audio engine, the music player, the mixer |
-| `menu` | 8 | 1,502 | the menu: the fire, the font, the pages, the saves |
-| `boot` | 3 | 522 | the disks: mounted in memory from the `.adf` images (`AdfVolume`, with the kit) |
-| `view` | 10 | 2,328 | the loop on the kit's display, the window, the screenshot |
-| `android` | 2 | 705 | the kit's game screen, the `AudioTrack` |
-| root | 36 | 8,090 | `M68k`, the byte readers, and the **36 checkers** |
+| `level` | 11 | 1,848 | read a level: sectors, edges, textures, palettes, models |
+| `defs` | 2 | 616 | the link database: weapons, monsters, objects |
+| `sim` | 36 | 9,643 | the simulation: player, AI, shots, collisions, doors, the game session |
+| `render` | 39 | 9,324 | the complete software rasteriser |
+| `sound` | 7 | 1,574 | the Paula audio engine, the music player, the mixer |
+| `menu` | 9 | 1,413 | the menu: the fire, the font, the pages, the saves |
+| `boot` | 3 | 296 | the disks: mounted in memory from the `.adf` images (`AdfVolume`, with the kit) |
+| `intro` | 8 | 862 | the 1996 intro: the relief, the flare, the logos |
+| `view` | 17 | 3,298 | the loop on the kit's display, the window, the screenshot |
+| `android` | 1 | 237 | the kit's game screen |
+| root | 39 | 8,134 | the file readers, the fixed-point arithmetic, and the checkers |
 
 ---
 
@@ -174,6 +175,7 @@ About **41,300 lines** of Java, split as follows:
 ./gradlew game                   # the menu, then the game
 ./gradlew game -Plevel=c         # straight into a level, skipping the menu
 ./gradlew game -Pmute            # without sound
+./gradlew game -PnoIntro         # without the 1996 intro
 ```
 
 On first launch, if it cannot find the data, the game asks for your own disk
@@ -192,17 +194,27 @@ scaling, square pixels or a 4:3 picture, the pace and the gamepads; the choices 
 In the menu: **up** and **down** to choose, **ENTER** to confirm, **ESC** to
 go back.
 
+The keys are those of the original and can all be changed in the menu (CONTROL OPTIONS). Any key,
+click or button skips the intro. Letters name the position on a QWERTY keyboard (ZQSD on AZERTY).
+
 | key | action |
 | --- | --- |
-| arrows, **ZQSD** | walk |
-| **A** / **E**, left and right arrows | turn |
-| **SHIFT** + direction | sidestep |
-| **CTRL** | run |
-| **SPACE** | fire |
-| **ALT** + **SPACE** | jump |
+| **W** / **S** | forwards, backwards |
+| left and right arrows | turn |
+| **A** / **D** | sidestep (or **ALT** + left or right) |
+| **LEFT SHIFT** | run |
+| **CTRL** | fire |
+| **SPACE** | jump |
 | **C** | crouch |
-| **F** | operate — the key that opens locked doors |
-| **1**–**9** | change weapon |
+| **F** | operate — opens doors |
+| **-** / **=** / **;** | look down, look up, look ahead |
+| **L** | look behind |
+| **1**–**0**, **\** | choose a weapon, next weapon |
+| mouse | turn and look up or down; left button fires, right button changes weapon |
+| **M**, **J** / **K** | mouse (press again to invert it), back to the keyboard |
+| **TAB**, **F1** / **F2**, keypad | map: show, zoom, move |
+| keypad **ENTER**, keypad **.** | full or framed view, crosshair |
+| **P**, **ESC** | pause, leave the level |
 | **F11** or **ALT** + **ENTER** | full screen |
 | **F12** | next rendering: sharp pixels, smooth, scanlines, CRT screen |
 
@@ -252,10 +264,7 @@ to write, per platform, is three things:
 | --- | --- | --- |
 | show the image | the kit's `KitWindow` (OpenGL) | the kit's `GameScreen` (OpenGL ES) |
 | read the controls | keyboard, gamepads | touch pad, gamepads |
-| push the sound | `javax.sound` | `AudioTrack` |
-
-The APK's `classes.dex` contains **209 game classes and not a single reference** to AWT,
-Swing or `javax.sound`. That is the proof that the separation holds.
+| push the sound | the kit's `kit-audio-desktop` | the kit's `kit-audio-android` |
 
 On Android, the touch pad is the kit's, shared by all the studio's ports: a D-pad or a stick to
 walk and turn, big round buttons on the right, dressed as a console around the picture.
@@ -265,7 +274,7 @@ walk and turn, big round buttons on the right, dressed as a console around the p
 ## Checking
 
 ```bash
-./gradlew checkAll               # all 51 tasks, in one go
+./gradlew checkAll               # all 54 tasks, in one go
 ```
 
 Each one can be run on its own. They fall into five families.
@@ -323,6 +332,7 @@ Each one can be run on its own. They fall into five families.
 | `shimmerCheck` | the dematerialisation, pixel by pixel — 1,966,080 pixels |
 | `menuCheck` | the menu: noise, background, font, fire and palette — 274,688 bytes |
 | `introCheck` | the 1996 intro: its 1,396 images and its music |
+| `controlsCheck` | the whole game driven by its keys, mouse and menus, from the intro back to the menu |
 | `campaignTest` | the game session: the exit, death, and what you carry over |
 
 The simulation harnesses accept `-Plevel=a` (or `all`).
@@ -380,7 +390,7 @@ finds the same values, the conversion is right.
 
 ## Building
 
-JDK 21 and Gradle. No other dependency for the game — Gson is only used by the checkers.
+JDK 21, Gradle, and `amiga-port-kit` cloned next to the project folder — Gson is only used by the checkers.
 
 ```bash
 ./gradlew build
