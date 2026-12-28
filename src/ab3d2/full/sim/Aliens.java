@@ -406,7 +406,10 @@ public final class Aliens {
         return false;
     }
 
-    /** Verrous de portes tenus par les monstres encore en vie, un bit par porte. */
+    /**
+     * Les serrures tenues par les monstres encore en vie : les portes dans les seize bits hauts, les
+     * ascenseurs dans les seize bits bas.
+     */
     public int doorLocks() {
         int locks = 0;
         for (Alien a : list) {
@@ -414,7 +417,7 @@ public final class Aliens {
                 locks |= a.doorsHeld;
             }
         }
-        return locks >>> 16;
+        return locks;
     }
 
     // ================================================================== image

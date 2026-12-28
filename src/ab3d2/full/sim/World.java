@@ -122,6 +122,7 @@ public final class World {
 
         aliens.shots = shots;
         aliens.sfx = sfx;
+        aliens.messages = messages;
         aliens.setFire(shots::fireAtPlayer);
 
         anims.sfx = sfx;

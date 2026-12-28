@@ -360,7 +360,7 @@ public final class AlienTest {
         if (victim != null) {
             int before = al.hits;
             inv.setAmmo(2, 50);                        // Rocket
-            for (int f = 0; f < 200; f++) {
+            for (int f = 0; f < 200 && victim.zone >= 0; f++) {
                 p.xOff = p.snapXOff = (victim.x + 400) << 16;   // a 400 unites sur le cote
                 p.zOff = p.snapZOff = victim.z << 16;
                 p.zone = victim.zone;
