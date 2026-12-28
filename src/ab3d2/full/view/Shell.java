@@ -6,6 +6,10 @@ import ab3d2.full.render.Screen;
 import ab3d2.full.sim.Campaign;
 import ab3d2.full.sim.World;
 
+import fr.eloane.kit.audio.Speaker;
+
+import java.util.function.Supplier;
+
 /**
  * LE JEU ENTIER, sans fenetre : le menu, la partie, et l'aller-retour entre les deux.
  *
@@ -45,7 +49,6 @@ public final class Shell {
     private Session session;
     private final Story story = new Story();
     private Mode mode = Mode.MENU;
-    private boolean son;
 
     /** Les reglages de rendu, poses par la ligne de commande et reposes a chaque niveau. */
     private boolean simpleWalls;
@@ -57,22 +60,25 @@ public final class Shell {
 
     /** Une coquille muette : c'est ce que veulent les harnais. */
     public Shell() {
-        this(ab3d2.full.sound.Sink.SILENT);
+        this(() -> null);
     }
 
-    /** @param sortie ou le son part ; la plateforme la fournit */
-    public Shell(ab3d2.full.sound.Sink sortie) {
-        this.sortie = sortie == null ? ab3d2.full.sound.Sink.SILENT : sortie;
+    /** @param sortie ouvre la sortie du son ; la plateforme la fournit */
+    public Shell(Supplier<Speaker> sortie) {
+        this.sortie = sortie;
         this.campaign = Campaign.start();
         this.menu = new MenuShell(campaign);
     }
 
-    private final ab3d2.full.sound.Sink sortie;
+    private final Supplier<Speaker> sortie;
+
+    /** La sortie du son, la meme pour tous les niveaux ; null tant que le jeu est muet. */
+    private Speaker speaker;
 
     /** Ouvre le son. A n'appeler qu'une fois. */
     public boolean openSound() {
-        son = true;
-        return true;
+        speaker = sortie.get();
+        return speaker != null;
     }
 
     public void simpleWalls(boolean on) {
@@ -184,14 +190,11 @@ public final class Shell {
 
     /** Le niveau lui-meme, une fois le recit passe. */
     private void entrer() {
-        session = new Session(campaign, sortie);
+        session = new Session(campaign, speaker);
         session.viewer().simpleWalls(simpleWalls);
         session.viewer().gouraudFlats(gouraudFlats);
         session.viewer().showWeapon = !options().on(Options.HIDE_WEAPON);
         session.viewer().playMusic = music;
-        if (son) {
-            session.openSound();
-        }
         mode = Mode.GAME;
     }
 

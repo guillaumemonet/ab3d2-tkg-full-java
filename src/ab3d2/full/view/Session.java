@@ -59,11 +59,11 @@ public final class Session {
 
     /** {@code Game_Begin} : le niveau courant de la partie, monte de zero. */
     public Session(Campaign campaign) {
-        this(campaign, ab3d2.full.sound.Sink.SILENT);
+        this(campaign, null);
     }
 
-    /** @param sortie ou le son part */
-    public Session(Campaign campaign, ab3d2.full.sound.Sink sortie) {
+    /** @param sortie ou le son part, ou null pour une partie muette */
+    public Session(Campaign campaign, fr.eloane.kit.audio.Speaker sortie) {
         this.campaign = campaign;
         this.world = campaign.begin();
         this.viewer = new Viewer(campaign.letter(), world.level, sortie);

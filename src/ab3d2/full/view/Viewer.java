@@ -25,8 +25,7 @@ import ab3d2.full.sim.LevelSim;
 import ab3d2.full.sim.ObjectRuntime;
 import ab3d2.full.sim.SfxQueue;
 import ab3d2.full.sim.World;
-import ab3d2.full.sound.Music;
-import ab3d2.full.sound.Paula;
+import ab3d2.full.sound.GameSound;
 import ab3d2.full.sound.Samples;
 
 import java.util.ArrayList;
@@ -72,9 +71,8 @@ public final class Viewer {
     private final Hud hud;
     private final Text police;
     private final MessageBoard board;
-    private final Paula paula;
-    private final ab3d2.full.sound.Mixer speaker;
-    private final Music music;
+    private final GameSound sound;
+    private final boolean audible;
     private final char lettre;
 
     private final List<ObjectView.Thing> choses = new ArrayList<>();
@@ -108,13 +106,13 @@ public final class Viewer {
     public int pensants;
 
     public Viewer(char lettre, Level lvl) {
-        this(lettre, lvl, ab3d2.full.sound.Sink.SILENT);
+        this(lettre, lvl, null);
     }
 
     /**
-     * @param sortie ou le son part ; {@link ab3d2.full.sound.Sink#SILENT} pour un harnais
+     * @param sortie ou le son part ; null pour un harnais, muet
      */
-    public Viewer(char lettre, Level lvl, ab3d2.full.sound.Sink sortie) {
+    public Viewer(char lettre, Level lvl, fr.eloane.kit.audio.Speaker sortie) {
         this.lettre = lettre;
         this.lvl = lvl;
         this.view = new View(Data.sinCos());
@@ -149,88 +147,51 @@ public final class Viewer {
         this.hud = new Hud(Data.borderPacked(), Data.borderChars());
         this.police = new Text(Data.scrollFont(), Data.glyphSpacing());
         this.board = new MessageBoard(police);
-        this.paula = new Paula(Samples.load(Data.database().soundFiles(), Data::asset));
-        this.speaker = new ab3d2.full.sound.Mixer(paula, sortie);
-        // La MUSIQUE prend les deux cases de GAUCHE que le jeu lui reserve au chargement
-        // du niveau (hires.s:614). Le canal qu'elles forment — le zero — sort donc du
-        // melangeur, et c'est le lecteur de module qui l'alimente.
-        Music quel = null;
+        this.audible = sortie != null;
+        this.sound = new GameSound(Samples.load(Data.database().soundFiles(), Data::asset),
+                levelMusic(lettre), sortie);
+    }
+
+    /** Le module que la base donne a ce niveau, ou null s'il manque. */
+    private static byte[] levelMusic(char lettre) {
         try {
             Database.LevelInfo info = Data.database().levels().get(lettre - 'a');
             java.nio.file.Path f = Data.asset(info.music());
-            if (f != null && java.nio.file.Files.isRegularFile(f)) {
-                quel = new Music(java.nio.file.Files.readAllBytes(f));
-                quel.init(paula);
-                paula.claim(0, true);              // st CHANNELDATA
-                paula.claim(2, true);              // st CHANNELDATA+8
-            }
+            return f != null && java.nio.file.Files.isRegularFile(f)
+                    ? java.nio.file.Files.readAllBytes(f) : null;
         } catch (java.io.IOException | RuntimeException e) {
-            quel = null;
+            return null;
         }
-        this.music = quel;
     }
 
-    /**
-     * La musique de FIN DE NIVEAU : elle prend la place de celle du niveau, et joue jusqu'au
-     * bout.
-     *
-     * <p>{@code endlevel} : « {@code move.l #welldone,mt_data ; st UseAllChannels ;
-     * clr.b reachedend ; jsr mt_init} ». Deux choses changent par rapport a la musique du
-     * niveau. D'abord {@code clr.b dosounds} vient d'etre fait : plus aucun bruitage ne
-     * partira, et les quatre voies sont libres. Ensuite {@code UseAllChannels} les prend toutes
-     * les quatre, la ou la musique de jeu n'en mene qu'UNE — le jeu garde les autres pour les
-     * bruits.
-     */
-    private Music fin;
-
-    /**
-     * {@code ENDGAMESCROLL} : la musique du NIVEAU repart du debut, sur sa seule voie
-     * ({@code move.l LEVELMUSIC,mt_data ; clr.b UseAllChannels ; jsr mt_init}).
-     */
+    /** L'epilogue : la musique du NIVEAU repart du debut, sur sa seule voie. */
     public void epilogueMusic() {
-        fin = null;
-        if (music != null) {
-            music.useAllChannels = false;              // clr.b UseAllChannels
-            music.init(paula);                         // jsr mt_init
-        }
+        sound.restartLevelMusic();
     }
 
-    /** Une image de l'epilogue : la musique avance si {@code tick} (fadeupp : jsr mt_music). */
+    /** Une image de l'epilogue : la musique avance si {@code tick}. */
     public void epilogueFrame(boolean tick) {
-        if (tick && music != null && playMusic) {
-            music.tick(paula);
-        }
-        speaker.pump();
-    }
-
-    /** Arme la musique de fin ; {@code null} la coupe. */
-    public void endMusic(byte[] module) {
-        if (module == null) {
-            fin = null;
-            return;
-        }
-        fin = new Music(module);
-        fin.useAllChannels = true;                 // st UseAllChannels
-        fin.init(paula);                           // jsr mt_init (clr.b reachedend inclus)
-        for (int slot = 0; slot < 4; slot++) {
-            paula.claim(slot, true);               // les quatre voies sont a elle
-        }
+        sound.step(tick && playMusic);
     }
 
     /**
-     * Une image de {@code playwelldone} / {@code playgameover} : « {@code CALLGRAF WaitTOF ;
-     * jsr mt_music ; tst.b reachedend ; beq} ». Rien n'est redessine — l'ecran reste tel qu'il
-     * etait.
+     * La musique de FIN DE NIVEAU : elle fait taire les bruitages, prend les quatre voies et
+     * joue jusqu'au bout. {@code null} coupe tout.
+     */
+    public void endMusic(byte[] module) {
+        sound.startEndMusic(module);
+    }
+
+    /**
+     * Une image pendant la musique de fin. Rien n'est redessine : l'ecran reste tel qu'il etait.
      *
      * @return vrai quand le morceau a fini de se jouer
      */
     public boolean endMusicFrame() {
-        if (fin == null) {
-            return true;
+        if (!sound.endReached()) {
+            sound.step(false);
         }
-        fin.tick(paula);                           // jsr mt_music
-        speaker.pump();
-        return fin.reachedEnd();                   // tst.b reachedend
+        return sound.endReached();
     }
 
 
@@ -524,29 +485,19 @@ public final class Viewer {
     /** Le reglage joueur {@code Prefs_PlayMusic_b}, arme au depart. */
     public boolean playMusic = true;
 
-    /** Le lecteur de musique, ou null si le module manque. */
-    public Music music() {
-        return music;
-    }
-
-    /** Le moteur audio de cette vue. */
-    public Paula paula() {
-        return paula;
-    }
-
-    /** Ouvre la sortie audio de la machine ; faux si elle n'en a pas. */
+    /** Vrai si le son sort ; un harnais est muet. */
     public boolean openSound() {
-        return speaker.open();
+        return audible;
     }
 
-    /** Enregistre aussi le son dans un fichier d'onde. */
+    /** Enregistre le son d'un harnais dans un fichier d'onde, ecrit par {@link #closeSound}. */
     public void recordSound(java.nio.file.Path f) {
-        speaker.record(f);
+        sound.record(f);
     }
 
-    /** Rend la sortie audio. */
+    /** Ce niveau n'emet plus de son. */
     public void closeSound() {
-        speaker.close();
+        sound.close();
     }
 
     /**
@@ -565,9 +516,6 @@ public final class Viewer {
      * @param angle son orientation
      */
     public void sound(World world, int x, int z, int angle) {
-        if (music != null && playMusic) {
-            music.tick(paula);                     // jsr mt_music, une fois par image
-        }
         int sin = Data.sinCos().sin(angle);
         int cos = Data.sinCos().cos(angle);
         int px = ab3d2.full.M68k.s16(x);
@@ -587,10 +535,10 @@ public final class Viewer {
                     nz = ObjectView.rotateZ(dx, dz, sin, cos, view.fullScreen());
                 }
             }
-            paula.play(e.num, nx, nz, e.vol, e.id, e.notIfPlaying);
+            sound.play(e.num, nx, nz, e.vol, e.id, e.notIfPlaying);
             bruits++;
         }
-        speaker.pump();
+        sound.step(playMusic);
     }
 
     /** Le panneau des messages, pour qui veut y pousser autre chose que la simulation. */

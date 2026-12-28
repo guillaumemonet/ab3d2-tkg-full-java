@@ -69,17 +69,19 @@ dependencies {
     // puis l'ecran du jeu : image, rendus, pad tactile habille, manettes, ecran Options
     implementation 'fr.eloane.kit:kit-launcher-android:0.14.1'
     implementation 'fr.eloane.kit:kit-display-android:0.14.1'
+    // le son : puce de l'Amiga, lecteur de modules, et la sortie du telephone (AudioTrack)
+    implementation 'fr.eloane.kit:kit-audio-android:0.14.1'
     // le depaqueteur StoneCracker de l'executable TKG (boot/ProgramTables)
     implementation 'fr.eloane.kit:kit-amiga:0.14.1'
 }
 
 /**
- * Le jeu commun (../src), SANS ce qui ne vit que sur le bureau : le son et les captures
- * s'appuient sur AWT ou javax.sound, absents d'Android (la fenetre, elle, vit dans
+ * Le jeu commun (../src), SANS ce qui ne vit que sur le bureau : les captures
+ * s'appuient sur AWT, absent d'Android (la fenetre, elle, vit dans
  * ../desktop). Les harnais de verification (*Check, *Test) ne servent pas a jouer.
  */
 def desktopOnly = ['**/view/Shot.java',
-                   '**/view/MenuShot.java', '**/view/StoryShot.java', '**/view/Speaker.java',
+                   '**/view/MenuShot.java', '**/view/StoryShot.java',
                    '**/*Check.java', '**/*Test.java']
 abstract class GameSources extends DefaultTask {
     @InputDirectory

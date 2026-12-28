@@ -30,6 +30,8 @@ dependencies {
     // puis la fenetre du jeu (OpenGL, rendus, plein ecran, manettes, calage sur l'ecran).
     implementation 'fr.eloane.kit:kit-launcher-desktop:0.14.1'
     implementation 'fr.eloane.kit:kit-display-desktop:0.14.1'
+    // le son : puce de l'Amiga, lecteur de modules, et la sortie de l'ordinateur (OpenAL)
+    implementation 'fr.eloane.kit:kit-audio-desktop:0.14.1'
     // le depaqueteur StoneCracker de l'executable TKG (boot/ProgramTables)
     implementation 'fr.eloane.kit:kit-amiga:0.14.1'
 }

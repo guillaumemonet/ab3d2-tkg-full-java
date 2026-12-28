@@ -3,11 +3,11 @@ package ab3d2.full.sound;
 import ab3d2.full.Fixed;
 
 /**
- * LE MOTEUR AUDIO : huit voix de bruitage melangees deux par deux dans quatre canaux de sortie.
+ * LES BRUITAGES : huit voix melangees deux par deux dans quatre canaux.
  *
- * <p>Les canaux zero et trois sortent a gauche, un et deux a droite, et chacun a son volume. Un
- * canal joue soit une trame melangee par {@link #mix}, soit un echantillon que la MUSIQUE lui
- * donne a jouer directement, a la periode de la note ({@link #start}).
+ * <p>C'est la regle du jeu, et elle s'entend : quelle voix un bruit prend, a quels volumes, et
+ * comment deux voix partagent un canal. Les canaux zero et trois sortent a gauche, un et deux a
+ * droite ; {@link VoiceFeed} les fait jouer par la puce son du kit.
  *
  * <h2>Choisir une voix : {@link #play}</h2>
  *
@@ -28,16 +28,13 @@ import ab3d2.full.Fixed;
  * <p>Deux voix par canal. La plus FORTE passe telle quelle et donne son volume au canal ; la plus
  * faible est attenuee dans le rapport des deux volumes, puis ajoutee.
  */
-public final class Paula {
+public final class VoiceMixer {
 
     /** Combien d'octets un melange produit par canal. */
     public static final int FRAME_BYTES = 200;
 
     /** La periode des canaux melanges, en tops d'horloge par echantillon. */
     public static final int PERIOD = 443;
-
-    /** L'horloge audio d'un Amiga PAL, en hertz : les periodes de la musique s'y rapportent. */
-    public static final int PAL_CLOCK = 3546895;
 
     /** Le volume maximal. */
     public static final int MAX_VOLUME = 64;
@@ -46,7 +43,7 @@ public final class Paula {
     public static final int VOICES = 4;
 
     /** Combien de canaux de sortie. */
-    private static final int CHANNELS = 4;
+    static final int CHANNELS = 4;
 
     /** Combien d'octets le cote le plus fort saute au depart de l'echantillon. */
     private static final int EAR_OFFSET = 4;
@@ -84,24 +81,10 @@ public final class Paula {
         }
     }
 
-    /** Un morceau d'echantillon a jouer ; depart et longueur en octets. */
-    private record Block(byte[] data, int start, int length) {
-    }
-
-    /** Un canal de sortie. */
+    /** Un canal de sortie : la derniere trame melangee, et son volume. */
     private static final class Channel {
-        /** La derniere trame melangee. */
-        final byte[] mixed = new byte[FRAME_BYTES];
+        final byte[] frame = new byte[FRAME_BYTES];
         int volume;
-
-        /** Vrai si le canal joue {@link #current} plutot que {@link #mixed}. */
-        boolean playing;
-        int period;
-        /** Ce qui se joue, puis ce qui prendra la suite, encore et encore : la boucle. */
-        Block current;
-        Block next;
-        /** Ou en est la lecture de {@link #current}, en octets. */
-        double position;
     }
 
     /** Les huit voix, les quatre de gauche d'abord. */
@@ -121,7 +104,7 @@ public final class Paula {
     private int leftOffset;
     private int rightOffset;
 
-    public Paula(Samples bank) {
+    public VoiceMixer(Samples bank) {
         this.bank = bank;
         for (int i = 0; i < voices.length; i++) {
             voices[i] = new Voice();
@@ -129,44 +112,6 @@ public final class Paula {
         for (int i = 0; i < CHANNELS; i++) {
             channels[i] = new Channel();
         }
-    }
-
-    /** La frequence de sortie, en hertz. */
-    public static int sampleRate() {
-        return PAL_CLOCK / PERIOD;
-    }
-
-    // ------------------------------------------------------------------------------
-    // Les canaux joues directement, pour la MUSIQUE.
-    // ------------------------------------------------------------------------------
-
-    /** Joue ce bloc depuis son debut ; il se repete tant que {@link #setNext} n'en dit pas plus. */
-    public void start(int channel, byte[] data, int start, int length) {
-        Channel c = channels[channel];
-        c.next = new Block(data, start, length);
-        c.current = c.next;
-        c.position = 0;
-        c.playing = true;
-    }
-
-    /** Le bloc a jouer, en boucle, quand celui en cours sera fini. */
-    public void setNext(int channel, byte[] data, int start, int length) {
-        channels[channel].next = new Block(data, start, length);
-    }
-
-    /** Rend le canal au melange. */
-    public void stop(int channel) {
-        channels[channel].playing = false;
-    }
-
-    /** La hauteur de ce qui se joue : plus la periode est courte, plus la lecture est rapide. */
-    public void setPeriod(int channel, int period) {
-        channels[channel].period = period;
-    }
-
-    /** Le volume du canal, que le melange change aussi. */
-    public void setVolume(int channel, int volume) {
-        channels[channel].volume = volume;
     }
 
     /**
@@ -350,7 +295,7 @@ public final class Paula {
     }
 
     // ------------------------------------------------------------------------------
-    // Melanger, puis rendre.
+    // Melanger.
     // ------------------------------------------------------------------------------
 
     /**
@@ -388,7 +333,7 @@ public final class Paula {
             for (int i = group + 3; i >= group; i--) {
                 int sum = (loud.sample[loud.position + i] & 0xFF)
                         + (attenuate(quiet.sample[quiet.position + i], ratio) & 0xFF) + carry;
-                channel.mixed[i] = (byte) sum;
+                channel.frame[i] = (byte) sum;
                 carry = sum >> 8;
             }
         }
@@ -409,39 +354,8 @@ public final class Paula {
         }
     }
 
-    /** Les deux cotes d'une trame de sortie, chaque canal a son volume. */
-    public void render(int[] left, int[] right) {
-        for (int i = 0; i < FRAME_BYTES; i++) {
-            left[i] = output(channels[0], i) + output(channels[3], i);
-            right[i] = output(channels[1], i) + output(channels[2], i);
-        }
-    }
-
-    private static int output(Channel channel, int i) {
-        int sample = channel.playing ? nextSample(channel) : channel.mixed[i];
-        return sample * channel.volume / MAX_VOLUME;
-    }
-
-    /** L'echantillon suivant d'un canal joue directement, relu a la cadence de sa periode. */
-    private static int nextSample(Channel channel) {
-        if (channel.period == 0 || channel.volume == 0) {
-            return 0;                                  // un canal muet n'avance pas
-        }
-        if ((int) channel.position >= channel.current.length()) {
-            channel.current = channel.next;
-            channel.position = 0;
-        }
-        Block block = channel.current;
-        if (block.length() == 0) {
-            return 0;
-        }
-        int at = block.start() + (int) channel.position;
-        channel.position += (double) PERIOD / channel.period;
-        return at < block.data().length ? block.data()[at] : 0;
-    }
-
     // ------------------------------------------------------------------------------
-    // L'etat, pour les verifications.
+    // L'etat, pour {@link VoiceFeed} et les verifications.
     // ------------------------------------------------------------------------------
 
     /** Remet tout a zero ; {@code claimedMask} a un bit par voix tenue par la musique. */
@@ -501,46 +415,11 @@ public final class Paula {
     }
 
     /** La derniere trame melangee pour ce canal. */
-    byte[] mixed(int channel) {
-        return channels[channel].mixed;
+    byte[] frame(int channel) {
+        return channels[channel].frame;
     }
 
     int volume(int channel) {
         return channels[channel].volume;
-    }
-
-    int period(int channel) {
-        return channels[channel].period;
-    }
-
-    /** Vrai si le canal joue pour la musique. */
-    boolean playing(int channel) {
-        return channels[channel].playing;
-    }
-
-    /** Le depart du bloc en cours, ou moins un s'il n'y en a jamais eu. */
-    int currentStart(int channel) {
-        return startOf(channels[channel].current);
-    }
-
-    int currentLength(int channel) {
-        return lengthOf(channels[channel].current);
-    }
-
-    /** Le depart du bloc qui prendra la suite, ou moins un s'il n'y en a jamais eu. */
-    int nextStart(int channel) {
-        return startOf(channels[channel].next);
-    }
-
-    int nextLength(int channel) {
-        return lengthOf(channels[channel].next);
-    }
-
-    private static int startOf(Block block) {
-        return block == null ? -1 : block.start();
-    }
-
-    private static int lengthOf(Block block) {
-        return block == null ? 0 : block.length();
     }
 }
