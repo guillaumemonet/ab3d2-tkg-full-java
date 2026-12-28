@@ -17,6 +17,8 @@ import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.TextView;
 
+import fr.eloane.kit.audio.Speaker;
+import fr.eloane.kit.audio.android.AndroidAudio;
 import fr.eloane.kit.data.DiskSet;
 import fr.eloane.kit.display.Button;
 import fr.eloane.kit.display.TouchKey;
@@ -58,7 +60,7 @@ public final class GameActivity extends Activity {
     private FrameLayout racine;
     private GameScreen ecran;
     private KitGame jeu;
-    private Track son;
+    private Speaker son;
     private boolean actif;
 
     @Override
@@ -107,19 +109,20 @@ public final class GameActivity extends Activity {
             runOnUiThread(() -> message.setText("Disquettes illisibles : " + e.getMessage()));
             return;
         }
-        Track piste = new Track();
-        Shell shell = new Shell(piste);
+        Speaker sortie = AndroidAudio.open();
+        Shell shell = new Shell(() -> sortie);
         shell.music(true);
         shell.openSound();
-        runOnUiThread(() -> jouer(shell, piste));
+        runOnUiThread(() -> jouer(shell, sortie));
     }
 
-    private void jouer(Shell shell, Track piste) {
+    private void jouer(Shell shell, Speaker sortie) {
         if (isFinishing() || isDestroyed()) {
-            piste.close();
+            sortie.close();
             return;
         }
-        son = piste;
+        son = sortie;
+        son.pause(!actif);
         jeu = new KitGame(shell, () -> runOnUiThread(this::finishAndRemoveTask));
         ecran = new GameScreen(this, jeu, KitGame.GEOMETRY, TOUCHES);
         // Un clavier branche : ESPACE tire, F actionne, CTRL court, ECHAP recule.
@@ -164,6 +167,9 @@ public final class GameActivity extends Activity {
     @Override
     protected void onPause() {
         actif = false;
+        if (son != null) {
+            son.pause(true);
+        }
         if (ecran != null) {
             ecran.onPause();
         }
@@ -174,6 +180,9 @@ public final class GameActivity extends Activity {
     protected void onResume() {
         super.onResume();
         actif = true;
+        if (son != null) {
+            son.pause(false);
+        }
         if (ecran != null) {
             ecran.onResume();
         }

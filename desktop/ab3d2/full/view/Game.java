@@ -52,7 +52,7 @@ public final class Game {
         }
         String niveau = System.getProperty("ab3d2.level", args.length > 0 ? args[0] : null);
 
-        Shell shell = new Shell(new Speaker());
+        Shell shell = new Shell(fr.eloane.kit.audio.desktop.DesktopAudio::open);
         shell.simpleWalls(Boolean.getBoolean("ab3d2.simple"));
         shell.gouraudFlats(!Boolean.getBoolean("ab3d2.flatshade"));
         shell.music(!Boolean.getBoolean("ab3d2.nomusic"));
