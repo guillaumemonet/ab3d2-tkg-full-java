@@ -16,8 +16,8 @@ import java.nio.file.Path;
  *
  * <p>On joue mille images — vingt secondes de morceau — et on compare apres chacune tout ce que
  * le lecteur tient : sa vitesse, sa position dans le morceau et dans le motif, son compteur,
- * ses drapeaux, l'etat de ses quatre voix, et surtout les REGISTRES de la puce, qui sont sa
- * seule sortie.
+ * ses drapeaux, l'etat de ses quatre voix, et surtout ce qu'il a commande aux quatre CANAUX,
+ * qui est sa seule sortie.
  *
  * <p>Deux series : celle du JEU, ou une seule voix joue sur le canal zero, et celle de la
  * musique de fin, ou les quatre jouent. La seconde ne sert a rien en jeu, mais elle eprouve
@@ -99,9 +99,7 @@ public final class MusicCheck {
             }
             String quoi = nom + ", image " + c.get("frame").getAsInt();
             if (c.has("moduleHash")) {
-                // mt_init ECRIT dans les donnees : il met a zero les deux premiers mots de
-                // chaque echantillon, pour que la boucle d'un echantillon sans reprise se
-                // taise au lieu de repeter son attaque.
+                // init ECRIT dans les donnees : il fait taire le debut de chaque echantillon.
                 long somme = 0;
                 byte[] d = music.data();
                 for (int k = 0; k < module.length; k++) {
@@ -118,28 +116,33 @@ public final class MusicCheck {
             ecarts += eq(quoi + " : ligne", music.patternPosition(),
                     c.get("pattpos").getAsInt());
             ecarts += eq(quoi + " : compteur", music.counter(), c.get("counter").getAsInt());
-            ecarts += eq(quoi + " : rupture", music.broken() ? 0xFF : 0,
+            ecarts += eq(quoi + " : rupture", music.breaksPattern() ? 0xFF : 0,
                     c.get("brk").getAsInt());
             ecarts += eq(quoi + " : fin atteinte", music.reachedEnd() ? 0xFF : 0,
                     c.get("reachedEnd").getAsInt());
-            ecarts += eq(quoi + " : canaux en marche", paula.dmaconBits(),
+            int enMarche = 0;
+            for (int ch = 0; ch < 4; ch++) {
+                enMarche |= paula.playing(ch) ? 1 << ch : 0;
+            }
+            ecarts += eq(quoi + " : canaux en marche", enMarche,
                     c.get("dmacon").getAsInt());
 
+            // L'oracle compte les longueurs en mots de deux octets.
             JsonArray canaux = c.getAsJsonArray("channels");
             for (int ch = 0; ch < 4; ch++) {
                 JsonObject k = canaux.get(ch).getAsJsonObject();
                 ecarts += eq(quoi + " : canal " + ch + " adresse",
-                        paula.hwStart(ch, music.nullSample()), k.get("lc").getAsInt());
-                ecarts += eq(quoi + " : canal " + ch + " longueur", paula.hwWords(ch),
-                        k.get("len").getAsInt());
-                ecarts += eq(quoi + " : canal " + ch + " periode", paula.hwPeriod(ch),
+                        depart(music, paula.nextStart(ch)), k.get("lc").getAsInt());
+                ecarts += eq(quoi + " : canal " + ch + " longueur", paula.nextLength(ch),
+                        2 * k.get("len").getAsInt());
+                ecarts += eq(quoi + " : canal " + ch + " periode", paula.period(ch),
                         k.get("per").getAsInt());
                 ecarts += eq(quoi + " : canal " + ch + " volume", paula.volume(ch),
                         k.get("vol").getAsInt());
                 ecarts += eq(quoi + " : canal " + ch + " segment",
-                        paula.hwSegStart(ch, music.nullSample()), k.get("segLc").getAsInt());
+                        depart(music, paula.currentStart(ch)), k.get("segLc").getAsInt());
                 ecarts += eq(quoi + " : canal " + ch + " longueur du segment",
-                        paula.hwSegWords(ch), k.get("segLen").getAsInt());
+                        paula.currentLength(ch), 2 * k.get("segLen").getAsInt());
             }
 
             JsonArray voix = c.getAsJsonArray("voices");
@@ -147,26 +150,33 @@ public final class MusicCheck {
                 JsonObject k = voix.get(v).getAsJsonObject();
                 String ou = quoi + " : voix " + v;
                 ecarts += eq(ou + " note", music.note(v), k.get("note").getAsInt());
-                ecarts += eq(ou + " commande", music.cmd(v), k.get("cmd").getAsInt());
-                ecarts += eq(ou + " depart", music.start(v), k.get("start").getAsInt());
-                ecarts += eq(ou + " longueur", music.length(v), k.get("length").getAsInt());
-                ecarts += eq(ou + " boucle", music.loopStart(v), k.get("loopStart").getAsInt());
+                ecarts += eq(ou + " commande", music.command(v), k.get("cmd").getAsInt());
+                ecarts += eq(ou + " depart", depart(music, music.start(v)),
+                        k.get("start").getAsInt());
+                ecarts += eq(ou + " longueur", music.length(v), 2 * k.get("length").getAsInt());
+                ecarts += eq(ou + " boucle", depart(music, music.loopStart(v)),
+                        k.get("loopStart").getAsInt());
                 ecarts += eq(ou + " longueur de boucle", music.loopLength(v),
-                        k.get("loopLength").getAsInt());
+                        2 * k.get("loopLength").getAsInt());
                 ecarts += eq(ou + " periode", music.period(v), k.get("period").getAsInt());
                 ecarts += eq(ou + " volume", music.volume(v), k.get("volume").getAsInt());
-                ecarts += eq(ou + " sens du glissando", music.portDir(v),
+                ecarts += eq(ou + " sens du glissando", music.slidesUp(v) ? 1 : 0,
                         k.get("portDir").getAsInt());
-                ecarts += eq(ou + " vitesse du glissando", music.portSpeed(v),
+                ecarts += eq(ou + " vitesse du glissando", music.slideSpeed(v),
                         k.get("portSpeed").getAsInt());
-                ecarts += eq(ou + " cible du glissando", music.portTarget(v),
+                ecarts += eq(ou + " cible du glissando", music.slideTarget(v),
                         k.get("portTarget").getAsInt());
-                ecarts += eq(ou + " vibrato", music.vibParam(v), k.get("vibParam").getAsInt());
-                ecarts += eq(ou + " pas du vibrato", music.vibPos(v),
+                ecarts += eq(ou + " vibrato", music.vibrato(v), k.get("vibParam").getAsInt());
+                ecarts += eq(ou + " pas du vibrato", music.vibratoPosition(v),
                         k.get("vibPos").getAsInt());
             }
         }
         return ecarts;
+    }
+
+    /** Un depart tel que l'oracle le note : moins deux pour l'echantillon vide. */
+    private static int depart(Music music, int start) {
+        return start == music.emptySample() ? -2 : start;
     }
 
     private static int compte;

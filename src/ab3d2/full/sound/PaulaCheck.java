@@ -15,12 +15,12 @@ import java.util.Base64;
 import java.util.List;
 
 /**
- * Verifie LE MOTEUR AUDIO, de la table des rampes aux octets que la puce recoit.
+ * Verifie LE MOTEUR AUDIO, de l'attenuation aux octets que chaque canal recoit.
  *
  * <p>Trois choses sont eprouvees :
  *
  * <ol>
- *   <li>la TABLE DES RAMPES : soixante-cinq volumes de deux cent cinquante-six valeurs ;</li>
+ *   <li>l'ATTENUATION : les deux cent cinquante-six echantillons, a soixante-cinq volumes ;</li>
  *   <li>les SOIXANTE-QUATRE BRUITAGES, par leur longueur, leurs premiers et derniers octets et
  *       une signature de toute l'onde. C'est le depaqueteur a differences de Fibonacci et son
  *       ecretage qui passent la ;</li>
@@ -56,10 +56,12 @@ public final class PaulaCheck {
 
         int ecarts = 0;
 
-        // 1. La table des rampes.
-        Samples vide = Samples.of(List.of());
-        byte[] table = new Paula(vide).table();
-        ecarts += compare("la table des rampes", table,
+        // 1. L'attenuation, volume par volume.
+        byte[] attenues = new byte[(Paula.MAX_VOLUME + 1) * 256];
+        for (int i = 0; i < attenues.length; i++) {
+            attenues[i] = Paula.attenuate((byte) i, i >> 8);
+        }
+        ecarts += compare("l'attenuation", attenues,
                 Base64.getDecoder().decode(root.get("table").getAsString()));
 
         // 2. Les vrais bruitages, depaquetes.
@@ -171,7 +173,7 @@ public final class PaulaCheck {
                         JsonObject ch = canaux.get(k).getAsJsonObject();
                         ecarts += eq(quoi + " : volume du canal " + k, paula.volume(k),
                                 ch.get("vol").getAsInt());
-                        ecarts += compare(quoi + " : octets du canal " + k, paula.channel(k),
+                        ecarts += compare(quoi + " : octets du canal " + k, paula.mixed(k),
                                 Base64.getDecoder().decode(ch.get("bytes").getAsString()));
                     }
                     melanges++;
@@ -190,16 +192,14 @@ public final class PaulaCheck {
             JsonArray voix = c.getAsJsonArray("voices");
             for (int k = 0; k < 8; k++) {
                 JsonObject v = voix.get(k).getAsJsonObject();
-                boolean gauche = k < 4;
-                int rang = gauche ? k : k - 4;
                 ecarts += eq(quoi + " : voix " + k + " bruitage",
-                        paula.voiceSample(gauche, rang), v.get("sample").getAsInt());
+                        paula.voiceSample(k), v.get("sample").getAsInt());
                 ecarts += eq(quoi + " : voix " + k + " position",
-                        paula.voicePos(gauche, rang), v.get("pos").getAsInt());
+                        paula.voicePosition(k), v.get("pos").getAsInt());
                 ecarts += eq(quoi + " : voix " + k + " fin",
-                        paula.voiceEnd(gauche, rang), v.get("end").getAsInt());
+                        paula.voiceEnd(k), v.get("end").getAsInt());
                 ecarts += eq(quoi + " : voix " + k + " volume",
-                        paula.voiceVolume(gauche, rang), v.get("vol").getAsInt());
+                        paula.voiceVolume(k), v.get("vol").getAsInt());
             }
         }
 

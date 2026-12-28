@@ -1,19 +1,11 @@
 package ab3d2.full.sound;
 
 /**
- * OU LE SON SORT : la seule chose que le jeu ne peut pas faire tout seul.
+ * OU LE SON SORT : pousser les octets melanges vers un haut-parleur. Une ligne
+ * {@code javax.sound} sur un ordinateur, un {@code AudioTrack} sur un telephone.
  *
- * <p>Tout le reste de l'audio est porte — la puce, ses quatre voies, le melange, le lecteur de
- * module. Il ne manque que le dernier geste : pousser les octets vers un haut-parleur. Et
- * celui-la n'a rien a voir d'une machine a l'autre : une ligne {@code javax.sound} sur un
- * ordinateur, un {@code AudioTrack} sur un telephone.
- *
- * <p>D'ou cette interface, qui tient en quatre verbes. Elle ne sait rien du jeu, et le jeu ne
- * sait rien d'elle.
- *
- * <p>Le format est toujours le meme, parce qu'il vient du materiel : <b>seize bits signes, deux
- * voies entrelacees, gros-boutiste</b>, a la frequence que {@link Paula#sampleRate()} donne —
- * l'horloge de la puce divisee par la periode que le jeu ecrit.
+ * <p>Le format est toujours le meme : <b>seize bits signes, deux voies entrelacees, octet de
+ * poids fort d'abord</b>, a la frequence que {@link Paula#sampleRate()} donne.
  */
 public interface Sink {
 

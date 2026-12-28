@@ -7,40 +7,28 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 /**
- * LES QUATRE VOIES DE LA PUCE, mises en stereo et poussees vers la machine.
+ * LA SORTIE : les canaux de {@link Paula}, mis en seize bits stereo et pousses vers la machine.
  *
- * <p>C'est la seule piece de tout ce portage qui ne vient pas du jeu : l'Amiga n'avait pas de
- * couche audio. Il avait un registre d'adresse et un registre de volume par voie, et la puce
- * lisait la memoire toute seule. Ici il faut pousser les octets.
- *
- * <p>Deux choses viennent du materiel et sont gardees telles quelles :
- *
- * <ul>
- *   <li>la FREQUENCE : l'horloge de la puce divisee par la periode que le jeu ecrit, soit
- *       trois millions cinq cent quarante-six mille huit cent quatre-vingt-quinze sur quatre
- *       cent quarante-trois, un peu plus de huit mille hertz ;</li>
- *   <li>le PLACEMENT : sur Amiga les voies zero et trois sortent a GAUCHE, un et deux a
- *       DROITE. Ce n'est pas un choix, c'est le cablage.</li>
- * </ul>
- *
- * <p>Le melangeur produit deux cents echantillons d'un coup, soit vingt-cinq millisecondes,
- * quand une image du jeu en dure vingt. Ce n'est pas un defaut d'accord : sur l'Amiga le
- * melange est declenche par la puce quand elle a fini de lire, pas par l'image. Ici c'est la
- * file de la machine qui le declenche — tant qu'elle se vide, on melange.
+ * <p>Une trame dure vingt-cinq millisecondes quand une image du jeu en dure vingt : ce n'est donc
+ * pas l'image qui declenche le melange, c'est la file de la machine — tant qu'elle se vide, on
+ * melange.
  */
 public final class Mixer {
 
-    /** Combien de trames on garde d'avance dans la file. */
-    private static final int AHEAD = 4;
+    /** Seize bits, deux cotes. */
+    private static final int BYTES_PER_SAMPLE = 4;
+
+    /** Combien de trames on melange d'affilee, au plus. */
+    private static final int MAX_FRAMES = 8;
 
     private final Paula paula;
     private final Sink sink;
-    private final byte[] pcm = new byte[Paula.FRAME_BYTES * 4];
-    private final int[] gauche = new int[Paula.FRAME_BYTES];
-    private final int[] droite = new int[Paula.FRAME_BYTES];
+    private final byte[] pcm = new byte[Paula.FRAME_BYTES * BYTES_PER_SAMPLE];
+    private final int[] left = new int[Paula.FRAME_BYTES];
+    private final int[] right = new int[Paula.FRAME_BYTES];
 
     private boolean tried;
-    private boolean ouvert;
+    private boolean opened;
 
     private Path recordTo;
     private ByteArrayOutputStream recorded;
@@ -53,14 +41,14 @@ public final class Mixer {
     /** Vrai si la machine a bien voulu d'une sortie audio. */
     public boolean open() {
         if (tried) {
-            return ouvert;
+            return opened;
         }
         tried = true;
-        ouvert = sink.open(Paula.sampleRate(), Paula.FRAME_BYTES * 4);
-        if (!ouvert) {
+        opened = sink.open(Paula.sampleRate(), Paula.FRAME_BYTES * BYTES_PER_SAMPLE);
+        if (!opened) {
             System.out.println("pas de sortie audio — le jeu reste muet");
         }
-        return ouvert;
+        return opened;
     }
 
     /**
@@ -70,20 +58,19 @@ public final class Mixer {
      * ferait melanger des dizaines de trames d'affilee et le son partirait en avance.
      */
     public void pump() {
-        if (!ouvert) {
-            // Muet : on melange quand meme une trame. Le moteur continue d'avancer dans ses
-            // echantillons et de rendre ses voix, ce que le harnais eprouve.
+        if (!opened) {
+            // Muet : on melange quand meme une trame, pour que les bruits finissent et rendent
+            // leurs voix.
             paula.mix();
             if (recorded != null) {
-                convertir();
+                convert();
                 recorded.write(pcm, 0, pcm.length);
             }
             return;
         }
-        int garde = 0;
-        while (sink.available() >= pcm.length && garde++ < AHEAD * 2) {
+        for (int i = 0; i < MAX_FRAMES && sink.available() >= pcm.length; i++) {
             paula.mix();
-            convertir();
+            convert();
             sink.write(pcm, 0, pcm.length);
             if (recorded != null) {
                 recorded.write(pcm, 0, pcm.length);
@@ -91,35 +78,27 @@ public final class Mixer {
         }
     }
 
-    /** Les quatre voies, a leur volume, sommees en deux canaux de seize bits. */
-    private void convertir() {
-        paula.render(gauche, droite);
+    /** Une trame des deux cotes, en seize bits, octet de poids fort d'abord. */
+    private void convert() {
+        paula.render(left, right);
         for (int i = 0; i < Paula.FRAME_BYTES; i++) {
-            // Deux voies de cent vingt-huit au plus : la somme tient sur neuf bits, et six
-            // decalages la portent a l'echelle de seize en laissant de la marge. Le jeu, lui,
-            // saturait sur du materiel ; ici rien ne depasse.
-            int g = borne(gauche[i] << 6);
-            int d = borne(droite[i] << 6);
-            int at = i * 4;
-            pcm[at] = (byte) (g >> 8);
-            pcm[at + 1] = (byte) g;
-            pcm[at + 2] = (byte) (d >> 8);
-            pcm[at + 3] = (byte) d;
+            int at = i * BYTES_PER_SAMPLE;
+            put16(at, left[i]);
+            put16(at + 2, right[i]);
         }
     }
 
-    private static int borne(int v) {
-        if (v > 32767) {
-            return 32767;
-        }
-        return Math.max(v, -32768);
+    /** Porte a l'echelle de seize bits la somme de deux canaux de huit. */
+    private void put16(int at, int sample) {
+        int scaled = Math.max(-32768, Math.min(32767, sample * 64));
+        pcm[at] = (byte) (scaled >> 8);
+        pcm[at + 1] = (byte) scaled;
     }
 
     /**
      * Enregistre AUSSI ce qui sort, dans un fichier d'onde.
      *
-     * <p>C'est le pendant sonore du vidage d'images : on ne peut pas regarder le son, mais on
-     * peut l'ecouter. Le fichier s'ecrit a la fermeture.
+     * <p>Le fichier s'ecrit a la fermeture.
      */
     public void record(Path f) {
         this.recordTo = f;
@@ -127,7 +106,7 @@ public final class Mixer {
     }
 
     /** L'en-tete d'un fichier d'onde, puis les octets. */
-    private void ecrire() {
+    private void writeRecording() {
         if (recordTo == null || recorded == null || recorded.size() == 0) {
             return;
         }
@@ -142,12 +121,12 @@ public final class Mixer {
             le16(out, 1);                              // PCM
             le16(out, 2);                              // deux canaux
             le32(out, rate);
-            le32(out, rate * 4);
+            le32(out, rate * BYTES_PER_SAMPLE);
             le16(out, 4);                              // un echantillon des deux canaux
             le16(out, 16);
             out.write("data".getBytes(StandardCharsets.US_ASCII));
             le32(out, data.length);
-            // Le melangeur rend du gros-boutiste, le fichier d'onde veut du petit-boutiste.
+            // Le fichier d'onde veut l'octet de poids faible d'abord.
             for (int i = 0; i < data.length; i += 2) {
                 out.write(data[i + 1]);
                 out.write(data[i]);
@@ -175,10 +154,10 @@ public final class Mixer {
 
     /** Rend la sortie audio. */
     public void close() {
-        ecrire();
-        if (ouvert) {
+        writeRecording();
+        if (opened) {
             sink.close();
-            ouvert = false;
+            opened = false;
         }
     }
 }
