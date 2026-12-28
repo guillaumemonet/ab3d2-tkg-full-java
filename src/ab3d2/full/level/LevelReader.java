@@ -87,7 +87,7 @@ public final class LevelReader {
     private static final int ZONE_CONTROL_POINT = 26;
     private static final int ZONE_AMBIENT_MASK = 28;
     private static final int ZONE_EDGE_LIST = 32;
-    private static final int ZONE_POINT_COUNT = 34;
+    private static final int ZONE_POINT_LIST = 34;
     private static final int ZONE_BACKDROP = 36;
     private static final int ZONE_ECHO = 37;
     private static final int ZONE_TEL_ZONE = 38;
@@ -341,7 +341,7 @@ public final class LevelReader {
                     f.s16(at + ZONE_TEL_Z),
                     f.s16(at + ZONE_FLOOR_SOUND),
                     f.s16(at + ZONE_UPPER_FLOOR_SOUND),
-                    f.u16(at + ZONE_POINT_COUNT),
+                    readPointsToTurn(f, at),
                     List.copyOf(edgeList),
                     readVisible(f, at, clips),
                     words(f, borderAt + id * ZONE_BORDER * 2, ZONE_BORDER),
@@ -350,6 +350,17 @@ public final class LevelReader {
                     readGraphics(graph, id, 4)));
         }
         return out;
+    }
+
+    /** La liste des points a tourner, fermee par un nombre negatif. */
+    private static List<Integer> readPointsToTurn(BinaryFile f, int zone) {
+        List<Integer> points = new ArrayList<>();
+        int at = zone + f.s16(zone + ZONE_POINT_LIST);
+        for (int point = f.s16(at); point >= 0; point = f.s16(at)) {
+            points.add(point);
+            at += 2;
+        }
+        return List.copyOf(points);
     }
 
     /**

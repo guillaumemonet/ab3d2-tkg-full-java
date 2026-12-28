@@ -425,17 +425,15 @@ public final class Viewer {
 
     public void draw(World world, int x, int z, int zone, int angle, int eye) {
         Level.Zone from = lvl.zones().get(zone);
-        // Le BALANCEMENT DU PAS deplace le point de vue lateralement, et il s'ajoute a
-        // l'abscisse de tout ce qui tourne — le decor (pointrotlop2), la visibilite
-        // (xform_pvs_subset) et les objets (RotateObjectPts). Les trois, ou aucun : n'en
-        // oublier un suffit a faire glisser les objets sur le decor.
+        // Le balancement du pas decale tout ce qui tourne : le decor, et plus bas les objets.
         int roulis = world.player.wobble;
-        view.update(lvl, x, z, angle, roulis);
-        // CE QUE LES PORTES OUVRENT A LA VUE. La table de visibilite porte des entrees
-        // CONDITIONNELLES : une piece qu'on ne voit QUE si telle porte est ouverte. Le mot
-        // d'etat dit lesquelles le sont, et sans lui aucune de ces entrees n'est retenue --
-        // on voit la porte se lever, et un TROU NOIR derriere elle.
+        // Les secteurs vus a travers une porte ne comptent que si elle est ouverte.
         edges.update(lvl, Data.edgePvs(lettre), zone, x, z, angle, world.anims.doorState);
+        if (mapOn) {
+            view.update(lvl, x, z, angle, roulis);     // la carte montre tout le niveau
+        } else {
+            view.update(lvl, from, edges, x, z, angle, roulis);
+        }
         edges.span(view);
         order.update(lvl, from, x, z);
 

@@ -170,6 +170,8 @@ public record Level(
      * <p>{@code brightness} est signe : negatif, c'est une luminosite fixe ; positif, son octet
      * fort, s'il n'est pas nul, designe une lumiere animee.
      *
+     * @param pointsToTurn les points que le jeu fait tourner quand on se tient ici : les autres
+     *                 gardent leur position precedente a l'ecran
      * @param edgeList les aretes : le contour, qui sert au dessin du sol et du plafond, puis -1, puis
      *                 celles qui ne servent qu'a la collision, puis -2
      */
@@ -193,7 +195,7 @@ public record Level(
             int teleportZ,
             int floorSound,
             int upperFloorSound,
-            int pointCount,
+            List<Integer> pointsToTurn,
             List<Integer> edgeList,
             List<Visible> visible,
             List<Integer> borderPoints,

@@ -116,37 +116,72 @@ public final class View {
      *                lui qui fait tanguer l'image quand on marche
      */
     public void update(Level level, int playerX, int playerZ, int angle, int xWobble) {
+        pose(level, playerX, playerZ, angle, xWobble);
+        for (int i = 0; i < level.points().size(); i++) {
+            turn(level, i);
+        }
+    }
+
+    /**
+     * Ne transforme que les points du secteur ou l'on se tient et ceux des ouvertures visibles.
+     *
+     * <p>Les autres gardent la position de la derniere image qui les a tournes, et la decoupe
+     * des secteurs la consulte : la liste fait donc partie de l'image, pas seulement de sa
+     * vitesse.
+     */
+    public void update(Level level, Level.Zone from, VisibleEdges edges, int playerX, int playerZ,
+            int angle, int xWobble) {
+        pose(level, playerX, playerZ, angle, xWobble);
+        for (int point : from.pointsToTurn()) {
+            turn(level, point);
+        }
+        for (int i = 0; i < edges.visibleCount(); i++) {
+            turn(level, edges.startPoint(i));
+            turn(level, edges.endPoint(i));
+        }
+    }
+
+    private int playerX;
+    private int playerZ;
+    private int sin;
+    private int cos;
+    private int xWobble;
+
+    private void pose(Level level, int x, int z, int angle, int wobble) {
         int n = level.points().size();
         if (rotX.length < n) {
             rotX = new int[n];
             rotZ = new int[n];
             screenX = new int[n];
         }
-        int sin = sinCos.sin(angle);
-        int cos = sinCos.cos(angle);
+        playerX = x;
+        playerZ = z;
+        sin = sinCos.sin(angle);
+        cos = sinCos.cos(angle);
+        xWobble = wobble;
+    }
 
-        for (int i = 0; i < n; i++) {
-            Level.Point p = level.points().get(i);
-            int dx = (short) (p.x() - playerX);
-            int dz = (short) (p.z() - playerZ);
+    private void turn(Level level, int i) {
+        Level.Point p = level.points().get(i);
+        int dx = (short) (p.x() - playerX);
+        int dz = (short) (p.z() - playerZ);
 
-            int x = ((dx * cos - dz * sin) >> 8) + xWobble;
-            int z = dx * sin + dz * cos;
-            if (fullScreen) {
-                // Seize bits seulement passent la correction d'aspect.
-                z = ((short) (z >> 14) * ASPECT) >> 12;
-            } else {
-                z >>= 15;
-            }
-            rotX[i] = x;
-            rotZ[i] = z;
+        int x = ((dx * cos - dz * sin) >> 8) + xWobble;
+        int z = dx * sin + dz * cos;
+        if (fullScreen) {
+            // Seize bits seulement passent la correction d'aspect.
+            z = ((short) (z >> 14) * ASPECT) >> 12;
+        } else {
+            z >>= 15;
+        }
+        rotX[i] = x;
+        rotZ[i] = z;
 
-            // La perspective, et le rabattement de ce qui est derriere.
-            if (z > 0) {
-                screenX[i] = (short) (Fixed.div(x, (short) z) + centreX);
-            } else {
-                screenX[i] = x > 0 ? rightX : 0;
-            }
+        // La perspective, et le rabattement de ce qui est derriere.
+        if (z > 0) {
+            screenX[i] = (short) (Fixed.div(x, (short) z) + centreX);
+        } else {
+            screenX[i] = x > 0 ? rightX : 0;
         }
     }
 }

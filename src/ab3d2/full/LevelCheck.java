@@ -188,7 +188,8 @@ public final class LevelCheck {
                 eq(pb, q + " pt controle haut", a.upperControlPoint(),
                         z.get("upperControlPoint").getAsInt());
                 eq(pb, q + " teleporteur", a.teleportZone(), z.get("telZone").getAsInt());
-                eq(pb, q + " nb points", a.pointCount(), z.get("points").getAsInt());
+                eq(pb, q + " points a tourner hors du niveau",
+                        (int) a.pointsToTurn().stream().filter(n -> n >= lvl.points().size()).count(), 0);
                 eq(pb, q + " echo", a.echo(), z.get("echo").getAsInt());
                 eq(pb, q + " bruits d'ambiance", a.ambientSoundMask(),
                         z.get("backSfxMask").getAsInt());
