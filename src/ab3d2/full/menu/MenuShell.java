@@ -12,9 +12,7 @@ import java.util.List;
 /**
  * LA COQUILLE : ce que le menu fait quand on choisit quelque chose.
  *
- * <p>{@code game_ReadMainMenu} (controlloop.s:353) est une suite de comparaisons sur l'indice
- * choisi, et chacune mene a une page ou a une action. On la porte telle quelle — un aiguillage,
- * pas une table.
+ * <p>Chaque ligne choisie mene a une page ou a une action.
  *
  * <h2>On ne choisit pas son niveau</h2>
  *
@@ -209,7 +207,7 @@ public final class MenuShell {
         }
     }
 
-    /** {@code game_ReadMainMenu}. */
+    /** Le menu principal. */
     private void mainMenu(int item) {
         switch (item) {
             case Menus.MAIN_PLAY, Menus.MAIN_LEVEL -> fadeOut(() -> outcome = Outcome.PLAY);
@@ -224,7 +222,7 @@ public final class MenuShell {
         }
     }
 
-    /** {@code customOptions} : chaque item retourne sa bascule, le dernier ramene. */
+    /** Chaque item retourne sa bascule, le dernier ramene. */
     private void optionsMenu(int item) {
         if (item == Menus.OPTION_BACK) {
             openMain();
@@ -234,7 +232,7 @@ public final class MenuShell {
         openOptions();
     }
 
-    /** {@code CHANGECONTROLS} : choisir une action, puis appuyer sur la touche voulue. */
+    /** Choisir une action, puis appuyer sur la touche voulue. */
     private void keys(int item, int combien, Page suivante, int premier) {
         if (item >= combien) {
             if (suivante == Page.MAIN) {
@@ -307,7 +305,7 @@ public final class MenuShell {
     }
 
     /**
-     * {@code game_SetMenuLevelName} : le nom du niveau courant, centre dans la ligne.
+     * Le nom du niveau courant, centre dans la ligne.
      *
      * <p>Le nom vient de la base de liaison, sur quarante octets ; l'original le recopie dans
      * la ligne du menu sans la redimensionner.

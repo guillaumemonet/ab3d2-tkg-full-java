@@ -16,8 +16,7 @@ import java.util.function.Supplier;
 /**
  * LE JEU ENTIER, sans fenetre : le menu, la partie, et l'aller-retour entre les deux.
  *
- * <p>C'est {@code Game_Start} (controlloop.s:120) : une boucle qui ouvre le menu, attend qu'on
- * choisisse {@code PLAY GAME}, joue un niveau, puis <b>revient au menu</b>. Le jeu ne passe
+ * <p>Une boucle qui ouvre le menu, attend qu'on choisisse {@code PLAY GAME}, joue un niveau, puis <b>revient au menu</b>. Le jeu ne passe
  * jamais directement d'un niveau au suivant — il repasse par le menu, ou le nom du niveau
  * d'apres s'affiche deja. Deux gestes pour continuer, et c'est ainsi depuis 1996.
  *

@@ -275,19 +275,11 @@ public final class Viewer {
             deformes++;
             boolean porte = d[3] != 0;
             int position = porte ? anims.doorPosition(d[2]) : anims.liftPosition(d[2]);
-            // LA MEME VALEUR, MAIS PAS AU MEME ENDROIT, et c'est tout l'ecart entre les deux
-            // mecanismes :
-            //
-            //   DoorRoutine : move.l d3,24(a1)   -> le BAS du pan   (un battant qui remonte)
-            //   LiftRoutine : move.l d3,20(a1)   -> le HAUT du pan  (un plancher qui monte)
-            //
-            // Ecrire le bas des deux cotes fait bouger la porte et laisse l'ascenseur sur
-            // place : son plancher monte, ses murs restent.
+            // Une porte deplace le bas du pan (le battant remonte), un ascenseur le haut (le
+            // plancher monte).
             int borne = ab3d2.full.sim.Anims.deformBottom(position);
-            // 1996 (exe $411f6c, $412434…) : move.l (a0)+,a2 ; adda.w d0,a2 ; move.l a2,10(a1).
-            // Le LONG entier est recopie : son mot fort devient l'abscisse de depart (fromtile,
-            // +10), son mot faible le decalage vertical (+12). Rebuilt n'ecrivait que le mot
-            // faible (move.w a2,12(a1)) et gardait le fromtile du pan.
+            // Comme en 1996, le mecanisme impose aussi la colonne de depart de la texture, et
+            // pas seulement son decalage vertical.
             int ecrit = d[1] + ab3d2.full.sim.Anims.deformTexture(position);
             int depart = (short) (ecrit >>> 16);
             int texture = ecrit & 0xFFFF;
@@ -449,7 +441,7 @@ public final class Viewer {
         things(world);
         objectView.update(choses, lvl.objectPoints(), x, z, angle, roulis, view.fullScreen());
 
-        // tst.b (a0)+ ; beq nobackgraphics : c'est l'octet du secteur du joueur qui decide.
+        // C'est le secteur du joueur qui dit si l'on voit le ciel.
         if (from.drawBackdrop()) {
             peintre.backdrop(zone);
         }
@@ -687,8 +679,7 @@ public final class Viewer {
                 }
                 choses.add(new ObjectView.Thing(b.x >> 16, b.z >> 16, b.zone, b.zone,
                         b.upperZone ? 0xFF : 0, false, ent.point()));
-                // Le halo se reconnait au SIGNE du mot qui tient le rang de feuille : c'est
-                // la que ItsABullet range sa taille niee (8(a0), qui recouvre 9(a0)).
+                // Un halo donne sa taille, negative, a la place du rang de feuille.
                 int feuille = b.glareSize != 0 ? b.glareSize & 0xFFFF : b.sheet & 0xFF;
                 apparences.add(new Bitmap.Thing(ent.point(), b.brightness, b.heightWord,
                         (b.size >>> 8) & 0xFF, b.size & 0xFF, feuille,
