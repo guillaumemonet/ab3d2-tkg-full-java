@@ -35,7 +35,7 @@ import java.util.Map;
  *
  * <p>Seulement les faces arrivees jusqu'au trace. Pour savoir lesquelles, la verification
  * rejoue le tri des faces, qui est du code DEJA eprouve par son propre oracle : s'il se
- * trompait, le relevé se desalignerait aussitot et la confrontation le dirait. Ce n'est pas
+ * trompait, le releve se desalignerait aussitot et la confrontation le dirait. Ce n'est pas
  * la meme chose que d'ecarter un cas sur la foi du code qu'on eprouve.
  *
  * <p>Une face que le decoupage d'ecran ecarte n'a pas de plage : l'oracle la marque et la

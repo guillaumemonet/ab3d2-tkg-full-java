@@ -24,7 +24,7 @@ import java.util.Map;
 /**
  * Verifie le PLACAGE des murs DEGRADES : les pixels, et ce qui les a decides.
  *
- * <p>Le pendant de {@link WallPaintCheck} pour l'autre rastériseur. Neuf valeurs par colonne
+ * <p>Le pendant de {@link WallPaintCheck} pour l'autre rasteriseur. Neuf valeurs par colonne
  * cette fois — ou elle commence, sur quelle hauteur, ou commence le degrade et de combien il
  * avance, le champ de texel, le bloc de texture, le point d'entree et le pas — puis les OCTETS
  * relus dans le tampon.

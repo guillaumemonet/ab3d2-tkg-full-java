@@ -6,49 +6,19 @@ import ab3d2.full.render.Screen;
 import ab3d2.full.sim.World;
 
 /**
- * La BOUCLE DE JEU, jouee sans fenetre : simulation et rendu ensemble, image apres image.
+ * La boucle de jeu, jouee sans fenetre : simulation et rendu ensemble, mille images par niveau.
  *
- * <p>Ce n'est pas une verification contre un oracle — il n'y en a pas pour une partie entiere,
- * et il ne peut pas y en avoir : le portage fidele et celui-ci ne divergent pas sur une image
- * mais sur la MANIERE de tenir l'etat. C'est un harnais de robustesse, et il dit ce qu'il
- * eprouve :
+ * <p>Il n'y a pas de releve pour une partie entiere : c'est une epreuve de robustesse. Le joueur
+ * marche droit devant, tourne lentement et tire, de quoi reveiller du monde et franchir des
+ * ouvertures. Seule une exception, ou une boucle qui ne dessine rien, fait echouer un niveau. On
+ * releve aussi les images maigres (moins de la moitie des pixels poses) et les noires, signe
+ * habituel d'un rendu fautif.
  *
- * <ul>
- *   <li>mille images par niveau passent sans qu'une seule exception sorte — ce qui veut dire
- *       que toutes les tables tiennent, y compris celles que le rendu indexe par des valeurs
- *       que la simulation fabrique ;</li>
- *   <li>combien d'images sortent MAIGRES (moins de la moitie des pixels poses) et combien
- *       sortent tout a fait NOIRES. Ce sont ces deux nombres qui ont debusque le pan de mur
- *       jete au lieu d'etre peint : mille quarante-six images maigres sur seize mille, et
- *       l'ecran noir des qu'on se collait a un mur. Il en reste deux cent vingt-huit maigres
- *       et UNE noire, et celle-la est FIDELE — voir ci-dessous ;</li>
- *   <li>les monstres finissent par arriver a l'image — sans quoi la quatrieme boucle de sprite
- *       serait branchee pour rien.</li>
- * </ul>
- *
- * <p>Le joueur marche droit devant, tourne lentement et tire : de quoi reveiller du monde,
- * franchir des ouvertures et faire voler des balles, sans scenario a maintenir.
- *
- * <h2>L'IMAGE NOIRE, et pourquoi il n'y a rien a corriger</h2>
- *
- * <p>Il en reste une : <b>niveau n, image 904</b>, secteur 11, en {@code -1122,1284}, angle
- * 232, oeil {@code -75978}. Le secteur 11 est une EMBRASURE de quarante-huit unites de cote, et
- * le joueur s'y tient a quelques dizaines d'unites du PLAN de ses deux pans. La mise en scene
- * n'y retient que ce seul secteur : cinq commandes, deux pans, le sol, le plafond, les objets.
- *
- * <p>Les deux pans tombent alors tout entiers HORS de l'ecran. Leurs points, une fois tournes,
- * ont des profondeurs de 52, 14, -6 et 32 pour des ecarts lateraux de dix-neuf et vingt mille :
- * le premier pan se projette sur les colonnes 526 a 1624, le second sur 0 a 0, et l'ecran va de
- * zero a trois cent vingt. Sans colonne de pan, pas de silhouette, donc ni sol ni plafond. A
- * l'image suivante le second pan va meme de la colonne zero a la colonne moins trente-trois —
- * sa borne droite est a gauche de sa borne gauche.
- *
- * <p><b>Le jeu d'origine fait exactement la meme chose.</b> Les deux maillons qui auraient pu
- * diverger ont ete eprouves a CETTE camera-la, par deux poses nommees ajoutees aux oracles :
- * la mise en scene ({@code zoneGraphCheck}) donne les memes cinq commandes et les memes
- * marques, et la projection ({@code xformCheck}) donne les memes abscisses d'ecran — 0, 0,
- * 1624 et 526. L'image est noire chez Team17 aussi. Il n'y a rien a corriger ; il fallait le
- * prouver, parce qu'une image noire est exactement ce qu'un rendu fautif produit.
+ * <p><b>L'image noire du niveau n</b> est juste : image 904, secteur 11, en {@code -1122,1284}.
+ * Le joueur se tient dans une embrasure de quarante-huit unites, presque dans le plan de ses deux
+ * pans. Ils se projettent tout entiers hors de l'ecran, et sans pan il n'y a ni sol ni plafond.
+ * {@code ZoneGraphCheck} et {@code XformCheck} eprouvent cette pose : le jeu d'origine fait la meme
+ * chose.
  *
  * <pre>gradle -p full gameTest [-Plevel=a|all]</pre>
  */
@@ -88,8 +58,7 @@ public final class GameTest {
         world.light = viewer.lights();
         world.aliens.dynLight = viewer.lights();
         world.shots.dynLight = viewer.lights();
-        // Les lumieres dynamiques se posent PENDANT l'image de simulation, avant le dessin :
-        // leurs hauteurs de secteur doivent donc venir de la simulation, pas du fichier.
+        // Les lumieres se posent pendant la simulation : les hauteurs de secteur viennent d'elle.
         viewer.lights().heights(Viewer.hauteurs(world));
 
         boolean dump = Boolean.getBoolean("ab3d2.dump");
@@ -141,9 +110,7 @@ public final class GameTest {
                 poses += mis;
                 pire = Math.min(pire, mis);
 
-                // L'habillage se pose APRES le compte : le bandeau remplit toujours ses
-                // vingt-quatre lignes et gonflerait le remplissage sans rien dire du rendu. On
-                // l'eprouve quand meme — une exception ici fait echouer le niveau.
+                // Apres le compte : le bandeau remplit toujours ses lignes et le gonflerait.
                 viewer.sound(world, world.player.xOff >> 16,
                         world.player.zOff >> 16, world.player.angPos);
                 viewer.overlay(world, i * 20L);
@@ -177,9 +144,6 @@ public final class GameTest {
             return false;
         }
 
-        // Ce qui FAIT ECHOUER : une exception (rattrapee plus haut) ou une boucle qui ne
-        // dessine rien. Les images vides, elles, sont RELEVEES et non sanctionnees : on sait
-        // d'ou elles viennent (voir l'en-tete), et ce n'est pas le rendu.
         viewer.closeSound();                           // ecrit le fichier d'onde
         boolean ok = dessinees > IMAGES / 2;
         System.out.printf("=== GameTest %c : %d images dessinees, %.1f%% de pixels poses"

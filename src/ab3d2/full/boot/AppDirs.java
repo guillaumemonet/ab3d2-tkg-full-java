@@ -7,36 +7,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 /**
- * OU SONT LES DOSSIERS, quand le jeu n'est plus lance depuis ses sources.
+ * Ou sont les dossiers d'une application installee, qui peut etre lancee de n'importe ou : tout y
+ * est relatif a son propre dossier. Depuis les sources, rien ne change ; et ce que l'on demande
+ * explicitement ({@code -Dab3d2.adf}, {@code -Dab3d2.save}) l'emporte toujours.
  *
- * <p>Depuis Gradle, tout est relatif au dossier courant et cela va de soi. Une application
- * installee, elle, peut etre lancee de n'importe ou — depuis un raccourci, depuis une autre
- * partition — et le dossier courant ne veut alors plus rien dire. Pire : il peut n'etre pas
- * inscriptible.
- *
- * <p>Trois regles, dans cet ordre :
- *
- * <ol>
- *   <li>ce que l'on a explicitement demande ({@code -Dab3d2.adf},
- *       {@code -Dab3d2.save}) l'emporte toujours ;</li>
- *   <li>si le code tourne depuis une application empaquetee, tout est relatif au dossier de
- *       l'application, qui reste donc DEPLACABLE ;</li>
- *   <li>sinon, les defauts relatifs au dossier courant — et les harnais ne changent pas de
- *       comportement d'un iota.</li>
- * </ol>
- *
- * <h2>Reconnaitre une application empaquetee</h2>
- *
- * <p>Il n'y a pas de drapeau pour cela. Le signe est la FORME du chemin d'ou le code est
- * charge : {@code jpackage} range les archives dans un sous-dossier {@code app}, de sorte
- * qu'une archive en {@code .../MonJeu/app/truc.jar} designe {@code .../MonJeu}. Depuis Gradle,
- * le code vient d'un dossier de classes et ce test echoue, ce qui est exactement ce qu'on veut.
- *
- * <h2>Le journal</h2>
- *
- * <p>Une application a fenetre n'a pas de console : tout ce qu'elle ecrit disparait. On
- * redirige donc la sortie vers un fichier des qu'on est empaquete — sans quoi la premiere
- * panne serait muette.
+ * <p>Une application empaquetee se reconnait a son archive, rangee dans un sous-dossier {@code
+ * app}. N'ayant pas de console, elle ecrit sa sortie dans un fichier.
  */
 public final class AppDirs {
 
@@ -62,10 +38,8 @@ public final class AppDirs {
     }
 
     /**
-     * Pose les trois chemins, et le journal si l'on est empaquete.
-     *
-     * <p>A appeler AVANT tout acces aux donnees : les chemins sont lus a la premiere lecture et
-     * les changer apres coup ne servirait a rien.
+     * Pose les chemins, et le journal, si l'on est empaquete. A appeler avant tout acces aux
+     * donnees.
      */
     public static void setup() {
         Path racine = appRoot();
@@ -83,7 +57,7 @@ public final class AppDirs {
         }
     }
 
-    /** Redirige la sortie vers un fichier : une application a fenetre n'a pas de console. */
+    /** Redirige la sortie vers un fichier. */
     private static void journal(Path run) {
         String demande = System.getProperty("ab3d2.log");
         if ("off".equals(demande)) {
@@ -102,8 +76,7 @@ public final class AppDirs {
             System.out.println("    disquettes " + System.getProperty("ab3d2.adf"));
             System.out.println("    reglages  " + System.getProperty("ab3d2.save"));
         } catch (IOException e) {
-            // Pas de journal : on continue sans. Mieux vaut un jeu muet qu'un jeu qui refuse
-            // de demarrer parce qu'il ne sait pas ou se plaindre.
+            // Pas de journal : mieux vaut un jeu muet qu'un jeu qui refuse de demarrer.
         }
     }
 }

@@ -5,27 +5,18 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 /**
- * Une texture de mur, telle qu'elle est rangee sur la disquette.
+ * Une texture de mur. Son fichier porte des rampes d'ombrage, puis les pixels, puis sa hauteur ;
+ * ses autres dimensions sont dans le pan de mur, et le rendu les prend de la.
  *
- * <p>Le fichier tient en trois morceaux qui se suivent : <b>deux mille quarante-huit octets de
- * rampes d'ombrage</b>, puis les <b>pixels</b>, puis <b>deux octets</b> qui donnent la hauteur.
- * Rien d'autre — ni largeur, ni compteur, ni signature. C'est le pan de mur qui porte les
- * dimensions, sous forme de masques, et le rendu les prend de la sans jamais consulter le
- * fichier.
+ * <p>Un texel est un rang dans une rampe, et c'est la distance qui choisit la rampe. Trois colonnes
+ * voisines partagent les memes seize bits, cinq chacune. Les hauteurs d'un groupe de trois colonnes
+ * se suivent, puis vient le groupe suivant ; un groupe de garde termine le fichier.
  *
- * <p>Les pixels sont ranges par <b>groupes de trois colonnes</b> : chaque mot de seize bits
- * porte trois valeurs de cinq bits, une par colonne, et un bit reste perdu. Les hauteurs d'un
- * groupe se suivent avant que le groupe suivant ne commence — c'est un rangement par colonnes,
- * ce qu'un mur reclame, puisqu'il se dessine colonne par colonne. Un groupe de garde termine
- * toujours le fichier, meme quand la largeur tombe juste sur un multiple de trois.
- *
- * <p>Les rampes sont trente-deux suites de trente-deux couleurs, de la plus sombre a la plus
- * claire, chaque couleur occupant deux octets dont le rendu ne lit que le premier. Une texture
- * ne porte donc pas des couleurs mais des RANGS, et c'est la rampe choisie par la distance qui
- * decide de ce qu'on voit.
+ * <p>Il y a 32 rampes de 32 couleurs, de la plus sombre a la plus claire. Une couleur occupe deux
+ * octets dont seul le premier sert.
  *
  * @param name  le nom du fichier, sans chemin ni extension
- * @param bytes le fichier entier, tel quel
+ * @param bytes le fichier entier
  */
 public record WallTexture(String name, byte[] bytes) {
 
@@ -39,7 +30,7 @@ public record WallTexture(String name, byte[] bytes) {
     /** Ou commencent les pixels. */
     public static final int CHUNK = RAMP_COUNT * RAMP_SIZE;
 
-    /** Ce que porte le pied du fichier. */
+    /** La hauteur, a la fin du fichier. */
     private static final int FOOTER = 2;
 
     /** Lit un fichier {@code .256wad}. */
@@ -54,10 +45,8 @@ public record WallTexture(String name, byte[] bytes) {
     }
 
     /**
-     * La hauteur de la texture, lue au pied du fichier.
-     *
-     * <p>Le rendu ne s'en sert pas : il prend le masque et le decalage dans le pan de mur. Elle
-     * sert a decrire le fichier, et a verifier que les deux disent bien la meme chose.
+     * La hauteur de la texture, lue a la fin du fichier. Le rendu ne s'en sert pas ; elle sert a
+     * verifier.
      */
     public int height() {
         return ((bytes[bytes.length - 2] & 0xFF) << 8) | (bytes[bytes.length - 1] & 0xFF);
@@ -69,7 +58,7 @@ public record WallTexture(String name, byte[] bytes) {
         return h <= 0 ? 0 : (bytes.length - CHUNK - FOOTER) / (h * 2);
     }
 
-    /** Le mot de seize bits a cet emplacement, ou {@code -1} s'il tombe hors du fichier. */
+    /** Les seize bits a cet emplacement, ou {@code -1} s'il tombe hors du fichier. */
     public int word(int at) {
         if (at < 0 || at + 1 >= bytes.length) {
             return -1;

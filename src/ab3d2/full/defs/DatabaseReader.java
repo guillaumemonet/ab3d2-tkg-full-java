@@ -1,6 +1,6 @@
 package ab3d2.full.defs;
 
-import ab3d2.full.Blob;
+import ab3d2.full.BinaryFile;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -9,13 +9,10 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Lit {@code test.lnk} et en fait des objets.
+ * Lit la base de liaison ({@code test.lnk}).
  *
- * <p>Le fichier ne se decrit pas lui-meme : il n'a ni en-tete, ni compteurs, ni offsets. Ce sont
- * les CONSTANTES DU CODE qui disent ou commence chaque table et combien d'entrees elle porte, et
- * le jeu s'en remet a ce que l'editeur et le moteur aient ete compiles avec les memes. Les
- * valeurs ci-dessous viennent donc du source, pas du fichier — et elles tombent juste : la
- * derniere table finit exactement sur le dernier octet.
+ * <p>Le fichier ne se decrit pas lui-meme : ou commence chaque table et combien d'entrees elle
+ * porte, c'est le jeu qui le sait. D'ou les constantes ci-dessous.
  */
 public final class DatabaseReader {
 
@@ -71,17 +68,8 @@ public final class DatabaseReader {
     private static final int FILENAME_LENGTH = 64;
     private static final int LEVEL_NAME_LENGTH = 40;
     /**
-     * Le pas d'un nom de BRUITAGE : soixante-quatre octets, et non soixante.
-     *
-     * <p>La declaration de {@code defs.i} dit soixante ({@code NUM_SFX*60}), et elle a tort :
-     * le chargeur avance de soixante-quatre ({@code adda.w #64,a0}, res.s), et les donnees sont
-     * bien espacees de soixante-quatre. A soixante, les noms derivent de quatre octets par
-     * entree et ne sont plus que des fragments.
-     *
-     * <p>Consequence de cette discordance : les quatre dernieres entrees DEBORDENT sur les noms
-     * de fichiers qui suivent. Le bruitage soixante est le pave de sol, le soixante-et-unieme
-     * les cartes de textures. Le jeu les charge donc comme des echantillons, et personne ne les
-     * joue jamais.
+     * Les quatre derniers noms de bruitage debordent sur les fichiers de textures qui suivent ;
+     * personne ne les joue.
      */
     private static final int SFX_NAME_LENGTH = 64;
     private static final int OBJECT_DEF_SIZE = 40;
@@ -158,17 +146,17 @@ public final class DatabaseReader {
     }
 
     /**
-     * Lit la base depuis l'arborescence des donnees d'origine.
+     * Lit la base depuis les donnees du jeu.
      *
-     * @param mediaRoot racine des donnees depackees, celle qui contient {@code Includes/}
+     * @param mediaRoot racine des donnees, celle qui contient {@code Includes/}
      */
     public static Database read(Path mediaRoot) throws IOException {
         Path f = mediaRoot.resolve("Includes").resolve("test.lnk");
-        return parse(new Blob(Files.readAllBytes(f), f.toString()));
+        return parse(new BinaryFile(Files.readAllBytes(f), f.toString()));
     }
 
     /** Variante pour un fichier deja en memoire. */
-    public static Database parse(Blob f) {
+    public static Database parse(BinaryFile f) {
         List<Database.LevelInfo> levels = new ArrayList<>(NUM_LEVELS);
         for (int i = 0; i < NUM_LEVELS; i++) {
             levels.add(new Database.LevelInfo(i, (char) ('a' + i),
@@ -217,13 +205,8 @@ public final class DatabaseReader {
                 f.s16(PLAYER2_GRAPHIC));
     }
 
-    /**
-     * Les tables d'images : trente feuilles de trente-deux images.
-     *
-     * <p>Le rang de feuille que porte une chose a dessiner sert d'index ici comme dans la
-     * table des fichiers : les deux avancent du meme pas.
-     */
-    private static List<List<Database.Frame>> readFrames(Blob f) {
+    /** Les images de chaque feuille de sprites. */
+    private static List<List<Database.Frame>> readFrames(BinaryFile f) {
         List<List<Database.Frame>> out = new ArrayList<>();
         for (int g = 0; g < NUM_OBJECT_DEFS; g++) {
             List<Database.Frame> une = new ArrayList<>();
@@ -238,7 +221,7 @@ public final class DatabaseReader {
     }
 
     /** Une table de noms de fichiers, un par rang. */
-    private static List<Database.Resource> resources(Blob f, int at, int count) {
+    private static List<Database.Resource> resources(BinaryFile f, int at, int count) {
         List<Database.Resource> out = new ArrayList<>(count);
         for (int i = 0; i < count; i++) {
             out.add(new Database.Resource(i, f.text(at + i * FILENAME_LENGTH, FILENAME_LENGTH)));
@@ -246,7 +229,7 @@ public final class DatabaseReader {
         return List.copyOf(out);
     }
 
-    private static List<Database.ObjectDef> readObjects(Blob f) {
+    private static List<Database.ObjectDef> readObjects(BinaryFile f) {
         List<Database.ObjectDef> out = new ArrayList<>(NUM_OBJECT_DEFS);
         for (int i = 0; i < NUM_OBJECT_DEFS; i++) {
             int d = OBJECT_DEFS + i * OBJECT_DEF_SIZE;
@@ -270,7 +253,7 @@ public final class DatabaseReader {
         return List.copyOf(out);
     }
 
-    private static List<Database.AlienDef> readAliens(Blob f) {
+    private static List<Database.AlienDef> readAliens(BinaryFile f) {
         List<Database.AlienDef> out = new ArrayList<>(NUM_ALIEN_DEFS);
         for (int i = 0; i < NUM_ALIEN_DEFS; i++) {
             int d = ALIEN_DEFS + i * ALIEN_DEF_SIZE;
@@ -303,7 +286,7 @@ public final class DatabaseReader {
         return List.copyOf(out);
     }
 
-    private static List<Database.Gun> readGuns(Blob f) {
+    private static List<Database.Gun> readGuns(BinaryFile f) {
         List<Database.Gun> out = new ArrayList<>(NUM_GUN_DEFS);
         for (int i = 0; i < NUM_GUN_DEFS; i++) {
             out.add(new Database.Gun(i,
@@ -314,11 +297,11 @@ public final class DatabaseReader {
         return List.copyOf(out);
     }
 
-    private static Database.Shoot readShoot(Blob f, int at) {
+    private static Database.Shoot readShoot(BinaryFile f, int at) {
         return new Database.Shoot(f.s16(at), f.s16(at + 2), f.s16(at + 4), f.s16(at + 6));
     }
 
-    private static List<Database.BulletDef> readBullets(Blob f) {
+    private static List<Database.BulletDef> readBullets(BinaryFile f) {
         List<Database.BulletDef> out = new ArrayList<>(NUM_BULLET_DEFS);
         for (int i = 0; i < NUM_BULLET_DEFS; i++) {
             int b = BULLET_DEFS + i * BULLET_DEF_SIZE;
@@ -346,7 +329,7 @@ public final class DatabaseReader {
     }
 
     /** Un script d'animation d'objet ou de projectile : toujours vingt pas, lus en entier. */
-    private static List<Database.AnimStep> readAnim(Blob f, int at) {
+    private static List<Database.AnimStep> readAnim(BinaryFile f, int at) {
         List<Database.AnimStep> out = new ArrayList<>(ANIM_STEPS);
         for (int k = 0; k < ANIM_STEPS; k++) {
             int s = at + k * ANIM_STEP_SIZE;
@@ -356,13 +339,8 @@ public final class DatabaseReader {
         return List.copyOf(out);
     }
 
-    /**
-     * Les onze options d'animation d'un monstre.
-     *
-     * <p>Chacune s'arrete a son terminateur, qu'on GARDE : c'est lui qui dit ou l'animation
-     * reboucle. Faute de terminateur, on s'arrete au vingtieme.
-     */
-    private static List<List<Database.AlienFrame>> readAlienAnims(Blob f, int at) {
+    /** Les onze animations d'un monstre. Chacune garde son image de fin, si elle en a une. */
+    private static List<List<Database.AlienFrame>> readAlienAnims(BinaryFile f, int at) {
         List<List<Database.AlienFrame>> out = new ArrayList<>(ALIEN_OPTIONS);
         for (int opt = 0; opt < ALIEN_OPTIONS; opt++) {
             int base = at + opt * ALIEN_OPTION_SIZE;
@@ -381,8 +359,8 @@ public final class DatabaseReader {
         return List.copyOf(out);
     }
 
-    /** Une suite de mots non signes. */
-    private static List<Integer> words(Blob f, int at, int count) {
+    /** Une suite d'entiers de seize bits non signes. */
+    private static List<Integer> words(BinaryFile f, int at, int count) {
         List<Integer> out = new ArrayList<>(count);
         for (int i = 0; i < count; i++) {
             out.add(f.u16(at + i * 2));
