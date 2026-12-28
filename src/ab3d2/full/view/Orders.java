@@ -41,8 +41,8 @@ public final class Orders {
     /** Passe de la grande vue a la vue reduite. */
     public boolean toggleView;
 
-    /** Le message d'un changement de commande, ou null. */
-    public String message;
+    /** Rappelle le message precedent. */
+    public boolean recallMessage;
 
     /** La carte : la montrer ou la cacher, et la regler pendant qu'elle se voit. */
     public boolean toggleMap;
@@ -76,7 +76,7 @@ public final class Orders {
         mapZoomIn = false;
         mapZoomOut = false;
         mapTransparent = false;
-        message = null;
+        recallMessage = false;
         play.turn = 0;
         play.look = 0;
         play.duck = false;

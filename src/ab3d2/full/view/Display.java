@@ -9,8 +9,7 @@ import ab3d2.full.render.View;
  * L'ECRAN MONTRE : la vue, posee dans la bordure, et le tableau de bord.
  *
  * <p>La grande vue couvre deux cent trente-deux lignes. La vue reduite est encadree par la
- * bordure, et les messages s'ecrivent alors dessous. La dematerialisation ne deforme que la vue,
- * jamais le tableau de bord.
+ * bordure. La dematerialisation ne deforme que la vue, jamais le tableau de bord.
  */
 final class Display {
 
@@ -19,11 +18,6 @@ final class Display {
     /** Le coin de la vue reduite. */
     private static final int SMALL_X = 64;
     private static final int SMALL_Y = 20;
-
-    /** L'epaisseur de la bordure, et la zone des messages sous la vue reduite. */
-    private static final int BORDER = 16;
-    private static final int MESSAGES_Y = SMALL_Y + View.SMALL_HEIGHT;
-    private static final int MESSAGES_END = Screen.HEIGHT - BORDER - 8;
 
     private final Hud hud;
     private final Shimmer shimmer;
@@ -41,10 +35,9 @@ final class Display {
     /**
      * Pose la vue a sa place.
      *
-     * @param step     le pas de la dematerialisation, ou -1 si l'image est nette
-     * @param messages les messages a ecrire sous la vue reduite, ou null s'il n'y en a pas
+     * @param step le pas de la dematerialisation, ou -1 si l'image est nette
      */
-    void compose(Screen rendered, View view, int step, MessageBoard messages) {
+    void compose(Screen rendered, View view, int step) {
         byte[] from = step < 0 ? rendered.pixels() : shimmer.apply(rendered.pixels(), step);
         byte[] to = shown.pixels();
         if (view.fullScreen()) {
@@ -55,13 +48,6 @@ final class Display {
         for (int y = 0; y < View.SMALL_HEIGHT; y++) {
             System.arraycopy(from, y * Screen.WIDTH, to,
                     (SMALL_Y + y) * Screen.WIDTH + SMALL_X, View.SMALL_WIDTH);
-        }
-        if (messages != null && messages.used()) {
-            for (int y = MESSAGES_Y + MessageBoard.MARGIN; y <= MESSAGES_END; y++) {
-                java.util.Arrays.fill(to, y * Screen.WIDTH + BORDER,
-                        (y + 1) * Screen.WIDTH - BORDER, (byte) 0);
-            }
-            messages.draw(to, Screen.WIDTH, BORDER, MESSAGES_Y);
         }
     }
 }

@@ -154,8 +154,8 @@ public final class Play {
             int santeAvant = world.health();
             int zoneAvant = world.player.zone;
             world.frame(input);
-            for (String m : world.messages.drain()) {
-                dire(m);
+            for (ab3d2.full.sim.Messages.Message m : world.messages.drain()) {
+                dire(m.text().strip());
             }
             if (world.player.zone != zoneAvant) {
                 dire("secteur " + zoneAvant + " -> " + world.player.zone);

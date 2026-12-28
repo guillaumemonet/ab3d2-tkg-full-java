@@ -17,13 +17,21 @@ import fr.eloane.kit.display.Pad;
  */
 public final class KitGame implements Game {
 
-    /** L'ecran du jeu : trois cent vingt sur deux cent cinquante-six, en basse resolution. */
-    public static final Geometry GEOMETRY = Geometry.of(Screen.WIDTH, Screen.HEIGHT);
+    private static final int WIDTH = Screen.WIDTH * 2;
+    private static final int HEIGHT = Screen.HEIGHT * 2;
+
+    /**
+     * L'ecran du jeu, trois cent vingt sur deux cent cinquante-six, montre deux fois plus fin : les
+     * messages, le recit et l'epilogue ont six cent quarante pixels par ligne.
+     */
+    public static final Geometry GEOMETRY = new Geometry(WIDTH, HEIGHT, 2);
 
     private final Shell shell;
     private final Controls controls;
     private final Runnable quitter;
-    private final int[] rgb = new int[Screen.WIDTH * Screen.HEIGHT];
+    /** L'image, une ligne sur une, puis chaque ligne deux fois. */
+    private final int[] lines = new int[WIDTH * Screen.HEIGHT];
+    private final int[] rgb = new int[WIDTH * HEIGHT];
     private final Cadence cadence = new Cadence();
 
     private boolean neuve;
@@ -81,23 +89,35 @@ public final class KitGame implements Game {
         cadence.reset();
     }
 
-    /** Du tampon d'octets a des couleurs : un octet du jeu est un RANG, pas une teinte. */
     @Override
     public Frame frame() {
         if (neuve) {
             neuve = false;
-            if (shell.mode() == Shell.Mode.INTRO) {
-                int[] picture = shell.introPicture();
-                for (int i = 0; i < rgb.length; i++) {
-                    rgb[i] = picture[i] & 0xFFFFFF;
-                }
-            } else {
-                byte[] pixels = shell.pixels();
-                for (int i = 0; i < rgb.length; i++) {
-                    rgb[i] = shell.argb(pixels[i] & 0xFF) & 0xFFFFFF;
-                }
+            paint();
+            for (int y = 0; y < HEIGHT; y++) {
+                System.arraycopy(lines, y / 2 * WIDTH, rgb, y * WIDTH, WIDTH);
             }
         }
-        return new Frame(rgb, Screen.WIDTH, Screen.HEIGHT);
+        return new Frame(rgb, WIDTH, HEIGHT);
+    }
+
+    /** Du tampon d'octets a des couleurs : un octet du jeu est un RANG, pas une teinte. */
+    private void paint() {
+        if (shell.mode() == Shell.Mode.INTRO) {
+            int[] picture = shell.introPicture();
+            for (int i = 0; i < lines.length; i++) {
+                lines[i] = picture[i / 2] & 0xFFFFFF;
+            }
+            return;
+        }
+        byte[] pixels = shell.pixels();
+        int shift = shell.fine() ? 0 : 1;
+        for (int i = 0; i < lines.length; i++) {
+            lines[i] = shell.argb(pixels[i >> shift] & 0xFF) & 0xFFFFFF;
+        }
+        MessageBoard messages = shell.messages();
+        if (messages != null) {
+            messages.paint(lines);
+        }
     }
 }

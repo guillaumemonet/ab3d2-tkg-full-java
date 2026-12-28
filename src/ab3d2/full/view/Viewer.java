@@ -79,7 +79,6 @@ public final class Viewer {
     private final Text police;
     private final MessageBoard board;
     private final Display display;
-    private int shownStep = -1;
     private final GameSound sound;
     private final char lettre;
 
@@ -100,8 +99,7 @@ public final class Viewer {
     /** Vrai pendant l'image ou le joueur regarde derriere lui : l'arme ne se voit pas. */
     public boolean lookBehind;
 
-    /** Les reglages joueur des messages et du compteur d'images. */
-    public boolean showMessages = true;
+    /** Le reglage joueur du compteur d'images. */
     public boolean showFps;
 
     private int fps;
@@ -163,7 +161,7 @@ public final class Viewer {
 
         this.hud = new Hud(Data.borderPacked(), Data.borderChars());
         this.police = new Text(Data.scrollFont(), Data.glyphSpacing());
-        this.board = new MessageBoard(police);
+        this.board = new MessageBoard(Data.scrollFont());
         this.display = new Display(hud, new ab3d2.full.render.Shimmer(Data.shimmer()));
         this.sound = new GameSound(Samples.load(Data.database().soundFiles(), Data::asset),
                 levelMusic(lettre), sortie);
@@ -467,7 +465,6 @@ public final class Viewer {
     public void fullView(World world, boolean on) {
         if (on != view.fullScreen()) {
             view.screen(on);
-            board.fullView(on);
             world.player.fullView(on);
         }
     }
@@ -478,28 +475,19 @@ public final class Viewer {
     }
 
     /**
-     * L'HABILLAGE : le reticule et les messages dans la vue, la vue dans l'ecran, puis le tableau
-     * de bord.
+     * L'HABILLAGE : le reticule dans la vue, la vue dans l'ecran, puis le tableau de bord.
      *
      * @param world      le monde, pour la sante, les munitions et les armes tenues
-     * @param maintenant l'heure en millisecondes : le defilement des messages s'y mesure
+     * @param maintenant l'heure en millisecondes, pour le compteur d'images
      * @param step       le pas de la dematerialisation, ou -1 si l'image est nette
      */
     public void overlay(World world, long maintenant, int step) {
-        for (String m : world.messages.drain()) {
-            if (showMessages) {
-                board.push(m, MessageBoard.DEFAULT);
-            }
-        }
-        board.tick(maintenant);
-
         hud.crosshair(screen.pixels(), Screen.WIDTH, crosshairColour, view.centreX(), view.height(),
                 world.player.lookOffset, view.fullScreen());
         if (showFps) {
             framesPerSecond(screen.pixels(), maintenant);
         }
-        shownStep = step;
-        present();
+        display.compose(screen, view, step);
 
         Database glf = Data.database();
         boolean[] armes = new boolean[10];
@@ -512,14 +500,6 @@ public final class Viewer {
                 : world.objects.inventory.ammo(arme.shoot().bulletType());
         hud.frame(display.shown().pixels(), Screen.WIDTH, munitions, world.health(), armes,
                 world.gun);
-    }
-
-    /** Les messages et la vue, a leur place dans l'ecran. */
-    private void present() {
-        if (showMessages && view.fullScreen()) {
-            board.draw(screen.pixels(), Screen.WIDTH, 0, 0);
-        }
-        display.compose(screen, view, shownStep, showMessages ? board : null);
     }
 
     /** L'ecran compose : c'est lui qu'on montre. */
@@ -538,19 +518,6 @@ public final class Viewer {
         String text = "FPS " + fps;
         police.prop(pixels, Screen.WIDTH, text.length(), text,
                 view.rightX() - 8 * Text.CHAR_W, Text.MARGIN, 255);
-    }
-
-    /** L'image s'arrete, et un message le dit par-dessus, a la suite des autres. */
-    public void showPaused() {
-        Runnable restore = board.save();
-        if (showMessages) {
-            board.push("* PAUSED *", MessageBoard.DEFAULT);
-        }
-        byte[] panel = display.shown().pixels().clone();
-        present();
-        System.arraycopy(panel, Hud.BAR_TOP * Screen.WIDTH, display.shown().pixels(),
-                Hud.BAR_TOP * Screen.WIDTH, (Screen.HEIGHT - Hud.BAR_TOP) * Screen.WIDTH);
-        restore.run();
     }
 
     /** Le reglage joueur de la musique, arme au depart. */
@@ -603,7 +570,7 @@ public final class Viewer {
         sound.step(playMusic);
     }
 
-    /** Le panneau des messages, pour qui veut y pousser autre chose que la simulation. */
+    /** La ligne de messages. */
     public MessageBoard board() {
         return board;
     }

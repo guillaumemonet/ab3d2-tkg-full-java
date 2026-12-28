@@ -11,9 +11,7 @@ import java.util.Arrays;
  * <p>En 1996 il s'affichait pendant que la disquette chargeait. Ici le chargement ne prend rien :
  * l'ecran reste donc jusqu'a ce qu'on valide, ou huit secondes.
  *
- * <p>La police est taillee pour un ecran deux fois plus fin que celui du jeu. Le texte se rend a
- * cette finesse, puis deux pixels voisins se reunissent par un OU : en garder un sur deux hacherait
- * les traits fins.
+ * <p>L'ecran est deux fois plus fin que celui du jeu.
  */
 public final class Story {
 
@@ -25,7 +23,8 @@ public final class Story {
     private static final int HEADER = 2;
     private static final int COLUMNS = 80;
 
-    private static final int WIDE = Screen.WIDTH * 2;
+    /** La largeur de l'ecran, en pixels fins. */
+    public static final int WIDTH = Screen.WIDTH * 2;
 
     /** L'encre monte vers le vert en huit images ; rien ne passe l'ecran avant la fin. */
     private static final int FADE = 8;
@@ -36,7 +35,7 @@ public final class Story {
     /** Le texte des seize niveaux, ou {@code null} si le fichier manque. */
     private final byte[] text = Data.story();
     /** L'ecran, un octet par pixel : zero ou un. */
-    private final byte[] pixels = new byte[Screen.WIDTH * Screen.HEIGHT];
+    private final byte[] pixels = new byte[WIDTH * Screen.HEIGHT];
 
     private int age;
     private boolean showing;
@@ -97,24 +96,21 @@ public final class Story {
     }
 
     private void render(int from) {
-        byte[] wide = new byte[WIDE * Screen.HEIGHT];
+        Arrays.fill(pixels, (byte) 0);
         for (int i = 0; i < LINES; i++) {
             int at = from + i * RECORD;
             byte[] line = Arrays.copyOfRange(text, at + HEADER, at + HEADER + COLUMNS);
-            draw(wide, line, i * EndFont.HEIGHT, text[at + 1] != 0);
-        }
-        for (int i = 0; i < pixels.length; i++) {
-            pixels[i] = (byte) (wide[i * 2] | wide[i * 2 + 1]);
+            draw(line, i * EndFont.HEIGHT, text[at + 1] != 0);
         }
     }
 
-    private void draw(byte[] wide, byte[] line, int y, boolean centred) {
-        int x = centred ? Math.max(0, WIDE / 2 - inked(line) / 2) : 0;
+    private void draw(byte[] line, int y, boolean centred) {
+        int x = centred ? Math.max(0, WIDTH / 2 - inked(line) / 2) : 0;
         for (byte c : line) {
             if (c == 0) {
                 return;
             }
-            x += font.draw(wide, WIDE, c & 0xFF, x, y);
+            x += font.draw(pixels, WIDTH, c & 0xFF, x, y);
         }
     }
 

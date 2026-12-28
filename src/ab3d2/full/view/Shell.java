@@ -247,13 +247,23 @@ public final class Shell {
         session.viewer().simpleWalls(simpleWalls);
         session.viewer().gouraudFlats(gouraudFlats);
         session.viewer().showWeapon = !options().on(Options.HIDE_WEAPON);
-        session.viewer().showMessages = options().on(Options.SHOW_MESSAGES);
+        session.viewer().board().visible = options().on(Options.SHOW_MESSAGES);
         session.viewer().showFps = options().on(Options.SHOW_FPS);
         session.viewer().crosshairColour = crosshair;
         session.viewer().map(map);
         session.viewer().fullView(session.world(), fullView);
         session.viewer().playMusic = music;
         mode = Mode.GAME;
+    }
+
+    /** Vrai pour le recit et l'epilogue : l'ecran compte deux pixels la ou le jeu n'en a qu'un. */
+    boolean fine() {
+        return mode == Mode.STORY || mode == Mode.GAME && session != null && session.fine();
+    }
+
+    /** La ligne de messages, ou {@code null} s'il n'y a pas de partie a l'ecran. */
+    MessageBoard messages() {
+        return mode == Mode.GAME && session != null && !session.fine() ? session.viewer().board() : null;
     }
 
     /** L'ecran a montrer, un octet par pixel. */

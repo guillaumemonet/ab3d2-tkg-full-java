@@ -6,6 +6,7 @@ import ab3d2.full.render.AutoMap;
 import ab3d2.full.render.Hud;
 import ab3d2.full.render.Screen;
 import ab3d2.full.sim.Campaign;
+import ab3d2.full.sim.Messages;
 import ab3d2.full.sim.PlayerSim;
 import ab3d2.full.sim.World;
 
@@ -167,12 +168,17 @@ public final class Session {
             case RUNNING -> pause = o.pause ? Pause.ENTERING : Pause.RUNNING;
             case ENTERING -> {
                 if (!o.pause) {
-                    viewer.showPaused();
+                    viewer.board().replace(Data.text("textes/pause"));
                     pause = Pause.PAUSED;
                 }
             }
             case PAUSED -> pause = pressed ? Pause.LEAVING : Pause.PAUSED;
-            case LEAVING -> pause = pressed ? Pause.LEAVING : Pause.RUNNING;
+            case LEAVING -> {
+                if (!pressed) {
+                    viewer.board().clear();
+                    pause = Pause.RUNNING;
+                }
+            }
         }
         return pause != Pause.RUNNING;
     }
@@ -180,21 +186,19 @@ public final class Session {
     /** Les reglages qu'une touche change en cours de partie, et l'arme qu'on prend en main. */
     private void settings(Orders o) {
         MessageBoard board = viewer.board();
-        if (o.message != null) {
-            board.push(o.message, MessageBoard.OPTIONS);
-        }
         if (o.nextCrosshair) {
             viewer.crosshairColour = (viewer.crosshairColour + 1) % Hud.CROSSHAIR_COLOURS;
         }
         if (o.toggleLights) {
             viewer.lights().movingLights = !viewer.lights().movingLights;
-            board.push("Lighting: Moving Lightsources "
-                    + (viewer.lights().movingLights ? "Enabled" : "Disabled"), MessageBoard.OPTIONS);
+            board.send(Data.screenText("lumiere", viewer.lights().movingLights ? 1 : 0));
+        }
+        if (o.recallMessage) {
+            board.recall();
         }
         if (o.toggleQuality) {
             viewer.painter().goodRender = !viewer.painter().goodRender;
-            board.push(viewer.painter().goodRender ? "Renderer: High Quality"
-                    : "Renderer: Reduced Quality", MessageBoard.OPTIONS);
+            board.send(Data.screenText("qualite", viewer.painter().goodRender ? 0 : 1));
         }
         if (o.toggleSimpleWalls) {
             viewer.painter().forceSimpleWalls = !viewer.painter().forceSimpleWalls;
@@ -236,13 +240,22 @@ public final class Session {
     }
 
     private void showGunName() {
-        viewer.board().pushOnce(world.glf.gun(world.gun).name(), MessageBoard.OTHER);
+        viewer.board().sendName(world.glf.gun(world.gun).name());
     }
 
     /** Une image de jeu. */
     private void jouer(Orders o, boolean dessiner) {
+        MessageBoard board = viewer.board();
+        board.tick();
         settings(o);
         world.frame(o.play);
+        for (Messages.Message m : world.messages.drain()) {
+            if (m.isName()) {
+                board.sendName(m.text());
+            } else {
+                board.send(m.text());
+            }
+        }
 
         PlayerSim player = world.player;
         // La dematerialisation se consomme une unite par image, zone de sortie ou non.
@@ -291,12 +304,17 @@ public final class Session {
         return 0xFF000000 | palette().at(rang);
     }
 
-    /** L'ecran a montrer. */
+    /** L'ecran a montrer ; pendant l'epilogue, deux fois plus fin ({@link #fine}). */
     public byte[] pixels() {
         if (phase == Phase.EPILOGUE) {
             return epilogue.pixels();
         }
         return viewer.shown().pixels();
+    }
+
+    /** Vrai quand l'ecran compte deux pixels la ou le jeu n'en a qu'un. */
+    boolean fine() {
+        return phase == Phase.EPILOGUE;
     }
 
     public int height() {

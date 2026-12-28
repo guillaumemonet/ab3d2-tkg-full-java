@@ -163,66 +163,13 @@ public final class LevelReader {
                 new BinaryFile(Files.readAllBytes(fly), fly.toString()), letter);
     }
 
-    /** Un message fait deux lignes de quatre-vingts colonnes. */
-    private static final int MESSAGE_LINE = 80;
-
-    private static boolean printable(char c) {
-        return c > 0x20 && c < 0x7F || c > 0xA0;
-    }
-
-    /**
-     * Les textes du niveau, dans la forme que le jeu leur donne au chargement : les deux lignes
-     * recollees, et les blancs qui se suivent reduits a un seul.
-     *
-     * <p>Un message vide mange le dernier caractere de celui qui le precede, s'il remplit toute sa
-     * place. C'est un defaut du jeu, et le message 3 du niveau e y perd son point final.
-     */
+    /** Les dix textes du niveau : deux passages de quatre-vingts caracteres, blancs compris. */
     private static List<String> readMessages(BinaryFile f) {
         List<String> out = new ArrayList<>(MESSAGE_COUNT);
         for (int m = 0; m < MESSAGE_COUNT; m++) {
-            String text = compact(splitWords(f.raw(m * MESSAGE_LENGTH, MESSAGE_LENGTH)));
-            if (text.isEmpty() && m > 0 && out.get(m - 1).length() == MESSAGE_LENGTH) {
-                out.set(m - 1, out.get(m - 1).substring(0, MESSAGE_LENGTH - 1));
-            }
-            out.add(text);
+            out.add(f.raw(m * MESSAGE_LENGTH, MESSAGE_LENGTH));
         }
-        out.replaceAll(LevelReader::upToZero);
         return out;
-    }
-
-    /**
-     * Quand un mot touche chaque cote de la coupure entre les lignes, le jeu les separe d'un blanc
-     * et decale la seconde ligne. Son dernier caractere ne bouge pas : c'est l'avant-dernier qui se
-     * perd.
-     */
-    private static String splitWords(String text) {
-        if (!printable(text.charAt(MESSAGE_LINE - 1)) || !printable(text.charAt(MESSAGE_LINE))) {
-            return text;
-        }
-        return text.substring(0, MESSAGE_LINE) + ' '
-                + text.substring(MESSAGE_LINE, MESSAGE_LENGTH - 2)
-                + text.charAt(MESSAGE_LENGTH - 1);
-    }
-
-    /** Ne garde qu'un blanc entre deux mots, et aucun aux deux bouts. */
-    private static String compact(String text) {
-        StringBuilder out = new StringBuilder();
-        boolean blank = true;
-        for (char c : text.toCharArray()) {
-            if (printable(c) || !blank) {
-                out.append(c);
-            }
-            blank = !printable(c);
-        }
-        if (blank && out.length() > 0) {
-            out.setLength(out.length() - 1);
-        }
-        return out.toString();
-    }
-
-    private static String upToZero(String text) {
-        int end = text.indexOf(0);
-        return (end < 0 ? text : text.substring(0, end)).stripTrailing();
     }
 
     public static Level parse(BinaryFile f, BinaryFile graph, BinaryFile clipData, BinaryFile walkMap, BinaryFile flyMap,

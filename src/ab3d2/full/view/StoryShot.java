@@ -36,11 +36,11 @@ public final class StoryShot {
         }
 
         byte[] pixels = story.pixels();
-        BufferedImage img = new BufferedImage(Screen.WIDTH * echelle, Screen.HEIGHT * echelle,
+        BufferedImage img = new BufferedImage(Story.WIDTH * echelle, Screen.HEIGHT * 2 * echelle,
                 BufferedImage.TYPE_INT_RGB);
-        for (int y = 0; y < Screen.HEIGHT; y++) {
-            for (int x = 0; x < Screen.WIDTH; x++) {
-                int argb = story.argb(pixels[y * Screen.WIDTH + x]);
+        for (int y = 0; y < Screen.HEIGHT * 2; y++) {
+            for (int x = 0; x < Story.WIDTH; x++) {
+                int argb = story.argb(pixels[y / 2 * Story.WIDTH + x]);
                 for (int dy = 0; dy < echelle; dy++) {
                     for (int dx = 0; dx < echelle; dx++) {
                         img.setRGB(x * echelle + dx, y * echelle + dy, argb);

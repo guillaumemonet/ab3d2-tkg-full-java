@@ -270,7 +270,10 @@ public final class ObjectRuntime {
     private boolean destructible(Thing t, Database.ObjectDef def) {
         boolean whole = t.damageTaken < def.hitPoints();
         if (!whole && t.standing()) {
-            say(messageOf(t));
+            String message = messageOf(t);
+            if (messages != null && message != null) {
+                messages.push(message);
+            }
             t.animStep = 0;
         }
         t.hitPoints = whole ? 1 : 0;
@@ -337,18 +340,19 @@ public final class ObjectRuntime {
             sfx.at(def.sfx(), PICKUP_VOLUME, t.entity.x(), t.entity.z());
         }
         String message = messageOf(t);
-        say(message == null ? def.name() : message);
+        if (messages == null) {
+            return;
+        }
+        if (message == null) {
+            messages.pushName(def.name());
+        } else {
+            messages.push(message);
+        }
     }
 
     /** Le texte du niveau que porte cette chose, ou null. */
     private String messageOf(Thing t) {
         int i = t.entity.message();
         return i >= 0 && i < levelMessages.size() ? levelMessages.get(i) : null;
-    }
-
-    private void say(String message) {
-        if (messages != null && message != null) {
-            messages.push(message);
-        }
     }
 }

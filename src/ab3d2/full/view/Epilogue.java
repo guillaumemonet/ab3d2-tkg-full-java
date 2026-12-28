@@ -1,5 +1,6 @@
 package ab3d2.full.view;
 
+import ab3d2.full.Data;
 import ab3d2.full.render.Screen;
 
 /**
@@ -10,8 +11,7 @@ import ab3d2.full.render.Screen;
  * echangent leurs gris pendant sept images, puis tout monte d'une ligne : c'est ce fondu qui rend
  * la montee, d'une ligne toutes les huit images, si douce.
  *
- * <p>Le texte est deux fois plus fin que l'ecran du jeu. Chaque pixel garde donc ce que valent les
- * deux pixels fins qu'il recouvre, et sa couleur est leur moyenne.
+ * <p>L'ecran est deux fois plus fin que celui du jeu.
  */
 final class Epilogue {
 
@@ -29,151 +29,15 @@ final class Epilogue {
     private static final int SHOWN = 240;
     private static final int ROWS = SHOWN + EndFont.HEIGHT;
 
-    /** Le texte, a la lettre pres celui du jeu, fautes comprises. Chaque ligne est centree. */
-    private static final String[] TEXT = {
-        "",
-        "As the beast and its four servants die, a breathless silence falls, broken",
-        "only by the hammering of my own heart in my chest.",
-        "I run to the now open exit, and out into the maze of corridors through which I",
-        "came. I encounter many, many aliens, lying twitching on the ground, or utterly",
-        "still with glazed eyes and green froth drying on their lips. Many seem to have",
-        "turned their weapons on themselves, unable to bear either the pain or the",
-        "sudden silence in their minds.",
-        "",
-        "It takes me several hours to locate a working teleport to take me back aboard",
-        "the orbiting alien ship. The scene there is the same; hordes of aliens, either",
-        "dead or catatonic, I cannot tell.",
-        "I walk slowly, exhausted, back to the INDOMITABLE, averting my eyes from the",
-        "pitiful scenes around me. I know that my work is not finished yet.",
-        "Once aboard, I make my way to the bridge. I manage to restart the main power",
-        "generators and get basic navigation back on-line. Working from the memories",
-        "implanted by the dying marine, I painstakingly program the computer to deal",
-        "the killing blow to the enemy. At last the task is finished. The ship hums into",
-        "life, accellerating slowly out of orbit, towing the massive alien craft and",
-        "its mindless cargo behind it.",
-        "As the image of the alien sun grows in the viewscreen, I think about what I",
-        "have seen. Fragments of technology, stolen from civilisations - how long ago?",
-        "How long since they were exterminated by these parasites? And how many more",
-        "if they are allowed to continue?",
-        "The sun looms hideously large before me, seeming at the last moment to slip to",
-        "one side as the cruiser slingshots itself through the immense gravity well,",
-        "its speed doubling and doubling again. The ship shudders and groans as the",
-        "ponderous mass of the alien ship tries to tear itself free. I feel a distant",
-        "twinge of curiosity as to whether it will succeed.",
-        "The navigation computer chatters quietly to itself as it makes tiny",
-        "course corrections, bringing the payload to bear on its target. I only sit,",
-        "watching blankly as we hurtle back towards the planet. The navicom beeps",
-        "quietly to signal the blowing of the explosive bolts holding the docking ring.",
-        "So great is our speed that the alien ship does not receed, but simply vanishes",
-        "from sight, tracked only on the readouts of the computers in front of me.",
-        "One readout in particular occupies my attention. Red numbers spin towards zero",
-        "as my invisible agent of destruction spins towards oblivion. Three digits, now",
-        "two, and now only one. I shift my attention to the image of the alien world,",
-        "receeding behind my ship.",
-        "",
-        "Three...",
-        "",
-        "Two...",
-        "",
-        "One...",
-        "",
-        "Zero.",
-        "",
-        "",
-        "",
-        "",
-        "Travelling at nearly a quarter of the speed of light, the alien ship smashed",
-        "into the planet, flashing past the useless orbital defences which should have",
-        "neutralized it millions of miles earlier. It passed through the twenty miles",
-        "of atmosphere in a little more than one ten-thousandth of a second. The air",
-        "directly beneath had no time to be pushed out of the way, and in another",
-        "tenth of a second it was a molecule-thick layer a thousand miles below the",
-        "planet's surface.",
-        "Such was the heat and pressure caused by the impact, that part of the molten",
-        "core of the planet underwent nuclear fusion, vapourising thousands of billions",
-        "of tonnes of surrounding material. This expanding superhot plasma cloud forced",
-        "its way up through the mantle and crust, fracturing the surface of the planet,",
-        "blowing continent-sized chunks into space and heating the tortured atmosphere",
-        "to ignition point. Within two minutes of impact, the doomed planet was a",
-        "misshapen, incandescent ball, with burning fragments spinning deceptively",
-        "slowly in their brief orbits before re-impacting with fantastic, majestic",
-        "force.",
-        "",
-        "",
-        "",
-        "",
-        "In a matter of weeks, the small amount of matter which had undergone fusion",
-        "burned itself out, but the planet still glowed sullenly from a million cracks",
-        "and holes in the crust, as it would continue to do for millions of years to",
-        "come. The world was barren and dead, and the creatures who once roamed its",
-        "surface no more than a memory in the mind of one man, sleeping dreamlessly",
-        "as the invisible speck of his ship sped silently on, towards home.",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "",
-        "ALIEN BREED 3D II",
-        "THE KILLING GROUNDS",
-        "",
-        "",
-        "A Team 17 Game",
-        "",
-        "Produced in association with OCEAN Software",
-        "",
-        "",
-        "Game Design, Game Code, Editor Code and In-Game Text",
-        "",
-        "Andrew Clitheroe",
-        "",
-        "",
-        "Graphics",
-        "",
-        "Michael Green",
-        "",
-        "",
-        "3D Object Designs, 3D Editors, Serial and OS code",
-        "",
-        "Charles Blessing",
-        "",
-        "",
-        "Music",
-        "",
-        "Ben Chanter",
-        "",
-        "",
-        "Project Manager",
-        "",
-        "Phil Quirke-Webster",
-        "",
-        "",
-        "Playtesting",
-        "",
-        "Phil and the Wolves",
-        "",
-        "",
-        "Additional Graphics",
-        "",
-        "Pete Lyons",
-        "",
-        "",
-    };
+    /** Une ligne du texte : deux octets, dont le second dit de centrer, puis quatre-vingts lettres. */
+    private static final int RECORD = 82;
+    private static final int HEADER = 2;
 
+    private final String text = Data.text("textes/epilogue");
     private final EndFont font = new EndFont();
     /** Le texte qui monte, un octet par pixel fin. */
     private final byte[] wide = new byte[WIDE * ROWS];
-    private final byte[] pixels = new byte[Screen.WIDTH * Screen.HEIGHT];
+    private final byte[] pixels = new byte[WIDE * Screen.HEIGHT];
 
     /** Le gris du dessin, et celui de son double decale d'une ligne. */
     private int own;
@@ -208,8 +72,8 @@ final class Epilogue {
         climbed++;
         if (climbed == EndFont.HEIGHT) {
             climbed = 0;
-            write(TEXT[nextLine]);
-            nextLine = (nextLine + 1) % TEXT.length;
+            write(text.substring(nextLine * RECORD + HEADER, (nextLine + 1) * RECORD).stripTrailing());
+            nextLine = (nextLine + 1) % (text.length() / RECORD);
         }
     }
 
@@ -220,15 +84,11 @@ final class Epilogue {
         }
     }
 
-    /** L'ecran : quatre bits par pixel, deux pour chacun des pixels fins qu'il recouvre. */
+    /** L'ecran : un bit pour le dessin, un pour son double decale d'une ligne. */
     private void compose() {
-        for (int i = 0; i < SHOWN * Screen.WIDTH; i++) {
-            pixels[i] = (byte) (fine(i * 2) << 2 | fine(i * 2 + 1));
+        for (int i = 0; i < SHOWN * WIDE; i++) {
+            pixels[i] = (byte) (wide[i] | wide[i + WIDE] << 1);
         }
-    }
-
-    private int fine(int at) {
-        return wide[at] | wide[at + WIDE] << 1;
     }
 
     /** L'ecran, un rang par pixel. */
@@ -238,11 +98,7 @@ final class Epilogue {
 
     /** La couleur d'un rang. */
     int argb(int rang) {
-        return 0xFF000000 | 0x010101 * ((grey(rang >> 2 & 3) >> 1) + (grey(rang & 3) >> 1));
-    }
-
-    private int grey(int fine) {
-        return switch (fine) {
+        return 0xFF000000 | 0x010101 * switch (rang) {
             case 1 -> own;
             case 2 -> shifted;
             case 3 -> WHITE;

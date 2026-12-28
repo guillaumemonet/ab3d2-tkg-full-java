@@ -484,6 +484,16 @@ public final class Data {
         return glyphSpacing;
     }
 
+    /** Un texte que le jeu portait dans son executable. */
+    public static String text(String nom) {
+        return new String(programTable(nom), java.nio.charset.StandardCharsets.ISO_8859_1);
+    }
+
+    /** L'un des messages de reglage, qui se suivent par cent soixante caracteres. */
+    public static String screenText(String nom, int rang) {
+        return text("textes/" + nom).substring(rang * 160, (rang + 1) * 160);
+    }
+
     /** Une table que le jeu portait dans son executable ({@link ProgramTables}). */
     static synchronized byte[] programTable(String... parts) {
         String chemin = String.join("/", parts);

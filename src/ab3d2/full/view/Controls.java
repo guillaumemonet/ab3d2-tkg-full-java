@@ -208,23 +208,16 @@ public final class Controls {
         orders.toggleView = tap(Keys.NUM_ENTER);
         orders.nextCrosshair = tap(Keys.NUM_DOT);
         orders.toggleLights = tap(Keys.F1 + 3);
+        orders.recallMessage = tap(Keys.F1 + 4);
         orders.toggleQuality = tap(Keys.F1 + 5);
         orders.toggleSimpleWalls = tap(Keys.F1 + 7);
-        if (tap(Keys.of('K'))) {
+        if (tap(Keys.of('K')) || tap(Keys.of('J'))) {
             mouseOn = false;
             mouseInverted = true;
-            orders.message = "Input: Keyboard Only";
-        }
-        if (tap(Keys.of('J'))) {
-            mouseOn = false;
-            mouseInverted = true;
-            orders.message = "Input: Joystick";
         }
         if (tap(Keys.of('M'))) {
             mouseOn = true;
             mouseInverted = !mouseInverted;
-            orders.message = mouseInverted ? "Input: Mouse (Inverted) and Keyboard"
-                    : "Input: Mouse and Keyboard";
         }
     }
 
