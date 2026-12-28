@@ -91,6 +91,7 @@ public final class GameTest {
                 if (zone < 0) {
                     continue;                          // mort ou hors monde : rien a montrer
                 }
+                screen.clear();                        // pour voir les trous
                 viewer.draw(world, world.player.xOff >> 16, world.player.zOff >> 16, zone,
                         world.player.angPos, world.player.yOff);
                 dessinees++;

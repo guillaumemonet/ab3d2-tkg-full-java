@@ -437,7 +437,7 @@ public final class Viewer {
         edges.span(view);
         order.update(lvl, from, x, z);
 
-        screen.clear();
+        // Rien n'est efface : entre deux murs mal joints le jeu laisse voir l'image precedente.
         peintre.beginFrame();
         if (portes == null) {
             portes = new Portes(lvl, world.anims);
