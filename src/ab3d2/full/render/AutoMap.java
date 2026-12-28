@@ -117,10 +117,12 @@ public final class AutoMap {
             segment(mapX(view, left), mapY(view, left), mapX(view, right), mapY(view, right),
                     door ? DOOR_PEN : WALL_PEN, tint, view, shades, screen);
         }
-        // Le joueur : un chevron pointe vers le haut. En translucide il n'a pas de teinte a lui
-        // et garde celle du dernier mur.
+        // Le joueur : une fleche vers le haut, $4031f2. En translucide elle n'a pas de teinte a
+        // elle et garde celle du dernier mur.
+        int tip = -offsetZ - 128;
+        segment(offsetX, tip, offsetX, -offsetZ + 128, ARROW_PEN, tint, view, shades, screen);
         for (int side = -64; side <= 64; side += 128) {
-            segment(offsetX, -offsetZ - 32, offsetX + side, -offsetZ, ARROW_PEN, tint,
+            segment(offsetX, tip, offsetX + side, -offsetZ - 32, ARROW_PEN, tint,
                     view, shades, screen);
         }
     }
