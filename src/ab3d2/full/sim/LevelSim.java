@@ -5,31 +5,41 @@ import ab3d2.full.level.Level;
 import java.util.List;
 
 /**
- * Etat RUNTIME d'un niveau pour la simulation (collision, portes).
+ * L'etat VIVANT d'un niveau pour la simulation : ce que la collision lit et ce que les portes et
+ * les ascenseurs deplacent.
  *
- * <p>Tableaux plats indexes comme dans le port : les aretes par index global
- * (Lvl_ZoneEdgePtr), les zones par id (Lvl_ZonePtrsPtr). {@link #edgeFlags} est le
- * EdgeT_Flags_w runtime : {@link Move} y pose le bit du joueur au contact, {@link Doors}
- * le lit puis le desarme (handshake d'origine).
+ * <p>Les aretes sont rangees en tableaux par numero global, les zones par identifiant.
+ * {@link #edgeFlags} est le point de rendez-vous des portes : {@link Move} y pose le bit de qui
+ * touche l'arete, {@link Anims} le lit puis le desarme.
  */
 public final class LevelSim {
 
-    /** Aretes globales (EdgeT). */
-    public final int[] edgeX, edgeZ, edgeDx, edgeDz, edgeJoin, edgeW5, edgeB12, edgeB13;
-    /** EdgeT_Flags_w runtime, partage entre Move et Doors. */
+    /** Origine et vecteur de chaque arete. */
+    public final int[] edgeX, edgeZ, edgeDx, edgeDz;
+    /** Zone de l'autre cote de l'arete ; negatif : mur plein. */
+    public final int[] edgeJoin;
+    /** Longueur de l'arete : le diviseur qui ramene un produit croise a une distance. */
+    public final int[] edgeW5;
+    /** Normale de l'arete, dont la collision ecarte le mur. */
+    public final int[] edgeB12, edgeB13;
+    /** Qui a touche l'arete depuis la derniere image, un bit par sorte de visiteur. */
     public final int[] edgeFlags;
-    /** Zones indexees par id (trous possibles = null). */
+    /** Zones par identifiant ({@code null} pour un identifiant inutilise). */
     public final Zone[] zones;
 
+    /** Une zone. Les hauteurs sont en Y vers le BAS : le sol est au-dessus du plafond en valeur. */
     public static final class Zone {
         public int floorH, roofH, upperFloorH, upperRoofH;
-        public int water;                     // ZoneT_Water_l
-        /** ZoneT_FloorNoise_w / UpperFloorNoise_w : type de sol (bruit de pas + degats). */
+        /** Niveau de l'eau. */
+        public int water;
+        /** Type de sol, en bas et a l'etage : bruit de pas et degats. */
         public int floorNoise, upperFloorNoise;
-        /** ZoneT_BackSFXMask_w : bruits d'ambiance possibles dans la zone (bas / haut). */
+        /** Bruits d'ambiance possibles, un bit par bruit, en bas et a l'etage. */
         public int backSfxMask, upperBackSfxMask;
-        public int telZone, telX, telZ;       // ZoneT_TelZone_w / TelX / TelZ
-        public int[] edgeList;                // liste brute : index d'aretes, -1 fin de groupe, -2 fin
+        /** Zone et point d'arrivee du teleporteur ; zone negative : pas de teleporteur. */
+        public int telZone, telX, telZ;
+        /** Numeros d'aretes ; -1 ferme un groupe (le premier est le contour), -2 la liste. */
+        public int[] edgeList;
     }
 
     private LevelSim(int n, Zone[] zones) {

@@ -6,11 +6,8 @@ import java.util.List;
 /**
  * File des bruitages demandes par la SIMULATION pendant une image.
  *
- * <p>Le jeu n'a pas d'appel de fonction pour jouer un son : il pose six variables GLOBALES —
- * le numero d'echantillon, la position, le volume, l'identifiant, un drapeau — puis appelle
- * {@code MakeSomeNoise}. Cette file garde la meme forme, et ce n'est pas un caprice : plusieurs
- * sites ne posent PAS toutes les variables, et heritent donc de ce que le site precedent y
- * avait laisse. Les tenir ici, sous le meme nom, est la seule facon de garder cet heritage.
+ * <p>L'identifiant, le drapeau et le numero d'echantillon RESTENT d'un bruit a l'autre :
+ * plusieurs sites du jeu ne les posent pas tous et heritent de ce que le precedent y avait laisse.
  *
  * <h2>Trois facons de placer un bruit</h2>
  *
@@ -18,8 +15,8 @@ import java.util.List;
  * les sites du jeu l'obtiennent de trois manieres differentes :
  *
  * <ul>
- *   <li>{@link #at} : la position tournee que le RENDU a deja calculee pour cette chose
- *       ({@code ObjRotated_vl}). On garde ici les coordonnees du monde, et la couche d'affichage
+ *   <li>{@link #at} : la position tournee que le RENDU a deja calculee pour cette chose.
+ *       On garde ici les coordonnees du monde, et la couche d'affichage
  *       refait la meme rotation — c'est exactement la meme arithmetique, sur les memes
  *       nombres ;</li>
  *   <li>{@link #door} : une rotation ECRITE SUR PLACE par l'animation des portes, qui n'est pas
@@ -66,44 +63,26 @@ public final class SfxQueue {
     private final List<Event> events = new ArrayList<>();
 
     /**
-     * {@code IDNUM}, un MOT.
-     *
-     * <p>Il reste d'un bruit a l'autre : le tir du joueur n'en ecrit que l'octet de POIDS FORT
-     * ({@code move.b #$fb,IDNUM}), et l'octet bas garde ce que le bruit precedent y avait mis.
+     * Identifiant de la source, sur seize bits. Il reste d'un bruit a l'autre, et
+     * {@link #idHigh} n'en change que la moitie haute.
      */
     public int id;
 
     /**
-     * {@code notifplaying} : refuser le bruit s'il joue deja sous le meme identifiant.
-     *
-     * <p>Lui aussi reste : l'impact d'une balle et le teleporteur ne l'ecrivent pas, et jouent
-     * donc avec ce que le site precedent avait laisse.
+     * Refuser le bruit s'il joue deja sous le meme identifiant. Lui aussi reste : l'impact d'une
+     * balle et le teleporteur ne le posent pas.
      */
     public boolean notIfPlaying;
 
     /**
-     * {@code Aud_SampleNum_w}, un MOT — et il RESTE d'un bruit a l'autre, lui aussi.
-     *
-     * <p>Un site s'en sert sans le vouloir : le tir d'un alien ({@code FireAtPlayer1},
-     * newaliencontrol.s:1155) pose la position, le volume, la voie et l'identifiant, puis
-     * appelle {@code MakeSomeNoise} — mais ne pose PAS le numero d'echantillon, et son
-     * appelant (ai.s:1077) ne le pose pas davantage. Un alien qui tire joue donc ce que le
-     * bruit PRECEDENT a laisse : son propre cri, le fusil du joueur, une porte. Ce n'est pas
-     * un choix, c'est un oubli — et il s'entend.
+     * Le dernier echantillon demande. Il reste d'un bruit a l'autre, et le tir d'un alien s'en
+     * sert sans le vouloir : il ne choisit pas son echantillon et joue donc ce que le bruit
+     * PRECEDENT a laisse — son propre cri, le fusil du joueur, une porte. C'est un oubli du jeu
+     * d'origine, et il s'entend.
      */
     public int num;
 
-    /*
-     * DETTE SOLDEE, et il n'y avait rien a porter : {@code Aud_ChannelPick_b}
-     * (hires.s:7478) est pose DIX-SEPT fois dans le jeu — un par le tir du joueur
-     * (newplayershoot.s:182 et 522, qui y mettent deux), les autres par l'IA, les tirs
-     * d'aliens et les animations, qui y mettent un — et il n'est RELU NULLE PART.
-     * {@code MakeSomeNoise} choisit sa voie tout seul, par le volume gauche et droit et par
-     * l'importance du bruit qui s'y trouve deja. La voie demandee n'a jamais ete lue : il n'y
-     * a donc rien a modeliser ici.
-     */
-
-    /** {@code move.b #$fb,IDNUM} : n'ecrit que l'octet de poids fort. */
+    /** Ne change que l'octet de poids fort de l'identifiant. */
     public void idHigh(int high) {
         id = ((high & 0xFF) << 8) | (id & 0xFF);
     }
@@ -132,7 +111,7 @@ public final class SfxQueue {
     }
 
     private void add(int num, int vol, Place place, int x, int z) {
-        this.num = num;                                // move.w d0,Aud_SampleNum_w : il reste
+        this.num = num;
         if (num >= 0) {
             events.add(new Event(num, vol, id, notIfPlaying, place, x, z));
         }

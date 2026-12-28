@@ -1,530 +1,382 @@
 package ab3d2.full.sim;
 
-import static ab3d2.full.M68k.divs;
-import static ab3d2.full.M68k.muls;
-import static ab3d2.full.M68k.s16;
+import ab3d2.full.Fixed;
 
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Port fidele de {@code MoveObject} (objectmove.s:11, java/src/ab3d2/Objectmove.java:55-703) :
- * la collision du jeu.
+ * La collision du jeu avec le decor.
  *
- * <p>C'est la routine la plus appelee de la simulation. Tout ce qui se deplace horizontalement
- * y passe : les deux joueurs, chaque balle, chaque monstre qui glisse, chaque flamme
- * d'explosion. Elle fait trois choses d'affilee :
+ * <p>Tout ce qui se deplace horizontalement y passe : le joueur, chaque balle, chaque monstre,
+ * chaque flamme d'explosion. Elle fait trois choses d'affilee :
  *
  * <ul>
- *   <li>{@code checkwalls} — le CONTOUR de la zone (premier groupe de la liste d'aretes). Un
- *       mur qu'on traverse ne renvoie pas : selon les reglages, ou bien le point est PROJETE
- *       sur la ligne du mur et l'on glisse le long ({@code calcalong}), ou bien on s'arrete au
- *       point de contact exact ({@code calcwherehit}) ;</li>
- *   <li>{@code checkotherwalls} — le meme travail avec un RAYON ({@link #extLen}) et sur TOUS
- *       les groupes, pas seulement le contour : c'est ce qui empeche de raser un angle ;</li>
- *   <li>{@code CheckMoreFloorLines} — la marche de portails, qui change {@link #zone} et
+ *   <li>{@link #checkWall} — le CONTOUR de la zone (premier groupe de la liste d'aretes). Selon
+ *       les reglages, ou bien le point est PROJETE sur la ligne du mur et l'on glisse le long, ou
+ *       bien on s'arrete au point de contact exact ;</li>
+ *   <li>{@link #checkOtherWall} — le meme travail avec un RAYON ({@link #extLen}) et sur TOUS les
+ *       groupes, pas seulement le contour : c'est ce qui empeche de raser un angle ;</li>
+ *   <li>{@link #crossPortal} — la marche de portails, qui change {@link #zone} et
  *       {@link #stoodInTop} et RECOMMENCE tout depuis la nouvelle zone, jusqu'a cinquante fois ;
  *       au-dela elle renonce et remet l'objet ou il etait.</li>
  * </ul>
  *
- * <p>Elle ne prend aucun parametre : tout passe par des globales que l'appelant pose — et
- * parfois ne pose pas. {@link #awayFromWall} vaut $FF pour une balle (NEGATIF : pas de rayon du
- * tout, l'arete est prise telle quelle), zero pour un joueur (le rayon est l'octet de normale
- * de l'arete) et UN pour une flamme (le meme octet, decale d'un bit). {@link #exitFirst} fait
- * rendre la main au premier mur touche ; {@link #wallBounce} releve en plus les donnees du mur,
- * pour que l'appelant sache de quoi rebondir.
+ * <p>Tout passe par des champs que l'appelant pose avant {@link #moveObject}. Une balle a un
+ * {@link #awayFromWall} NEGATIF (pas de rayon du tout), un joueur zero, une flamme un.
  *
- * <p>Le contact pose le bit {@link #wallFlags} (0x100 joueur 1, 0x800 joueur 2, 0x400 le reste)
- * dans {@code edgeFlags} : c'est le seul handshake qui declenche les portes. Il est pose aussi
- * quand on ne touche pas mais qu'on EFFLEURE — a moins de trente-deux unites de l'arete.
+ * <p>Le contact pose le bit {@link #wallFlags} dans {@code edgeFlags} : c'est le seul signal qui
+ * declenche les portes. Il est pose aussi quand on ne touche pas mais qu'on EFFLEURE — a moins de
+ * trente-deux unites de l'arete.
  *
- * <p>Unites : coordonnees monde en MOTS signes (partie entiere du 16.16 des joueurs) ;
- * hauteurs en longs virgule fixe.
- *
- * <p>Eprouvee par {@link MoveCheck} : cinquante mille deplacements, six niveaux, chaque secteur,
- * neuf reglages d'appelant plus un synthetique.
+ * <p>Unites : coordonnees du monde sur seize bits signes, qui bouclent ; hauteurs en virgule fixe,
+ * vers le bas.
  */
 public final class Move {
 
-    /** move.l #-65536*256 : "pas d'ouverture" (mur plein). */
+    /** Hauteurs d'un mur plein : pas d'ouverture. */
     private static final int SOLID_H = 0xFF000000;
+    /** Nombre de zones qu'un seul deplacement peut traverser. */
+    private static final int MAX_CROSSINGS = 50;
+    /** Distance a une arete en deca de laquelle on l'effleure. */
+    private static final int BRUSH = 32;
+    /** Debord tolere aux deux bouts d'une arete. */
+    private static final int END_MARGIN = 4;
 
     private final LevelSim lvl;
 
-    // ---- contexte de mouvement (globals ObjectmoveData) ----
+    // ---- le deplacement : l'appelant pose les deux bouts, le nouveau est corrige ----
     public int newx, newz, oldx, oldz;
     public int newy, oldy;
-    public int zone;                 // Obj_ZonePtr -> index de zone
+    public int zone;
     public boolean hitwall;
+    /** A l'etage superieur de la zone. */
     public boolean stoodInTop;
+    /** Hauteur du dernier contact. */
     public int wallhitheight;
-    /** Vrai quand exitfirst a coupe court apres le premier mur touche. */
-    private boolean stopped;
+    /** Zones traversees dans l'ordre, puis -1. */
     public final List<Integer> roomPath = new ArrayList<>();
 
-    // ---- parametres (joueur) ----
-    public int extLen = 40;                  // Obj_ExtLen_w
-    public int thingHeight;                  // thingheight
-    public int stepUp = 40 * 256;            // StepUpVal (10*256 si accroupi/ecrase)
-    public int stepDown = 0x1000000;         // StepDownVal
-    public int wallFlags = 0b100000000;      // wallflags : 0x100 joueur 1, 0x800 joueur 2
+    // ---- reglages de l'appelant ----
+    /** Rayon de ce qui bouge ; zero : pas de seconde passe. */
+    public int extLen = 40;
+    public int thingHeight;
+    /** Marche franchissable vers le haut (moindre si l'on est accroupi). */
+    public int stepUp = 40 * 256;
+    public int stepDown = 0x1000000;
+    /** Bit pose dans les aretes touchees : 0x100 le joueur, 0x200 un monstre, 0x400 le reste. */
+    public int wallFlags = 0b100000000;
     /**
-     * Obj_AwayFromWall_b : &lt; 0 (0xFF) = pas de rayon, l'arete est prise telle quelle (projectiles) ;
-     * 0 = rayon EdgeT_Byte_12/13 sans decalage (joueur) ; &gt; 0 = rayon decale de d3 bits.
+     * De combien on ecarte les murs, sur un octet signe : negatif, l'arete est prise telle
+     * quelle ; sinon elle est decalee de sa normale, multipliee par deux a cette puissance.
      */
     public int awayFromWall;
-    /** exitfirst : on s'arrete au PREMIER mur touche, et on calcule le point d'impact exact. */
+    /** S'arreter au PREMIER mur touche, au point d'impact exact. */
     public boolean exitFirst;
-    /** Obj_WallBounce_b : meme calcul de point d'impact, et on releve les donnees du mur. */
+    /** Meme calcul du point d'impact, en relevant de quoi rebondir. */
     public boolean wallBounce;
 
-    // Donnees du mur touche (renseignees quand wallBounce) : WallXSize_w / WallZSize_w / WallLength_w.
+    /** Vecteur et longueur du mur touche, releves quand {@link #wallBounce}. */
     public int wallXSize;
     public int wallZSize;
     public int wallLength;
+
+    /** {@link #exitFirst} a coupe court apres le premier mur touche. */
+    private boolean stopped;
+
+    // ---- l'arete examinee, ecartee du rayon de ce qui bouge ----
+    /** Decalage du a la normale. */
+    private int offsetX, offsetZ;
+    /** Vecteur de l'arete ecartee. */
+    private int wallDx, wallDz;
+    /** Longueur de l'arete, rayon compris. */
+    private int length;
 
     public Move(LevelSim lvl) {
         this.lvl = lvl;
     }
 
-    /** MoveObject */
+    /** Deplace l'objet de l'ancien point vers le nouveau, et corrige ce dernier. */
     public void moveObject() {
-        int zoneBackup = zone;                         // obj_ZoneBackupPtr_l
-        int quitLimit = 50;                            // obj_QuitLimit_w
         roomPath.clear();
         hitwall = false;
         stopped = false;
-        int xdiff = s16(s16(newx) - s16(oldx));
-        int zdiff = s16(s16(newz) - s16(oldz));
-        if (xdiff == 0 && zdiff == 0) {
+        if ((short) (newx - oldx) == 0 && (short) (newz - oldz) == 0) {
             return;
         }
         wallhitheight = newy;
 
-        while (true) {                                 // gobackanddoitallagain:
-            int a5Zone = zone;
-            int[] elist = lvl.zones[a5Zone].edgeList;
-
-            // checkwalls : 1er groupe (contour), jusqu'au 1er marqueur negatif
-            for (int ei : elist) {
-                if (ei < 0) {
-                    break;                             // no_more_walls
-                }
-                checkWall(ei);
-                if (stopped) {
-                    roomPath.add(-1);                  // stopandleave
-                    return;
-                }
+        int startZone = zone;
+        int crossings = 0;
+        while (true) {
+            int[] edges = lvl.zones[zone].edgeList;
+            checkWalls(edges);
+            if (stopped || !crossPortal(edges)) {
+                roomPath.add(-1);
+                return;
             }
-
-            // checkotherwalls : rayon etendu, tous les groupes jusqu'a -2
-            if (extLen != 0) {
-                if (xdiff == 0 && zdiff == 0) {
-                    roomPath.add(-1);
-                    return;
-                }
-                for (int ei : elist) {
-                    if (ei < 0) {
-                        if (ei == -2) {
-                            break;
-                        }
-                        continue;                      // -1 : separateur de groupe
-                    }
-                    checkOtherWall(ei);
-                    if (stopped) {
-                        roomPath.add(-1);
-                        return;
-                    }
-                }
+            roomPath.add(zone);
+            if (++crossings == MAX_CROSSINGS) {        // il tourne en rond : on le remet en place
+                newx = oldx;
+                newz = oldz;
+                newy = oldy;
+                zone = startZone;
+                hitwall = true;
+                return;
             }
+        }
+    }
 
-            // CheckMoreFloorLines : marche de portails (1er groupe)
-            boolean crossed = false;
-            for (int ei : elist) {
-                if (ei < 0) {
-                    break;                             // NoMoreFloorLines
-                }
-                if (lvl.edgeJoin[ei] < 0) {
-                    continue;
-                }
-                int jz = lvl.edgeJoin[ei];
-                // cote du NOUVEAU point vs l'arete
-                int d0 = muls(s16(newx) - lvl.edgeX[ei], lvl.edgeDz[ei]);
-                int d1 = muls(s16(newz) - lvl.edgeZ[ei], lvl.edgeDx[ei]);
-                d0 = d0 - d1;
-                if (d0 >= 0) {
-                    continue;                          // StillSameSide
-                }
-                // a-t-il franchi le segment (vs oldx/oldz) ?
-                int billy = d0;
-                int d6 = s16(newx) - s16(oldx);
-                int d7 = s16(newz) - s16(oldz);
-                int d4 = lvl.edgeX[ei] - s16(oldx);
-                d7 = muls(d7, d4);
-                d4 = lvl.edgeZ[ei] - s16(oldz);
-                d6 = muls(d6, d4);
-                d7 = d7 - d6;
-                if (d7 > 0) {
-                    continue;                          // StillSameSide
-                }
-                d6 = s16(newx) - s16(oldx);
-                d7 = s16(newz) - s16(oldz);
-                d4 = s16(lvl.edgeX[ei] + lvl.edgeDx[ei]) - s16(oldx);
-                d7 = muls(d7, d4);
-                d4 = s16(lvl.edgeZ[ei] + lvl.edgeDz[ei]) - s16(oldz);
-                d6 = muls(d6, d4);
-                d7 = d7 - d6;
-                if (d7 < 0) {
-                    continue;                          // StillSameSide
-                }
-                // hauteur au point de franchissement -> StoodInTop
-                d7 = divs(billy, lvl.edgeW5[ei]);
-                d0 = muls(s16(oldx) - lvl.edgeX[ei], lvl.edgeDz[ei]);
-                d1 = muls(s16(oldz) - lvl.edgeZ[ei], lvl.edgeDx[ei]);
-                d0 = d0 - d1;
-                d0 = divs(d0, lvl.edgeW5[ei]);
-                d0 = s16(d0 - d7);
-                if (d0 <= 0) {
-                    d0 = 1;
-                }
-                d4 = newy - oldy;
-                d4 = divs(d4, d0);
-                d4 = muls(d4, d7);
-                d4 = d4 + newy;
-                stoodInTop = d4 < lvl.zones[jz].roofH;
-                // entre dans la zone jointe
-                roomPath.add(jz);
-                zone = jz;
-                quitLimit--;
-                if (quitLimit == 0) {                  // ERRORINMOVEMENT
-                    newx = oldx;
-                    newz = oldz;
-                    newy = oldy;
-                    zone = zoneBackup;
-                    hitwall = true;
-                    return;
-                }
-                crossed = true;
+    /** Le contour, puis toutes les aretes avec le rayon ; s'interrompt si {@link #stopped}. */
+    private void checkWalls(int[] edges) {
+        for (int edge : edges) {
+            if (edge < 0) {
                 break;
             }
-
-            if (crossed) {
-                continue;                              // gobackanddoitallagain (nouvelle zone)
+            checkWall(edge);
+            if (stopped) {
+                return;
             }
-            // NoMoreFloorLines : on reste dans a5Zone
-            zone = a5Zone;
-            roomPath.add(-1);
+        }
+        if (extLen == 0) {
             return;
+        }
+        for (int edge : edges) {
+            if (edge == -2) {
+                break;
+            }
+            if (edge >= 0) {
+                checkOtherWall(edge);
+                if (stopped) {
+                    return;
+                }
+            }
         }
     }
 
-    /** checkwalls : teste/clippe une arete du contour (Objectmove.java:92-370, chemin joueur). */
-    private void checkWall(int ei) {
-        // hauteurs de l'ouverture (zone jointe) ou mur plein
-        int lfh = SOLID_H;
-        int lrh = SOLID_H;
-        int ufh = SOLID_H;
-        int urh = SOLID_H;
-        if (lvl.edgeJoin[ei] >= 0) {
-            LevelSim.Zone jz = lvl.zones[lvl.edgeJoin[ei]];
-            lfh = jz.floorH;
-            lrh = jz.roofH;
-            ufh = jz.upperFloorH;
-            urh = jz.upperRoofH;
-        }
-        // thisisawall2 : le rayon n'est pris que si Obj_AwayFromWall_b >= 0 (un projectile, a 0xFF,
-        // passe au ras de l'arete).
-        int a4 = 0;
-        int a6 = 0;
+    // ------------------------------------------------------------- geometrie
+
+    /** Ecarte l'arete du mur, selon {@link #awayFromWall}. */
+    private void loadEdge(int edge) {
         if ((byte) awayFromWall >= 0) {
-            a4 = lvl.edgeB12[ei];
-            a6 = lvl.edgeB13[ei];
-            if (awayFromWall != 0) {
-                a4 = s16(a4 << (awayFromWall & 63));
-                a6 = s16(a6 << (awayFromWall & 63));
-            }
-        }
-
-        // produit croise du NOUVEAU point vs l'arete (decalee du rayon a4/a6)
-        int d0 = s16(s16(newx) - lvl.edgeX[ei]);
-        int d1 = s16(s16(newz) - lvl.edgeZ[ei]);
-        d0 = s16(d0 - a4);
-        d1 = s16(d1 - a6);
-        int d2 = s16(lvl.edgeDx[ei] - a4);
-        d2 = s16(d2 - a6);
-        d1 = muls(d1, d2);
-        int d5 = s16(lvl.edgeDz[ei] + a4);
-        d5 = s16(d5 - a6);
-        d0 = muls(d0, d5);
-        d0 = d0 - d1;
-        int d3 = s16(lvl.edgeW5[ei] + extLen);
-        if (d0 > 0) {                                  // cote exterieur : pas de collision
-            d0 = divs(d0, d3);
-            if (s16(d0) < 32) {
-                lvl.edgeFlags[ei] |= wallFlags;        // on effleure : arme le flag
-            }
-            return;                                    // oknothitwall
-        }
-
-        // chkhttt : d0 <= 0 -> contact potentiel
-        int d7 = divs(d0, d3);
-        int d4 = newy - oldy;
-        // produit croise de l'ANCIEN point
-        int od0 = s16(s16(oldx) - lvl.edgeX[ei]);
-        int od1 = s16(s16(oldz) - lvl.edgeZ[ei]);
-        od0 = s16(od0 - a4);
-        od1 = s16(od1 - a6);
-        od1 = muls(od1, d2);
-        od0 = muls(od0, d5);
-        od0 = od0 - od1;
-        od0 = divs(od0, d3);
-        od0 = s16(od0 - d7);                           // distance parcourue a travers le mur
-        if (od0 <= 0) {
-            od0 = 1;
-        }
-        // hauteur au point de contact
-        d1 = d4;
-        if (d1 != 0) {
-            d1 = divs(d1, od0);
-            d1 = muls(d1, d7);
-        }
-        d1 = d1 + newy;
-        int d6 = d1 + thingHeight - stepUp;
-        boolean yeshit;
-        if (d6 >= lfh) {
-            yeshit = true;
-        } else if (d1 > lrh) {
-            return;                                    // oknothitwall
-        } else if (d1 < urh) {
-            yeshit = true;
-        } else if (d6 < ufh) {
-            return;
+            offsetX = (short) (lvl.edgeB12[edge] << awayFromWall);
+            offsetZ = (short) (lvl.edgeB13[edge] << awayFromWall);
         } else {
-            yeshit = true;
+            offsetX = 0;
+            offsetZ = 0;
         }
-        if (!yeshit) {
+        wallDx = (short) (lvl.edgeDx[edge] - offsetX - offsetZ);
+        wallDz = (short) (lvl.edgeDz[edge] + offsetX - offsetZ);
+        length = (short) (lvl.edgeW5[edge] + extLen);
+    }
+
+    /**
+     * De quel cote de l'arete chargee se trouve un point : positif dehors, negatif derriere le
+     * mur. Divise par {@link #length}, c'est la distance a l'arete.
+     */
+    private int side(int edge, int x, int z) {
+        return (short) (x - lvl.edgeX[edge] - offsetX) * wallDz
+                - (short) (z - lvl.edgeZ[edge] - offsetZ) * wallDx;
+    }
+
+    /** Meme chose sur l'arete brute, sans rayon. */
+    private int rawSide(int edge, int x, int z) {
+        return (short) (x - lvl.edgeX[edge]) * lvl.edgeDz[edge]
+                - (short) (z - lvl.edgeZ[edge]) * lvl.edgeDx[edge];
+    }
+
+    /** De quel cote de la trajectoire se trouve un point : c'est le signe qui compte. */
+    private int pathSide(int x, int z) {
+        return (short) (newz - oldz) * (short) (x - oldx)
+                - (short) (newx - oldx) * (short) (z - oldz);
+    }
+
+    // ------------------------------------------------------- marche de portails
+
+    /** Entre dans la zone voisine si l'on a franchi une arete du contour. */
+    private boolean crossPortal(int[] edges) {
+        for (int edge : edges) {
+            if (edge < 0) {
+                break;
+            }
+            int next = lvl.edgeJoin[edge];
+            if (next < 0) {
+                continue;
+            }
+            int newSide = rawSide(edge, newx, newz);
+            int x = lvl.edgeX[edge];
+            int z = lvl.edgeZ[edge];
+            if (newSide >= 0 || pathSide(x, z) > 0
+                    || pathSide(x + lvl.edgeDx[edge], z + lvl.edgeDz[edge]) < 0) {
+                continue;
+            }
+            // La hauteur au point de franchissement dit a quel etage on arrive.
+            int newDist = Fixed.div(newSide, lvl.edgeW5[edge]);
+            int oldDist = Fixed.div(rawSide(edge, oldx, oldz), lvl.edgeW5[edge]);
+            stoodInTop = heightAtWall(newDist, oldDist) < lvl.zones[next].roofH;
+            zone = next;
+            return true;
+        }
+        return false;
+    }
+
+    /** Distance parcourue a travers le mur, au moins un. */
+    private static int travelled(int newDist, int oldDist) {
+        return Math.max((short) (oldDist - newDist), 1);
+    }
+
+    /** Hauteur de l'objet quand il coupe le mur, d'apres les distances de ses deux bouts. */
+    private int heightAtWall(int newDist, int oldDist) {
+        int slope = Fixed.div(newy - oldy, travelled(newDist, oldDist));
+        return (short) slope * (short) newDist + newy;
+    }
+
+    // ------------------------------------------------------------------ murs
+
+    /** Teste une arete du contour. */
+    private void checkWall(int edge) {
+        loadEdge(edge);
+        int newSide = side(edge, newx, newz);
+        int newDist = Fixed.div(newSide, length);
+        if (newSide > 0) {
+            if ((short) newDist < BRUSH) {
+                lvl.edgeFlags[edge] |= wallFlags;      // on effleure
+            }
             return;
         }
 
-        wallhitheight = d1;
+        int oldDist = Fixed.div(side(edge, oldx, oldz), length);
+        int height = heightAtWall(newDist, oldDist);
+        if (!blocks(lvl.edgeJoin[edge], height)) {
+            return;
+        }
+        wallhitheight = height;
 
-        // Deux facons de placer le point d'impact : « calcalong » (le joueur GLISSE le long du mur)
-        // et « calcwherehit » (on s'arrete AU point de contact : projectiles et rebonds).
-        boolean whereHit = wallBounce || exitFirst;
         if (wallBounce) {
-            wallXSize = d2;
-            wallZSize = d5;
-            wallLength = d3;
+            wallXSize = wallDx;
+            wallZSize = wallDz;
+            wallLength = length;
         }
-        if (whereHit) {
-            // .calcwherehit : remonte la trajectoire jusqu'au mur.
-            int hx = s16(s16(newx) - s16(oldx));
-            hx = muls(hx, d7);
-            hx = divs(hx, od0);
-            hx = s16(hx + s16(newx));
-            int hz = s16(s16(newz) - s16(oldz));
-            hz = muls(hz, d7);
-            hz = divs(hz, od0);
-            hz = s16(hz + s16(newz));
-
-            // .calcedhit : le segment a-t-il vraiment ete traverse ?
-            int e6 = s16(s16(newx) - s16(oldx));
-            int e7 = s16(s16(newz) - s16(oldz));
-            int e4 = s16(s16(lvl.edgeX[ei] + a4) - s16(oldx));
-            int t7 = muls(e7, e4);
-            e4 = s16(s16(lvl.edgeZ[ei] + a6) - s16(oldz));
-            int t6 = muls(e6, e4);
-            if (t7 - t6 > 0) {
-                return;                                // oknothitwall
-            }
-            e6 = s16(s16(newx) - s16(oldx));
-            e7 = s16(s16(newz) - s16(oldz));
-            e4 = s16(s16(s16(lvl.edgeX[ei] + a4) + d2) - s16(oldx));
-            t7 = muls(e7, e4);
-            e4 = s16(s16(s16(lvl.edgeZ[ei] + a6) + d5) - s16(oldz));
-            t6 = muls(e6, e4);
-            if (t7 - t6 < 0) {
-                return;                                // oknothitwall
-            }
-            hitTheWall(ei, hx, hz);
-            return;
-        }
-
-        // .calcalong : projette le nouveau point sur la ligne du mur (glisse)
-        d6 = muls(s16(d7), d5);
-        d7 = muls(d7, d2);
-        d6 = divs(d6, d3);
-        d7 = divs(d7, d3);
-        d6 = s16(-s16(d6));
-        d6 = s16(d6 + s16(newx));                      // point sur le mur (X)
-        d7 = s16(d7 + s16(newz));                      // (Z)
-        int px = d6;
-        int pz = d7;
-        // othercheck : le point projete est-il dans le segment ?
-        d6 = s16(d6 - lvl.edgeX[ei]);
-        d7 = s16(d7 - lvl.edgeZ[ei]);
-        d6 = s16(d6 - a4);
-        d7 = s16(d7 - a6);
-        int absDx = s16(d2) < 0 ? s16(-s16(d2)) : s16(d2);
-        int absDz = s16(d5) < 0 ? s16(-s16(d5)) : s16(d5);
-        int t;
-        if (absDz > absDx) {                           // UseZ
-            if (d7 <= 0) {
-                t = s16(d5);
-                if (t > 4) {
-                    return;
-                }
-                t = s16(t - 4);
-                if (d7 < t) {
-                    return;
-                }
-            } else {
-                t = s16(d5);
-                if (t < -4) {
-                    return;
-                }
-                t = s16(t + 4);
-                if (d7 > t) {
-                    return;
-                }
-            }
-        } else {                                       // UseX
-            if (d6 <= 0) {
-                t = s16(d2);
-                if (t > 4) {
-                    return;
-                }
-                t = s16(t - 4);
-                if (d6 < t) {
-                    return;
-                }
-            } else {
-                t = s16(d2);
-                if (t < -4) {
-                    return;
-                }
-                t = s16(t + 4);
-                if (d6 > t) {
-                    return;
-                }
-            }
-        }
-
-        hitTheWall(ei, px, pz);
-    }
-
-    /** hitthewall : pose le point de contact, arme le flag d'arete, et stoppe si exitfirst. */
-    private void hitTheWall(int ei, int px, int pz) {
-        newx = px;
-        newz = pz;
-        lvl.edgeFlags[ei] |= wallFlags;
-        hitwall = true;
-        stopped = exitFirst;                           // stopandleave
-    }
-
-    /** checkotherwalls : rayon etendu (Objectmove.java:395-573, chemin joueur). */
-    private void checkOtherWall(int ei) {
-        // passabilite en hauteur (step up/down) ; sinon c'est un mur
-        if (lvl.edgeJoin[ei] >= 0) {
-            LevelSim.Zone jz = lvl.zones[lvl.edgeJoin[ei]];
-            int gap = jz.floorH - jz.roofH;
-            if (gap > thingHeight) {
-                int d0h = newy;
-                int d1h = d0h + thingHeight - jz.floorH;
-                boolean botinside = d1h > 0 ? d1h < stepUp : -d1h < stepDown;
-                if (botinside && (d0h - jz.roofH) >= 0) {
-                    return;                            // passable (etage bas)
-                }
-            }
-            // thisisawall1 : etage superieur
-            gap = jz.upperFloorH - jz.upperRoofH;
-            if (gap > thingHeight) {
-                int d0h = newy;
-                int d1h = d0h + thingHeight - jz.upperFloorH;
-                boolean botinside = d1h > 0 ? d1h < stepUp : -d1h < stepDown;
-                if (botinside && (d0h - jz.upperRoofH) >= 0) {
-                    return;                            // passable (etage haut)
-                }
-            }
-        }
-
-        // .thisisawall2 : le rayon n'est pris que si Obj_AwayFromWall_b >= 0, exactement comme
-        // dans checkwalls. Une balle, a $FF, passe au ras de l'arete ; une flamme, a 1, voit
-        // les octets de normale DECALES d'un bit.
-        int a4 = 0;
-        int a6 = 0;
-        if ((byte) awayFromWall >= 0) {
-            a4 = lvl.edgeB12[ei];
-            a6 = lvl.edgeB13[ei];
-            if (awayFromWall != 0) {
-                a4 = s16(a4 << (awayFromWall & 63));
-                a6 = s16(a6 << (awayFromWall & 63));
-            }
-        }
-        int deltax = s16(lvl.edgeDx[ei] - a4);
-        deltax = s16(deltax - a6);
-        int d5 = s16(lvl.edgeDz[ei] + a4);
-        d5 = s16(d5 - a6);
-        int d0 = s16(s16(newx) - lvl.edgeX[ei]);
-        int d1 = s16(s16(newz) - lvl.edgeZ[ei]);
-        d0 = s16(d0 - a4);
-        d1 = s16(d1 - a6);
-        d1 = muls(d1, deltax);
-        d0 = muls(d0, d5);
-        d0 = d0 - d1;
-        if (d0 >= 0) {
-            return;
-        }
-        int d7 = d0;
-        // le segment old->new coupe-t-il l'arete ?
-        int g3 = s16(s16(newx) - s16(oldx));
-        int g1 = s16(s16(oldx) - lvl.edgeX[ei]);
-        g1 = s16(g1 - a4);
-        int g2 = s16(lvl.edgeZ[ei] + a6);
-        g2 = s16(g2 - s16(oldz));
-        int g4 = s16(s16(newz) - s16(oldz));
-        g1 = muls(g1, g4);
-        g2 = muls(g2, g3);
-        g1 = g1 + g2;
-        g4 = muls(g4, deltax);
-        int g3b = muls(g3, d5);
-        g4 = g4 - g3b;
-        if (g4 == 0) {
-            return;
-        }
-        if (g4 > 0) {
-            if (g1 < 0 || g4 < g1) {
-                return;
-            }
+        if (wallBounce || exitFirst) {
+            stopAtWall(edge, newDist, travelled(newDist, oldDist));
         } else {
-            if (g1 > 0 || g4 > g1) {
+            slideAlong(edge, newDist);
+        }
+    }
+
+    /** L'ouverture vers cette zone (negative : mur plein) arrete-t-elle l'objet a ce niveau ? */
+    private boolean blocks(int join, int height) {
+        int floor = SOLID_H;
+        int roof = SOLID_H;
+        int upperFloor = SOLID_H;
+        int upperRoof = SOLID_H;
+        if (join >= 0) {
+            LevelSim.Zone z = lvl.zones[join];
+            floor = z.floorH;
+            roof = z.roofH;
+            upperFloor = z.upperFloorH;
+            upperRoof = z.upperRoofH;
+        }
+        int feet = height + thingHeight - stepUp;
+        if (feet >= floor) {
+            return true;
+        }
+        return height <= roof && (height < upperRoof || feet >= upperFloor);
+    }
+
+    /** Remonte la trajectoire jusqu'au point de contact, si elle traverse vraiment le segment. */
+    private void stopAtWall(int edge, int newDist, int travelled) {
+        int startX = lvl.edgeX[edge] + offsetX;
+        int startZ = lvl.edgeZ[edge] + offsetZ;
+        if (pathSide(startX, startZ) > 0
+                || pathSide(startX + wallDx, startZ + wallDz) < 0) {
+            return;
+        }
+        int backX = Fixed.div((short) (newx - oldx) * (short) newDist, travelled);
+        int backZ = Fixed.div((short) (newz - oldz) * (short) newDist, travelled);
+        hitTheWall(edge, (short) (newx + backX), (short) (newz + backZ));
+    }
+
+    /** Projette le nouveau point sur la ligne du mur, s'il tombe dans le segment. */
+    private void slideAlong(int edge, int newDist) {
+        int x = projectX(newDist);
+        int z = projectZ(newDist);
+        boolean along = Math.abs(wallDz) > Math.abs(wallDx)
+                ? inSegment((short) (z - lvl.edgeZ[edge] - offsetZ), wallDz)
+                : inSegment((short) (x - lvl.edgeX[edge] - offsetX), wallDx);
+        if (along) {
+            hitTheWall(edge, x, z);
+        }
+    }
+
+    /** Le nouveau point, recule de {@code dist} perpendiculairement au mur charge. */
+    private int projectX(int dist) {
+        return (short) (newx - Fixed.div((short) dist * wallDz, length));
+    }
+
+    private int projectZ(int dist) {
+        return (short) (newz + Fixed.div((short) dist * wallDx, length));
+    }
+
+    /** {@code pos} est-il entre zero et {@code extent}, a la marge pres ? */
+    private static boolean inSegment(int pos, int extent) {
+        if (pos <= 0) {
+            return extent <= END_MARGIN && pos >= extent - END_MARGIN;
+        }
+        return extent >= -END_MARGIN && pos <= extent + END_MARGIN;
+    }
+
+    /** Pose le point de contact et previent la porte qu'on l'a touchee. */
+    private void hitTheWall(int edge, int x, int z) {
+        newx = x;
+        newz = z;
+        lvl.edgeFlags[edge] |= wallFlags;
+        hitwall = true;
+        stopped = exitFirst;
+    }
+
+    // ------------------------------------------------------- murs, avec rayon
+
+    /** Teste une arete quelconque de la zone, avec le rayon de ce qui bouge. */
+    private void checkOtherWall(int edge) {
+        int join = lvl.edgeJoin[edge];
+        if (join >= 0) {
+            LevelSim.Zone z = lvl.zones[join];
+            if (passable(z.floorH, z.roofH) || passable(z.upperFloorH, z.upperRoofH)) {
                 return;
             }
         }
-        // mighthit : projette le point sur le mur (recule de 3)
-        int d0b = s16(lvl.edgeW5[ei] + extLen);
-        d7 = divs(d7, d0b);
-        d7 = s16(d7 - 3);
-        int d6 = muls(s16(d7), d5);
-        d7 = muls(d7, deltax);
-        d6 = divs(d6, d0b);
-        d7 = divs(d7, d0b);
-        d6 = s16(-s16(d6));
-        d6 = s16(d6 + s16(newx));
-        d7 = s16(d7 + s16(newz));
-        int px = d6;
-        int pz = d7;
-        // verifie que l'ANCIEN point etait du bon cote
-        int c0 = s16(s16(oldx) - lvl.edgeX[ei]);
-        int c1 = s16(s16(oldz) - lvl.edgeZ[ei]);
-        c0 = s16(c0 - a4);
-        c1 = s16(c1 - a6);
-        c1 = muls(c1, deltax);
-        c0 = muls(c0, d5);
-        c0 = c0 - c1;
-        if (c0 < 0) {
+        loadEdge(edge);
+        int newSide = side(edge, newx, newz);
+        if (newSide >= 0 || !pathCutsEdge(edge)) {
             return;
         }
-        hitTheWall(ei, px, pz);
+        // Le point recule de trois unites de plus que la profondeur atteinte.
+        int depth = Fixed.div(newSide, length) - 3;
+        if (side(edge, oldx, oldz) >= 0) {
+            hitTheWall(edge, projectX(depth), projectZ(depth));
+        }
+    }
+
+    /** L'objet tient-il dans cette ouverture, marche comprise ? */
+    private boolean passable(int floor, int roof) {
+        if (floor - roof <= thingHeight || newy < roof) {
+            return false;
+        }
+        int below = newy + thingHeight - floor;
+        return below > 0 ? below < stepUp : -below < stepDown;
+    }
+
+    /** La trajectoire coupe-t-elle l'arete chargee entre ses deux bouts ? */
+    private boolean pathCutsEdge(int edge) {
+        int moveX = (short) (newx - oldx);
+        int moveZ = (short) (newz - oldz);
+        int position = (short) (oldx - lvl.edgeX[edge] - offsetX) * moveZ
+                + (short) (lvl.edgeZ[edge] + offsetZ - oldz) * moveX;
+        int extent = moveZ * wallDx - moveX * wallDz;
+        if (extent > 0) {
+            return position >= 0 && position <= extent;
+        }
+        return extent < 0 && position <= 0 && position >= extent;
     }
 }
