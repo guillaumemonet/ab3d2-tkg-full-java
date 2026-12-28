@@ -1,15 +1,12 @@
 package ab3d2.full.render;
 
-import ab3d2.full.M68k;
-
 /**
  * LE TABLEAU DE BORD : la bordure, ses deux compteurs, ses dix cases d'armes, et le reticule.
  *
- * <p>Port de la voie RTG de {@code c/draw.c} et de {@code modules/draw.s}. Le jeu n'a pas de
- * panneau separe : il a une IMAGE de trois cent vingt sur deux cent cinquante-six, posee une
- * fois pour toutes dans l'ecran, et la vue en trois dimensions vient se peindre par-dessus. En
- * plein ecran la vue couvre les deux cent trente-deux premieres lignes ; ce qui reste de
- * l'image — vingt-quatre lignes en bas — est le bandeau qu'on voit.
+ * <p>Le jeu n'a pas de panneau separe : il a une IMAGE de trois cent vingt sur deux cent
+ * cinquante-six, et la vue en trois dimensions vient se peindre par-dessus. En plein ecran la
+ * vue couvre les deux cent trente-deux premieres lignes ; ce qui reste de l'image —
+ * vingt-quatre lignes en bas — est le bandeau qu'on voit.
  *
  * <h2>Deux chiffres et dix cases</h2>
  *
@@ -27,20 +24,7 @@ import ab3d2.full.M68k;
  *
  * <p>Dans le fichier, les dix chiffres d'un jeu sont ENTRELACES : une ligne porte les dix
  * chiffres cote a cote, un octet chacun, et cela pour chacun des huit plans de bits. Les
- * remettre a plat est tout le travail de {@code Draw_Init}.
- *
- * <h2>Ce que le portage fait autrement, sans que cela se voie</h2>
- *
- * <p>Le jeu ne redessine un chiffre que s'il a CHANGE, parce que son image d'ecran persiste
- * d'une image a l'autre. Ici le tampon est efface a chaque image, donc on repose tout a chaque
- * fois. L'oracle le verifie : il releve des cas EN SUITE, ou un etat suit un autre, et le
- * resultat y est exactement celui du dessin complet.
- *
- * <h2>Ce que le corpus ne separe pas</h2>
- *
- * <p>Une seule mutation survit, et elle est equivalente par construction : dans le correctif du
- * regard vertical, faire basculer le ZERO d'une branche a l'autre ne change rien, puisque les
- * deux branches ne different que par une negation et qu'elles partent toutes deux de zero.
+ * remettre a plat est le travail du constructeur.
  */
 public final class Hud {
 
@@ -53,9 +37,8 @@ public final class Hud {
     /**
      * La premiere ligne que la vue ne recouvre pas.
      *
-     * <p>{@code C2P_FS_HEIGHT = FS_HEIGHT - FS_HEIGHT_C2P_DIFF}, soit deux cent quarante moins
-     * huit. La vue en DESSINE deux cent quarante, mais le jeu n'en montre que deux cent
-     * trente-deux : les huit dernieres passent sous le bandeau.
+     * <p>La vue DESSINE deux cent quarante lignes, mais les huit dernieres passent sous le
+     * bandeau.
      */
     public static final int BAR_TOP = 232;
 
@@ -85,13 +68,13 @@ public final class Hud {
     private static final int LIMIT = 999;
 
     /**
-     * Les encres du reticule ({@code Draw_CrosshairPens_vb}).
+     * Les encres du reticule.
      *
      * <p>La premiere est ZERO et ce n'est pas une couleur : c'est l'absence de reticule.
      */
     private static final int[] CROSSHAIR_PENS = {0, 255, 254, 190, 25, 250, 133, 69};
 
-    /** Le reglage joueur par defaut : vert intense ({@code Prefs_CrossHairColour_b = 1}). */
+    /** Le reglage joueur par defaut : vert intense. */
     public static final int CROSSHAIR_DEFAULT = 1;
 
     private final byte[] border = new byte[WIDTH * HEIGHT];
@@ -105,8 +88,8 @@ public final class Hud {
     private final byte[] scratch = new byte[SMALL_H * SMALL_W * SLOTS];
 
     /**
-     * @param packed {@code draw_BorderPacked_vb} : huit plans de bits de l'ecran entier
-     * @param chars  {@code draw_BorderChars_vb} : les cinq jeux de chiffres, entrelaces
+     * @param packed huit plans de bits de l'ecran entier
+     * @param chars  les cinq jeux de chiffres, entrelaces
      */
     public Hud(byte[] packed, byte[] chars) {
         if (packed.length < 8 * PLANE) {
@@ -154,7 +137,7 @@ public final class Hud {
     }
 
     /**
-     * Pose la bordure ENTIERE ({@code Draw_ResetGameDisplay}, voie RTG).
+     * Pose la bordure ENTIERE.
      *
      * <p>Le jeu ne le fait qu'au chargement du niveau ; la vue recouvre ensuite le haut a
      * chaque image.
@@ -186,9 +169,9 @@ public final class Hud {
         counter(dst, span, energy, LOW_ENERGY, screenX(ENERGY_X), screenY(ENERGY_Y));
     }
 
-    /** {@code draw_UpdateCounter_RTG} : trois chiffres, d'un jeu ou de l'autre. */
+    /** Un compteur : trois chiffres, d'un jeu ou de l'autre. */
     public void counter(byte[] dst, int span, int count, int limit, int x, int y) {
-        count &= 0xFFFF;                               // UWORD
+        count &= 0xFFFF;
         int[] chiffres = valueToDigits(count);
         byte[] jeu = count > limit ? digitsGood : digitsWarn;
 
@@ -200,7 +183,7 @@ public final class Hud {
         }
     }
 
-    /** {@code draw_UpdateItems_RTG} : dix cases, chacune montrant son propre numero. */
+    /** Les dix cases d'armes, chacune montrant son propre numero. */
     public void items(byte[] dst, int span, boolean[] slots, int selected, int x, int y) {
         int large = SMALL_W * SLOTS;
         for (int i = 0; i < SLOTS; i++) {
@@ -215,44 +198,31 @@ public final class Hud {
     }
 
     /**
-     * Le RETICULE : huit pixels, et rien de plus ({@code Draw_Crosshair}, modules/draw.s).
+     * Le RETICULE : huit pixels, et rien de plus.
      *
      * <p>Deux croix en diagonale, l'une a deux pixels du centre, l'autre a quatre — le centre
      * lui-meme reste vide, pour ne pas cacher ce qu'on vise.
      *
      * @param colour     le reglage joueur, de zero a sept ; zero eteint le reticule
-     * @param bottomY    {@code Vid_BottomY_w} : la hauteur de la vue
-     * @param stopOffset {@code STOPOFFSET} : le regard vertical, en unites du jeu
+     * @param bottomY    la hauteur de la vue
+     * @param stopOffset le regard vertical, en unites du jeu
      * @param fullScreen vrai en plein ecran : le regard vertical y decale le reticule
      */
     public void crosshair(byte[] dst, int span, int colour, int centreX, int bottomY,
             int stopOffset, boolean fullScreen) {
-        int pen = CROSSHAIR_PENS[colour & 7];          // and.b #7,d0 ; paranoia
+        int pen = CROSSHAIR_PENS[colour & 7];
         if (pen == 0) {
-            return;                                    // tst.b (a1) ; beq .done
+            return;
         }
-        int at = centreX;                              // add.w Vid_CentreX_w,a0
-        int d0 = M68k.muls(bottomY, WIDTH / 2);        // muls.w #SCREEN_WIDTH/2,d0
+        int offset = bottomY * (WIDTH / 2);
         if (fullScreen) {
-            // Le correctif du plein ecran : le regard vertical deplace le reticule de deux
-            // lignes par neuf unites, arrondi au nombre PAIR inferieur.
-            int d1 = stopOffset;
-            if (d1 > 0) {
-                d1 = M68k.muls(d1, 256 / 9);           // muls.w #(256/9),d1
-                d1 >>= 8;                              // asr.l #8,d1
-                d1 &= ~1;                              // and.b #$fe,d1
-                d1 = M68k.muls(d1, WIDTH);             // muls.w #SCREEN_WIDTH,d1
-                d0 = M68k.setw(d0, d0 + d1);           // add.w d1,d0
-            } else {
-                d1 = M68k.negw(d1);                    // neg.w d1
-                d1 = M68k.muls(d1, 256 / 9);
-                d1 >>= 8;
-                d1 &= ~1;
-                d1 = M68k.muls(d1, WIDTH);
-                d0 = M68k.setw(d0, d0 - d1);           // sub.w d1,d0
-            }
+            // Le regard vertical deplace le reticule de deux lignes par neuf unites environ,
+            // arrondi au nombre PAIR inferieur.
+            int shift = ((Math.abs(stopOffset) * (256 / 9)) >> 8) & ~1;
+            offset += (stopOffset > 0 ? shift : -shift) * WIDTH;
         }
-        at += d0;                                      // add.l d0,a0
+        // Le decalage reboucle sur seize bits quand le regard sort de l'ecran.
+        int at = centreX + (offset & 0xFFFF);
 
         dst[at - 4 * span - 4] = (byte) pen;
         dst[at - 4 * span + 4] = (byte) pen;
@@ -264,7 +234,7 @@ public final class Hud {
         dst[at + 4 * span + 4] = (byte) pen;
     }
 
-    /** {@code draw_ValueToDigits} : trois chiffres, du plus fort au plus faible. */
+    /** Trois chiffres, du plus fort au plus faible. */
     public static int[] valueToDigits(int value) {
         if (value > LIMIT) {
             value = LIMIT;
@@ -287,18 +257,18 @@ public final class Hud {
         }
     }
 
-    /** {@code x >= 0 ? x : Vid_ScreenWidth + x}. */
+    /** Une abscisse negative part du bord droit. */
     private static int screenX(int x) {
         return x >= 0 ? x : WIDTH + x;
     }
 
-    /** {@code y >= 0 ? y : Vid_ScreenHeight + y}. */
+    /** Une ordonnee negative part du bas. */
     private static int screenY(int y) {
         return y >= 0 ? y : HEIGHT + y;
     }
 
     /**
-     * Huit plans de bits vers un octet par pixel ({@code draw_PlanarToChunky}).
+     * Huit plans de bits vers un octet par pixel.
      *
      * <p>Le plan numero <i>b</i> donne le bit numero <i>b</i> du rang de palette ; le bit de
      * poids fort d'un octet est le pixel de GAUCHE.
@@ -319,8 +289,7 @@ public final class Hud {
     }
 
     /**
-     * Un jeu de dix chiffres, de l'entrelacement du fichier a dix dessins consecutifs
-     * ({@code draw_ConvertBorderDigitsToChunky}).
+     * Un jeu de dix chiffres, de l'entrelacement du fichier a dix dessins consecutifs.
      *
      * <p>Le chiffre <i>d</i> commence un octet plus loin que le precedent, et ses huit plans
      * sont espaces de dix octets : c'est que la ligne porte les dix chiffres COTE A COTE, pour
