@@ -290,6 +290,7 @@ tasks.register('game', JavaExec) {
     systemProperty 'ab3d2.flatshade', project.hasProperty('flatshade') ? 'true' : 'false'
     systemProperty 'ab3d2.nogun', project.hasProperty('nogun') ? 'true' : 'false'
     systemProperty 'ab3d2.nomusic', project.hasProperty('nomusic') ? 'true' : 'false'
+    systemProperty 'ab3d2.nointro', project.hasProperty('noIntro') ? 'true' : 'false'
     systemProperty 'ab3d2.mute', project.hasProperty('mute') ? 'true' : 'false'
     systemProperty 'ab3d2.adf', adfRoot.absolutePath
     if (project.hasProperty('level')) { systemProperty 'ab3d2.level', project.property('level') }
@@ -519,6 +520,14 @@ tasks.register('menuCheck', JavaExec) {
     systemProperty 'ab3d2.menufx', new File(refRoot, 'releves/menufx.json').absolutePath
 }
 
+tasks.register('controlsCheck', JavaExec) {
+    group = 'verification'
+    description = 'Une partie au clavier et a la souris, de l\'intro au retour au menu'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'ab3d2.full.view.ControlsCheck'
+    systemProperty 'ab3d2.adf', adfRoot.absolutePath
+}
+
 tasks.register('introCheck', JavaExec) {
     group = 'verification'
     description = "L'intro de 1996 : toutes ses images et sa musique, confrontees au portage"
@@ -674,7 +683,7 @@ tasks.register('checkAll') {
             'wallCheck', 'flatCheck', 'wallPaintCheck', 'flatPaintCheck', 'lightCheck',
             'gourWallPaintCheck', 'gourFlatPaintCheck', 'waterPaintCheck', 'skyCheck', 'objXformCheck', 'spriteOrderCheck', 'bitmapCheck', 'bitmapPaintCheck', 'bitmapLitCheck',
             'zoneGraphCheck', 'objAnimCheck', 'alienAnimCheck', 'gameTest', 'glareCheck', 'brightRingsCheck', 'modelPointsCheck', 'modelFacesCheck',
-            'modelEdgesCheck', 'modelPixelsCheck', 'hudCheck', 'gunHoldCheck', 'paulaCheck', 'musicCheck', 'objectLifeCheck', 'blastCheck', 'moveCheck', 'bitsCheck', 'animsCheck', 'hitCheck', 'shootCheck', 'playerCheck', 'shimmerCheck', 'campaignTest', 'menuCheck', 'storyCheck', 'introCheck'
+            'modelEdgesCheck', 'modelPixelsCheck', 'hudCheck', 'gunHoldCheck', 'paulaCheck', 'musicCheck', 'objectLifeCheck', 'blastCheck', 'moveCheck', 'bitsCheck', 'animsCheck', 'hitCheck', 'shootCheck', 'playerCheck', 'shimmerCheck', 'campaignTest', 'menuCheck', 'storyCheck', 'introCheck', 'controlsCheck'
 }
 
 // ---------------------------------------------------------------------------

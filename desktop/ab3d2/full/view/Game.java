@@ -38,6 +38,7 @@ import static org.lwjgl.glfw.GLFW.*;
  *
  * <pre>
  * gradle -p full game              # le menu, puis le jeu
+ * gradle -p full game -PnoIntro   # sans l'intro
  * gradle -p full game -Plevel=c    # tout de suite le niveau C, sans passer par le menu
  * </pre>
  */
@@ -64,6 +65,8 @@ public final class Game {
         }
         if (niveau != null && !niveau.isBlank()) {
             shell.playNow(Character.toLowerCase(niveau.charAt(0)) - 'a');
+        } else if (!Boolean.getBoolean("ab3d2.nointro")) {
+            shell.playIntro();
         }
 
         KitWindow fenetre = KitWindow.tryOpen("Alien Breed 3D II — The Killing Grounds",

@@ -45,6 +45,7 @@ public final class Controls {
     private boolean mouseOn = true;
     private boolean mouseInverted;
     private boolean nextGunHeld;
+    private boolean clickHeld;
 
     /** Les fractions de point que la souris n'a pas encore rendues. */
     private double pendingX;
@@ -119,6 +120,9 @@ public final class Controls {
                 || tap(options.key(Options.FIRE)) || tap(Button.FIRE) || tap(Button.X);
         orders.back = tap(Keys.ESCAPE) || tap(Button.START);
         orders.rawKey = lastStruck;
+        boolean clicking = mouse != null && (mouse.held(Mouse.LEFT) || mouse.held(Mouse.RIGHT));
+        orders.skip = lastStruck != Keys.NONE || padStruck != 0 || clicking && !clickHeld;
+        clickHeld = clicking;
     }
 
     private void moveOrders() {

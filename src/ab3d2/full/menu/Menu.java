@@ -27,7 +27,12 @@ public final class Menu {
     /** Les dessins du curseur, une fleche qui bat ; il en change une image sur deux. */
     private static final char[] CURSOR = {130, 129, 128, 127, 126, 125, 124, 123};
 
+    /** Celui qui le remplace tant qu'on attend une touche : un bouton qui palpite. */
+    private static final char[] BUTTON = {236, 236, 236, 236, 237, 237, 237, 237, 238, 238, 238, 238,
+        239, 239, 239, 239, 238, 238, 238, 238, 237, 237, 237, 237};
+
     private final MenuFire fire;
+    private char[] shape = CURSOR;
 
     private MenuDef def;
     private State state = State.WAITING;
@@ -50,6 +55,32 @@ public final class Menu {
         chosen = -1;
     }
 
+    /** Le choix a ete traite sans changer de page : le curseur repart. */
+    public void resume() {
+        state = State.WAITING;
+    }
+
+    /** Le curseur devient un bouton tant que le menu attend une touche a affecter. */
+    public void awaitKey(boolean on) {
+        shape = on ? BUTTON : CURSOR;
+        cursorStep = 0;
+    }
+
+    /** Une image pendant laquelle rien ne se choisit. */
+    public void idle(boolean cursor) {
+        fire.frame();
+        animateCursor();
+        if (cursor) {
+            drawCursor();
+        }
+    }
+
+    private void animateCursor() {
+        if (fire.counter() % 2 != 0) {
+            cursorStep = (cursorStep + 1) % shape.length;
+        }
+    }
+
     /** Reecrit le texte sans rien changer d'autre. */
     public void redraw() {
         if (def != null) {
@@ -63,9 +94,7 @@ public final class Menu {
      */
     public void frame(boolean haut, boolean bas, boolean valider, boolean annuler) {
         fire.frame();
-        if (fire.counter() % 2 != 0) {
-            cursorStep = (cursorStep + 1) % CURSOR.length;
-        }
+        animateCursor();
 
         if (state == State.OPENING) {
             timer--;
@@ -97,7 +126,7 @@ public final class Menu {
     }
 
     private void drawCursor() {
-        fire.print(String.valueOf(CURSOR[cursorStep]), def.curX, cursorY());
+        fire.print(String.valueOf(shape[cursorStep]), def.curX, cursorY());
     }
 
     private int cursorY() {

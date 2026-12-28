@@ -114,6 +114,7 @@ public final class GameActivity extends Activity {
         Shell shell = new Shell(() -> sortie);
         shell.music(true);
         shell.openSound();
+        shell.playIntro();
         runOnUiThread(() -> jouer(shell, sortie));
     }
 

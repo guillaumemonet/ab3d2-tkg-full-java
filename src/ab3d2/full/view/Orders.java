@@ -26,6 +26,9 @@ public final class Orders {
     public boolean ok;
     public boolean back;
 
+    /** N'importe quel geste : il fait passer l'intro. */
+    public boolean skip;
+
     /** La touche enfoncee, pour l'affectation des commandes ({@link Keys}). */
     public int rawKey = Keys.NONE;
 
@@ -61,6 +64,7 @@ public final class Orders {
         down = false;
         ok = false;
         back = false;
+        skip = false;
         rawKey = Keys.NONE;
         nextGun = false;
         nextCrosshair = false;

@@ -86,9 +86,16 @@ public final class KitGame implements Game {
     public Frame frame() {
         if (neuve) {
             neuve = false;
-            byte[] pixels = shell.pixels();
-            for (int i = 0; i < rgb.length; i++) {
-                rgb[i] = shell.argb(pixels[i] & 0xFF) & 0xFFFFFF;
+            if (shell.mode() == Shell.Mode.INTRO) {
+                int[] picture = shell.introPicture();
+                for (int i = 0; i < rgb.length; i++) {
+                    rgb[i] = picture[i] & 0xFFFFFF;
+                }
+            } else {
+                byte[] pixels = shell.pixels();
+                for (int i = 0; i < rgb.length; i++) {
+                    rgb[i] = shell.argb(pixels[i] & 0xFF) & 0xFFFFFF;
+                }
             }
         }
         return new Frame(rgb, Screen.WIDTH, Screen.HEIGHT);

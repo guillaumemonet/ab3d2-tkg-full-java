@@ -201,6 +201,11 @@ public final class MenuFire {
         return counter;
     }
 
+    /** Eteint le feu ; le texte reste et le rallume. */
+    public void quench() {
+        java.util.Arrays.fill(fire, (byte) 0);
+    }
+
     /** Efface le texte. */
     public void clearText() {
         Arrays.fill(text, (byte) 0);

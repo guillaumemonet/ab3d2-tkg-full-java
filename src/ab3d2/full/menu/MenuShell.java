@@ -51,11 +51,17 @@ public final class MenuShell {
     /** Le tampon d'ecran : un octet par pixel, chaque octet un rang de la palette du menu. */
     private final byte[] pixels = new byte[MenuFire.WIDTH * MenuFire.HEIGHT];
 
-    /** Le fondu courant, de zero a 256. */
-    private int fade;
-
-    /** De combien le fondu avance par image : {@code mnu_fadespeed}. */
+    /** Un fondu prend dix-sept images : une d'attente, puis seize pas. */
+    private static final int FADE_IMAGES = 17;
     private static final int FADE_SPEED = 16;
+
+    /** Le fondu courant, de zero a 256, et ce qu'il lui reste d'images ; zero, il est fini. */
+    private int fade;
+    private int fadeLeft;
+    private boolean fadingIn;
+
+    /** Ce qui suit le fondu. */
+    private Runnable afterFade;
 
     /** Dix secondes a cinquante images par seconde. */
     private static final int CREDITS_FRAMES = 500;
@@ -75,7 +81,44 @@ public final class MenuShell {
         Path racine = Data.saveDir();
         this.options = new Options(racine.resolve("prefs.cfg"));
         this.slots = new SaveSlots(racine.resolve("boot.dat"));
+        // Les credits d'abord ; le menu vient apres eux, par un autre fondu.
+        fadeIn(() -> { });
         openCredits();
+        afterCredits = () -> fadeOut(this::reopen);
+    }
+
+    /** Ce qui suit les credits : au lancement un fondu, ensuite le menu principal. */
+    private Runnable afterCredits;
+
+    /** Rouvre le menu principal, au lancement et au retour d'une partie. */
+    public void reopen() {
+        outcome = Outcome.NONE;
+        fire.quench();
+        fadeIn(this::openMain);
+    }
+
+    private void fadeIn(Runnable next) {
+        fadingIn = true;
+        fade = 0;
+        fadeLeft = FADE_IMAGES;
+        afterFade = next;
+    }
+
+    private void fadeOut(Runnable next) {
+        fadingIn = false;
+        fade = 256;
+        fadeLeft = FADE_IMAGES;
+        afterFade = next;
+    }
+
+    private void fadeFrame() {
+        menu.idle(false);
+        int steps = Math.max(0, FADE_IMAGES - fadeLeft - 1) * FADE_SPEED;
+        fade = fadingIn ? steps : 256 - steps;
+        fadeLeft--;
+        if (fadeLeft == 0) {
+            afterFade.run();
+        }
     }
 
     /** Les reglages du joueur, que la partie consulte. */
@@ -118,14 +161,18 @@ public final class MenuShell {
      *               pour l'affectation des commandes, ou n'importe quelle touche convient
      */
     public void frame(boolean haut, boolean bas, boolean valider, boolean annuler, int rawKey) {
-        if (fade < 256) {
-            fade = Math.min(256, fade + FADE_SPEED);   // mnu_fadein
+        if (fadeLeft > 0) {
+            fadeFrame();
+            return;
         }
+        fade = 256;
         if (awaitingKey >= 0) {
-            fire.frame();
+            menu.idle(true);
             if (rawKey != Keys.NONE) {
                 options.key(awaitingKey, rawKey);
                 awaitingKey = -1;
+                menu.awaitKey(false);
+                menu.resume();
                 redrawKeys();
             }
             return;
@@ -133,7 +180,9 @@ public final class MenuShell {
         if (page == Page.CREDITS) {
             fire.frame();
             if (--creditsLeft == 0 || haut || bas || valider || annuler || rawKey != Keys.NONE) {
-                openMain();
+                Runnable next = afterCredits;
+                afterCredits = this::openMain;
+                next.run();
             }
             return;
         }
@@ -163,7 +212,7 @@ public final class MenuShell {
     /** {@code game_ReadMainMenu}. */
     private void mainMenu(int item) {
         switch (item) {
-            case Menus.MAIN_PLAY, Menus.MAIN_LEVEL -> outcome = Outcome.PLAY;
+            case Menus.MAIN_PLAY, Menus.MAIN_LEVEL -> fadeOut(() -> outcome = Outcome.PLAY);
             case Menus.MAIN_CONTROLS -> open(Page.KEYS_ONE, Menus.keysOne());
             case Menus.MAIN_CREDITS -> openCredits();
             case Menus.MAIN_LOAD -> open(Page.LOAD, Menus.load(labels(1, Menus.SLOTS)));
@@ -182,7 +231,7 @@ public final class MenuShell {
             return;
         }
         options.toggle(item);
-        redrawOptions();
+        openOptions();
     }
 
     /** {@code CHANGECONTROLS} : choisir une action, puis appuyer sur la touche voulue. */
@@ -196,8 +245,7 @@ public final class MenuShell {
             return;
         }
         awaitingKey = premier + item;
-        // Le jeu EFFACE l'affichage de la touche pendant qu'il attend : c'est ainsi qu'on sait
-        // qu'il attend.
+        menu.awaitKey(true);
         redrawKeys();
     }
 
@@ -245,12 +293,16 @@ public final class MenuShell {
     }
 
     private void openOptions() {
-        open(Page.OPTIONS, Menus.options());
-        redrawOptions();
+        MenuDef d = Menus.options();
+        optionLines(d);
+        open(Page.OPTIONS, d);
     }
 
     private void open(Page p, MenuDef d) {
         page = p;
+        if (p == Page.KEYS_ONE || p == Page.KEYS_TWO) {
+            keyLines(d);
+        }
         menu.open(d);
     }
 
@@ -267,9 +319,8 @@ public final class MenuShell {
         return " ".repeat(marge) + nom;
     }
 
-    /** Reecrit les huit lignes de reglage avec leur {@code Y} ou leur {@code N}. */
-    private void redrawOptions() {
-        MenuDef d = menu.def();
+    /** Les lignes de reglage, avec leur {@code Y} ou leur {@code N}. */
+    private void optionLines(MenuDef d) {
         for (int i = 0; i < Options.COUNT; i++) {
             String base = Menus.OPTION_NAMES[i];
             StringBuilder b = new StringBuilder(base);
@@ -280,13 +331,17 @@ public final class MenuShell {
             b.append(options.on(i) ? 'Y' : 'N');
             d.line(Menus.OPTION_FIRST_LINE + i, b.toString());
         }
+    }
+
+    /** Reecrit la page des touches telle qu'elle est maintenant. */
+    private void redrawKeys() {
+        keyLines(menu.def());
         fire.clearText();
         menu.redraw();
     }
 
-    /** Reecrit les lignes de touches, avec le glyphe de chacune. */
-    private void redrawKeys() {
-        MenuDef d = menu.def();
+    /** Les lignes de touches, avec le glyphe de chacune. */
+    private void keyLines(MenuDef d) {
         String[] noms = page == Page.KEYS_ONE ? Menus.KEYS_ONE : Menus.KEYS_TWO;
         int premier = page == Page.KEYS_ONE ? 0 : Menus.KEYS_ONE.length;
         for (int i = 0; i < noms.length; i++) {
@@ -299,8 +354,6 @@ public final class MenuShell {
             b.append(awaitingKey == premier + i ? ' ' : Keys.glyph(options.key(premier + i)));
             d.line(i, b.toString());
         }
-        fire.clearText();
-        menu.redraw();
     }
 
     private List<String> labels(int premier, int combien) {

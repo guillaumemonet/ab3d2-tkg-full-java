@@ -66,7 +66,7 @@ public final class GameSound {
      * <p>Le jeu ignore la longueur du morceau et parcourt toute la table d'ordre : on dit donc au
      * kit que le morceau en occupe les cent vingt-huit cases.
      */
-    static ProTracker tracker(byte[] module, Paula paula) {
+    public static ProTracker tracker(byte[] module, Paula paula) {
         try {
             byte[] whole = module.clone();
             whole[SONG_LENGTH] = (byte) MAX_SONG_LENGTH;

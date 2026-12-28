@@ -1,11 +1,14 @@
 package ab3d2.full.view;
 
+import ab3d2.full.intro.Intro;
+import ab3d2.full.sound.GameSound;
 import ab3d2.full.menu.MenuShell;
 import ab3d2.full.menu.Options;
 import ab3d2.full.render.Screen;
 import ab3d2.full.sim.Campaign;
 import ab3d2.full.sim.World;
 
+import fr.eloane.kit.audio.ProTracker;
 import fr.eloane.kit.audio.Speaker;
 
 import java.util.function.Supplier;
@@ -37,6 +40,8 @@ public final class Shell {
         MENU,
         /** Le texte qui ouvre le niveau, avant d'y entrer. */
         STORY,
+        /** L'intro des disquettes, avant le menu. */
+        INTRO,
         /** En train de jouer. */
         GAME,
         /** Le joueur a demande a quitter. */
@@ -127,6 +132,43 @@ public final class Shell {
         return menu.options();
     }
 
+    /** Montre d'abord l'intro de 1996, si les disquettes la portent. */
+    public void playIntro() {
+        intro = new Intro();
+        if (!intro.showing()) {
+            intro = null;
+            return;
+        }
+        mode = Mode.INTRO;
+        if (speaker != null && music) {
+            introMusic = GameSound.tracker(intro.music(), speaker.mixer().paula());
+        }
+    }
+
+    private void introFrame(boolean skip) {
+        if (!intro.frame(skip)) {
+            if (introMusic != null) {
+                introMusic.stop();
+            }
+            introMusic = null;
+            intro = null;
+            mode = Mode.MENU;
+        } else if (introMusic != null && intro.musicStarts()) {
+            introMusic.start();
+        }
+        if (speaker != null) {
+            speaker.step();
+        }
+    }
+
+    private Intro intro;
+    private ProTracker introMusic;
+
+    /** L'image de l'intro, deja en couleurs : elle en a plus de deux cent cinquante-six. */
+    public int[] introPicture() {
+        return intro.argb();
+    }
+
     /** Saute le menu et lance tout de suite un niveau : c'est ce que fait {@code -Plevel}. */
     public void playNow(int niveau) {
         campaign.goTo(niveau);
@@ -148,6 +190,10 @@ public final class Shell {
 
     /** Une image. */
     public void frame(Orders o) {
+        if (mode == Mode.INTRO) {
+            introFrame(o.skip);
+            return;
+        }
         if (mode == Mode.MENU) {
             menu.frame(o.up, o.down, o.ok, o.back, o.rawKey);
             switch (menu.outcome()) {
@@ -177,6 +223,7 @@ public final class Shell {
             session.closeSound();
             session = null;
             mode = Mode.MENU;
+            menu.reopen();
         }
     }
 
