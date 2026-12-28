@@ -41,7 +41,7 @@ public final class FlatPaint {
      */
     private static final int STEP = 2 * ShadeTable.ROW;
 
-    /** Le masque qui tient l'ordonnee et l'abscisse chacune de son cote du mot double. */
+    /** Le masque qui tient l'ordonnee et l'abscisse chacune dans ses seize bits. */
     private static final int BOTH = 0x3FFF3FFF;
 
     /**

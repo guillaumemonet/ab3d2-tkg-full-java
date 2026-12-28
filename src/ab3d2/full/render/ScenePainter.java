@@ -120,7 +120,7 @@ public final class ScenePainter implements Scene.Painter {
     private int flatSpans;
 
     /**
-     * DIAG — les tranches de sol de l'image en cours, pour se comparer au portage.
+     * DIAG — les tranches de sol de l'image en cours.
      *
      * <p>Neuf nombres par tranche, dans l'ordre : la ligne, le bord gauche, la largeur, la
      * luminosite de depart, son pas, la tuile, la rangee d'ombrage du rendu plat, puis les
