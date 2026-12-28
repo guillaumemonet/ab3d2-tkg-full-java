@@ -7,17 +7,12 @@ import java.nio.file.Path;
 /**
  * La table d'ombrage des sols, des plafonds et des modeles en relief.
  *
- * <p>Soixante-quatre rangees de deux cent cinquante-six octets. Une rangee est une palette
- * entiere, vue a une certaine lumiere : {@code rangee[texel]} rend le rang de palette a
- * afficher. Eclairer n'est donc pas calculer, c'est changer de rangee.
+ * <p>Une rangee est une palette entiere vue a une certaine lumiere : eclairer un texel, c'est
+ * changer de rangee. Les trente-deux premieres servent aux sprites, a la carte et aux modeles, les
+ * suivantes aux sols.
  *
- * <p>Les trente-deux PREMIERES rangees servent ailleurs — sprites, carte, modeles. Celles des
- * sols commencent a la trente-deuxieme, et c'est de la que part {@link #FLOOR}.
- *
- * <p>Le rendu plat des sols avance de DEUX rangees par niveau d'eclairage, la ou le rendu
- * interpole en avance d'une. Il n'atteint donc qu'une rangee sur deux, et sa luminosite — qui
- * monte jusqu'a vingt-huit — sort du bloc des qu'elle depasse quinze. Voir
- * {@code FlatPaint.offTable()}.
+ * <p>Le rendu plat des sols avance de deux rangees par niveau d'eclairage, le rendu en degrade
+ * d'une seule. Le premier sort donc de la table des que sa luminosite depasse quinze.
  */
 public record ShadeTable(byte[] bytes) {
 
@@ -29,11 +24,8 @@ public record ShadeTable(byte[] bytes) {
     public static final int FLOOR = 32 * ROW;
 
     /**
-     * Ou commencent les rangees de MIROITEMENT, celles que l'eau emprunte.
-     *
-     * <p>Elles chevauchent le bloc des sols : l'eau part de la seizieme rangee et monte avec la
-     * distance et l'ondulation, jusque vers la quarante-cinquieme. Ce n'est pas un bloc a part,
-     * c'est une plage qui traverse les deux.
+     * Ou commencent les rangees de miroitement de l'eau. Elles chevauchent celles des sols : l'eau
+     * monte jusque vers la quarante-cinquieme.
      */
     public static final int GLARE = 16 * ROW;
 

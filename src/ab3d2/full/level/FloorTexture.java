@@ -5,25 +5,15 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 /**
- * Les textures de SOL : seize tuiles de soixante-quatre sur soixante-quatre, dans un seul bloc.
+ * Les textures de sol : seize tuiles de 64 sur 64 dans un seul bloc, un rang de palette par octet.
  *
- * <p>Le bloc fait soixante-cinq mille cinq cent trente-six octets, soit exactement les seize
- * tuiles. Un octet par texel, et cet octet est deja un rang de palette — contrairement aux
- * murs, qui rangent un rang de RAMPE sur cinq bits. L'eclairage d'un sol ne se choisit donc pas
- * dans la texture mais dans la {@link ShadeTable}, apres coup.
- *
- * <p>Les tuiles sont ENTRELACEES quatre par quatre : quatre tuiles se partagent un meme
- * quadrillage, chacune occupant un octet sur quatre. C'est pourquoi le rendu avance de quatre
- * en quatre et pourquoi le numero de tuile n'est pas un numero mais un DEPLACEMENT :
- * {@code banque * 256 + rang}, ou le rang choisit l'octet dans le groupe de quatre et la banque
- * choisit le quart du bloc.
- *
- * <p>Une ligne de texels fait deux cent cinquante-six texels — quatre fois la largeur d'une
- * tuile — pour la meme raison.
+ * <p>Les tuiles sont entrelacees quatre par quatre : chacune occupe un octet sur quatre d'un quart
+ * du bloc. Le numero de tuile d'un sol est donc une position dans le bloc, {@code quart * 256 +
+ * rang}, et une ligne fait 256 texels.
  */
 public record FloorTexture(String name, byte[] bytes) {
 
-    /** La taille du bloc : seize tuiles de soixante-quatre sur soixante-quatre. */
+    /** La taille du bloc. */
     public static final int SIZE = 16 * 64 * 64;
 
     /** Lit un bloc de textures de sol. */

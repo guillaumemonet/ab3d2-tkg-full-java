@@ -13,21 +13,13 @@ import java.nio.file.Path;
 import java.util.Base64;
 
 /**
- * LE MENU, confronte au portage plan par plan.
+ * Le menu, calque par calque : le bruit, le fond, le texte d'une chaine connue, puis le feu a six
+ * instants ; et sa palette, calculee et non lue.
  *
- * <p>Quatre choses sont eprouvees, et chacune peut echouer seule :
+ * <p>Le texte et le bruit nourrissent le feu : un octet faux chez eux le fausse tout entier.
  *
- * <ol>
- *   <li>la SOURCE DE BRUIT — dix-huit mille quatre cent trente-deux octets d'un registre a
- *       decalage. Si elle differe d'un seul octet, le feu entier differe ;</li>
- *   <li>le FOND dedouble — quarante mille neuf cent soixante octets ;</li>
- *   <li>les trois plans de POLICE apres impression d'une chaine connue. La police est la
- *       SOURCE du feu : une lettre mal posee fait bruler le mauvais endroit ;</li>
- *   <li>les trois plans de FEU a six instants — zero, une, deux, trois, huit et trente-deux
- *       images. Les quatre premiers couvrent le cycle entier des decalages.</li>
- * </ol>
- *
- * <p>Et la PALETTE, deux cent cinquante-six couleurs calculees et non lues.
+ * <p>Le releve range chaque calque en images d'un bit par pixel, le fond en double exemplaire ;
+ * {@link #planes} remet ceux du jeu sous cette forme.
  */
 public final class MenuCheck {
 
@@ -47,11 +39,10 @@ public final class MenuCheck {
 
         MenuFire feu = new MenuFire(Data.menu("back2.raw"), Data.menu("font16x16.raw2"), Data.menuSines());
 
-        comparer("la source de bruit", d.decode(racine.get("noise").getAsString()), feu.noise());
-        comparer("le fond dedouble", d.decode(racine.get("background").getAsString()),
-                feu.background());
+        comparer("la source de bruit", d.decode(racine.get("noise").getAsString()), planes(feu.noise(), 1, 1));
+        comparer("le fond", d.decode(racine.get("background").getAsString()),
+                planes(feu.background(), 2, 2));
 
-        // La palette : deux cent cinquante-six couleurs calculees.
         MenuPalette pal = new MenuPalette(Data.menu("back.pal"), Data.menu("firepal.pal2"),
                 Data.menu("font16x16.pal2"));
         JsonArray couleurs = racine.getAsJsonArray("palette");
@@ -67,14 +58,12 @@ public final class MenuCheck {
             }
         }
 
-        // La police : la meme chaine, au meme endroit.
         feu.clearText();
         feu.print(racine.get("text").getAsString(), racine.get("textX").getAsInt(),
                 racine.get("textY").getAsInt());
-        comparer("les plans de police", d.decode(racine.get("fontPlanes").getAsString()),
-                feu.fontPlanes());
+        comparer("le texte", d.decode(racine.get("fontPlanes").getAsString()),
+                planes(feu.text(), 3, 1));
 
-        // Le feu, instant par instant.
         int courant = 0;
         for (var e : racine.getAsJsonArray("steps")) {
             JsonObject pas = e.getAsJsonObject();
@@ -94,7 +83,7 @@ public final class MenuCheck {
                 ecarts++;
             }
             comparer("le feu a l'image " + cible,
-                    d.decode(pas.get("firePlanes").getAsString()), feu.firePlanes());
+                    d.decode(pas.get("firePlanes").getAsString()), planes(feu.fire(), 3, 1));
         }
 
         System.out.printf("menuCheck : %d octets compares, %d ecarts%n", octets, ecarts);
@@ -102,6 +91,24 @@ public final class MenuCheck {
             System.exit(1);
         }
         System.out.println("PASS");
+    }
+
+    /**
+     * Separe une image en {@code count} images d'un bit par pixel, chacune ecrite {@code copies}
+     * fois de suite.
+     */
+    private static byte[] planes(byte[] image, int count, int copies) {
+        int size = image.length / 8;
+        byte[] out = new byte[count * copies * size];
+        for (int i = 0; i < image.length; i++) {
+            for (int plane = 0; plane < count; plane++) {
+                int bit = (image[i] >> plane & 1) << 7 - (i & 7);
+                for (int copy = 0; copy < copies; copy++) {
+                    out[(plane * copies + copy) * size + (i >> 3)] |= (byte) bit;
+                }
+            }
+        }
+        return out;
     }
 
     private static void comparer(String quoi, byte[] attendu, byte[] obtenu) {

@@ -13,11 +13,11 @@ import java.util.Arrays;
 import java.util.Properties;
 
 /**
- * Les {@code incbin} du moteur, relus dans l'exécutable {@code TKG} de la disquette du joueur.
+ * Les tables que le jeu portait dans son executable (tables du rendu, polices, bordure, images du
+ * menu, module de fin), relues dans celui de la disquette du joueur.
  *
- * <p>L'assembleur les avait incorporés au binaire : tables du rasterizer, polices, bordure, images
- * du menu, module de fin. Aucun n'est livré en fichier séparé, et aucun n'est versionné ici : le
- * dépôt ne note que leur place dans l'exécutable dépacké ({@code data/ab3d2/full/tkg-exe.properties}).
+ * <p>Aucune n'est livree en fichier separe ni versionnee ici : le depot ne note que leur place,
+ * dans {@code data/ab3d2/full/tkg-exe.properties}.
  */
 public final class ProgramTables {
 
@@ -38,12 +38,12 @@ public final class ProgramTables {
         return read(volume, "TKG", LAYOUT);
     }
 
-    /** Celles de l'intro, qui est un programme à part ({@code intro.exe}). */
+    /** Celles de l'intro, qui est un programme a part ({@code intro.exe}). */
     public static ProgramTables readIntro(Path volume) throws IOException {
         return read(volume, "intro.exe", INTRO_LAYOUT);
     }
 
-    /** Dépacke un exécutable du volume et vérifie que c'est l'édition décrite. */
+    /** Depaquete un executable du volume et verifie que c'est l'edition decrite. */
     private static ProgramTables read(Path volume, String name, String resource) throws IOException {
         Properties layout = new Properties();
         try (InputStream in = ProgramTables.class.getResourceAsStream(resource)) {
@@ -66,7 +66,7 @@ public final class ProgramTables {
         return new ProgramTables(layout, program);
     }
 
-    /** Le contenu d'un incbin (chemin des sources), ou {@code null} s'il n'est pas dans l'exécutable. */
+    /** Une table, par son nom, ou {@code null} si l'executable ne l'a pas. */
     public byte[] get(String path) {
         if (path.equals(GLYPH_SPACING)) {
             return glyphSpacing(get("includes/scrollfont"));
@@ -82,17 +82,14 @@ public final class ProgramTables {
             return Arrays.copyOfRange(program, at, at + length);
         }
         byte[] data = SbPack.unpack(Arrays.copyOfRange(program, at,
-                at + 12 + s32(program, at + 8)));   // en-tete =SB= : magie, taille, taille packee
+                at + 12 + s32(program, at + 8)));   // sa taille est au bout de l'en-tete
         if (data.length != length) {
             throw new IllegalStateException(path + " : " + data.length + " octets au lieu de " + length);
         }
         return data;
     }
 
-    /**
-     * draw_CalculateGlyphSpacing (c/draw.c, GEN_GLYPH_DATA) : chasse et marge gauche de chaque
-     * caractère, déduites de la police 8x8. Rebuilt en figeait le résultat dans un incbin.
-     */
+    /** L'avance et la marge gauche de chaque caractere, deduites du dessin de la police. */
     private static byte[] glyphSpacing(byte[] font) {
         byte[] spacing = new byte[256];
         for (int i = 0; i < 256; ++i) {

@@ -3,25 +3,22 @@ package ab3d2.full.level;
 import java.util.List;
 
 /**
- * Un niveau, tel que le jeu le lit — mais en objets.
+ * Un niveau, en objets.
  *
- * <p>Toutes les coordonnées sont celles du jeu d'origine : des mots signés, X et Z dans le plan,
- * Y vers le BAS (une valeur plus grande est plus basse). On ne les convertit pas : convertir ici
- * obligerait à reconvertir partout ailleurs, et c'est la simulation qui décide de son repère.
+ * <p>X et Z sont dans le plan ; les hauteurs croissent vers le BAS.
  *
- * @param letter       la lettre du niveau, {@code a} à {@code p}
- * @param messages     les dix textes du niveau, affichés au ramassage ou à la mort
- * @param start1       départ du joueur 1
- * @param start2       départ du joueur 2
- * @param points       sommets du décor, partagés par les arêtes et les secteurs
+ * @param letter        la lettre du niveau, {@code a} a {@code p}
+ * @param messages      les dix textes du niveau, affiches au ramassage ou a la mort
+ * @param points        sommets du decor, partages par les aretes et les secteurs
  * @param controlPoints maillage de navigation des monstres
- * @param routes       table de routage entre points de contrôle (voir {@link #nextControlPoint})
- * @param entities     monstres et objets posés dans le niveau
- * @param objectPoints combien de points la table des positions d'objets porte, et donc combien
- *                     d'entités la rotation de vue fait tourner. L'en-tête du fichier en donne
- *                     le compte MOINS UN, parce que la boucle qui le consomme compte à la
- *                     façon du processeur, jusqu'à moins un ; on lui rend l'unité ici. Il vaut
- *                     exactement le nombre d'entités non auxiliaires, dans les seize niveaux
+ * @param walkRoutes    chemins entre points de controle, a pied (voir {@link #nextControlPoint})
+ * @param flyRoutes     les memes, en volant
+ * @param entities      monstres et objets poses dans le niveau
+ * @param objectPoints  combien d'entites ont un point a elles : toutes sauf les auxiliaires
+ * @param playerEntity  le rang de l'entite du joueur
+ * @param playerShotEntity le rang du premier emplacement de tir du joueur
+ * @param alienShotEntity  celui du premier emplacement de tir des monstres
+ * @param missHeight    la hauteur que porte l'entite qui suit la derniere
  */
 public record Level(
         char letter,
@@ -49,44 +46,35 @@ public record Level(
         int missHeight) {
 
     /**
-     * Le rang de l'entite qui porte l'ARME EN MAIN du premier joueur.
-     *
-     * <p>Le jeu ne la nomme pas : il la reconnait a ce qu'elle se tient cent trente octets
-     * apres l'objet du joueur dans la table — deux enregistrements, plus les deux octets que la
-     * routine a deja consommes. C'est de l'arithmetique de pointeurs, et c'est tout ce qui la
-     * distingue d'un objet du decor.
-     *
-     * <p>Elle sert a un seul endroit : un modele a profondeur NULLE est normalement derriere
-     * l'oeil et n'est pas dessine. Celui-la l'est, a la profondeur un.
+     * Le rang de l'entite qui porte l'arme en main : deux apres celle du joueur, c'est tout ce qui
+     * la distingue. Un modele a profondeur nulle est derriere l'oeil et ne se dessine pas ;
+     * celle-la, si.
      */
     public int weaponEntity() {
         return playerEntity + 2;
     }
 
-    /** Position de départ d'un joueur. */
+    /** Position de depart d'un joueur. */
     public record Start(int x, int z, int zone) { }
 
-    /** Un sommet du décor. */
+    /** Un sommet du decor. */
     public record Point(int x, int z) { }
 
     /** Un point du maillage de navigation. */
     public record ControlPoint(int x, int z, int y, int extra) { }
 
-    /** Ce qu'une entité est : un monstre, ou un objet posé. */
+    /** Ce qu'une entite est : un monstre, ou un objet pose. */
     public enum Kind {
         /** Monstre. */
         ALIEN,
-        /** Objet : ramassable, décor animé, interrupteur. */
+        /** Objet : ramassable, decor anime, interrupteur. */
         OBJECT,
         /**
-         * Auxiliaire : une entité qui n'a pas de place à elle.
-         *
-         * <p>Elle se dessine au point de l'entité SUIVANTE, décalée de ce que portent ses deux
-         * champs d'écart — c'est ainsi que le jeu accroche une chose à une autre. Et c'est
-         * pourquoi la rotation de vue l'ignore : elle ne possède aucun point à tourner.
+         * Auxiliaire : une chose accrochee a une autre. Elle se dessine au point de l'entite
+         * SUIVANTE, decalee de ses deux champs d'ecart, et n'a pas de point a elle.
          */
         AUX,
-        /** Projectile, joueur — pas de définition dans les tables. */
+        /** Projectile, joueur — pas de definition dans les tables. */
         OTHER;
 
         /** Le type d'entite correspondant au code brut du fichier. */
@@ -101,37 +89,30 @@ public record Level(
     }
 
     /**
-     * Une entité posée dans le niveau.
+     * Une entite posee dans le niveau.
      *
      * @param kind       monstre, objet, ou autre
-     * @param def        index dans la table de définitions correspondant au {@code kind}
-     * @param x          position, reprise de la table des points d'objets
-     * @param z          position
-     * @param zone       secteur de départ ; négatif = retirée du niveau
-     * @param upperZone  l'étage, tel OCTET que le fichier le porte, et non un oui ou non : le
- *                   jeu le compare par OU EXCLUSIF à l'octet de l'étage en cours, lui-même
- *                   zéro ou deux cent cinquante-cinq. Une entité portant toute autre valeur
- *                   n'est donc d'AUCUN des deux étages — et il y en a une, dans le niveau n
-     * @param brightness luminosité propre, ajoutée à celle de la distance
-     * @param unlocks    bits des portes et ascenseurs que cette entité VERROUILLE tant qu'elle
-     *                   est présente — autrement dit les clés qu'elle porte
-     * @param message    index du texte du niveau à afficher, ou -1
+     * @param def        index dans la table de definitions correspondant au {@code kind}
+     * @param x          position dans le plan
+     * @param z          position dans le plan
+     * @param zone       secteur de depart ; negatif : retiree du niveau
+     * @param upperZone  l'etage, 0 en bas et 255 en haut. Une entite du niveau n porte une autre valeur
+     *                   et n'est donc d'aucun des deux
+     * @param brightness luminosite propre, ajoutee a celle de la distance
+     * @param unlocks    les portes et ascenseurs que cette entite VERROUILLE tant qu'elle est la, un
+     *                   bit chacun : les portes en moitie haute, les ascenseurs en basse
+     * @param message    index du texte du niveau a afficher, ou -1
      * @param angle      orientation de depart
-     * @param hitPoints  points de vie de depart — n'a de sens que pour un monstre
-     * @param team       equipe du monstre, negatif s'il n'en a pas : deux monstres d'equipes
-     *                   differentes se tirent dessus
+     * @param hitPoints  points de vie de depart, pour un monstre
+     * @param team       equipe du monstre, negative s'il n'en a pas
      * @param mode       conduite de depart
      * @param controlPoint       point du maillage ou le monstre se trouve
      * @param targetControlPoint celui vers lequel il se dirige
      * @param height     hauteur de dessin et de collision
-     * @param animStart  le pas d'animation ou la chose COMMENCE ({@code EntT_Timer1_w}) : le
-     *                   fichier le porte, et c'est lui qui desynchronise les lampes entre
-     *                   elles. Deux lampes identiques posees cote a cote ne clignotent pas
-     *                   ensemble parce que l'editeur leur a donne un depart different
-     * @param point      rang de l'entité dans la table des points d'objets — celui que la
-     *                   rotation de vue indexe. Pour une entité ordinaire c'est son rang parmi
-     *                   les entités non auxiliaires ; une auxiliaire porte le rang de celle qui
-     *                   la SUIT, dont elle emprunte la position
+     * @param animStart  le pas d'animation de depart : deux lampes voisines en ont de differents, pour
+     *                   ne pas clignoter ensemble
+     * @param point      son rang parmi les entites qui ont un point ; une auxiliaire porte celui de
+     *                   l'entite qui la suit
      */
     public record Entity(
             Kind kind,
@@ -153,25 +134,23 @@ public record Level(
             int animStart,
             int point) {
 
-        /** Vrai si l'entité tient la clé d'au moins une porte ou un ascenseur. */
+        /** Vrai si l'entite tient la cle d'au moins une porte ou un ascenseur. */
         public boolean holdsKey() {
             return unlocks != 0;
         }
     }
 
     /**
-     * Une arête : un segment du plan, qui sépare deux secteurs ou ferme le décor.
+     * Une arete : un segment du plan, qui separe deux secteurs ou ferme le decor.
      *
      * @param x        origine
      * @param z        origine
      * @param dx       vecteur, de l'origine vers l'autre bout
      * @param dz       vecteur
-     * @param joinZone secteur de l'autre côté, ou -1 si l'arête est un mur plein
-     * @param divider  diviseur du test de côté, précalculé par l'éditeur
-     * @param normalX  normale de l'arete, precalculee par l'editeur : la collision s'en sert
-     *                 pour ECARTER le point teste du mur, de la largeur de ce qui bouge. Elle
-     *                 decale la normale a gauche d'autant de bits que l'objet est large, ce qui
-     *                 fait de ces deux octets une unite de largeur plutot qu'une distance
+     * @param joinZone secteur de l'autre cote, ou -1 si l'arete est un mur plein
+     * @param divider  diviseur du test de cote, precalcule par l'editeur
+     * @param normalX  normale, precalculee par l'editeur : la collision s'en sert pour ecarter le point
+     *                 teste du mur, de la largeur de ce qui bouge
      * @param normalZ  l'autre composante de la normale
      */
     public record Edge(int x, int z, int dx, int dz, int joinZone, int divider,
@@ -186,15 +165,13 @@ public record Level(
     /**
      * Un secteur.
      *
-     * <p>Les hauteurs sont en Y vers le BAS : le sol a une valeur plus grande que le plafond.
-     * Un secteur peut avoir un second étage ({@code upperFloor} / {@code upperCeiling}), ce
-     * qui permet au jeu de superposer deux pièces au même endroit du plan.
+     * <p>Il peut avoir un second etage : deux pieces au meme endroit du plan.
      *
-     * <p>{@code brightness} est signé : une valeur négative est une luminosité fixe, une valeur
-     * positive dont l'octet fort n'est pas nul désigne une lumière ANIMÉE dans la table du jeu.
+     * <p>{@code brightness} est signe : negatif, c'est une luminosite fixe ; positif, son octet
+     * fort, s'il n'est pas nul, designe une lumiere animee.
      *
-     * @param edgeList liste brute des arêtes, avec ses marqueurs : -1 ferme le premier groupe
-     *                 (le contour, qui sert au rendu du sol et du plafond), -2 termine la liste
+     * @param edgeList les aretes : le contour, qui sert au dessin du sol et du plafond, puis -1, puis
+     *                 celles qui ne servent qu'a la collision, puis -2
      */
     public record Zone(
             int id,
@@ -225,40 +202,26 @@ public record Level(
             Graphics upper) {
 
         /**
-         * Les luminosites de points telles que le jeu les utilise, et non telles que le fichier
-         * les range.
+         * Les luminosites de points mises a l'echelle du rendu : multipliees par 31, divisees par
+         * 20 vers zero comme en 1996 (exe $402876), les negatives encore baissees de 600, puis le
+         * tout releve de 300. Les monstres s'en servent aussi, pour juger si une piece est assez
+         * sombre pour s'y cacher.
          *
-         * <p>Le fichier n'y met qu'un octet, que le chargement etire sur l'echelle du rendu :
-         * il le multiplie par 31 et le divise par 20 (exe $402876, le quotient tronque vers zero,
-         * comme en 1996 ; Rebuilt multipliait par 397 et ramenait de huit bits), ecarte les
-         * valeurs negatives de six cents, puis decale le tout de trois cents. C'est ce resultat
-         * que lisent aussi bien le
-         * rendu que les monstres, qui jugent a sa moyenne si une piece est assez sombre pour
-         * s'y cacher.
-         *
-         * <p>L'octet FORT du mot brut, lui, designe une lumiere ANIMEE et n'est pas resolu ici :
-         * cette valeur est la base sur laquelle l'animation vient jouer.
+         * <p>L'octet fort de la valeur brute designe une lumiere animee, qui vient jouer
+         * par-dessus.
          */
         public List<Integer> litPointBrights() {
             List<Integer> out = new java.util.ArrayList<>(pointBrights.size());
             for (int raw : pointBrights) {
-                int v = (byte) raw;
-                v = (v * 31) / 20;                     // muls #31,d2 ; divs #20,d2
-                if (v < 0) {
-                    v -= 600;
-                }
-                out.add(v + 300);
+                int v = (byte) raw * 31 / 20;
+                out.add(v < 0 ? v - 300 : v + 300);
             }
             return List.copyOf(out);
         }
 
         /**
-         * Les points de bord effectifs : la liste s'arrete a sa premiere valeur negative.
-         *
-         * <p>ATTENTION, elle peut DEBORDER de son emplacement. Le jeu lui reserve dix mots par
-         * secteur mais ne verifie rien : une liste plus longue continue dans le secteur suivant,
-         * et l'indice de luminosite suit. C'est un debordement d'origine, pas un defaut de
-         * lecture, et il faut le reproduire.
+         * Les points de bord : la liste s'arrete a sa premiere valeur negative, et n'en porte
+         * jamais plus de dix ici, meme quand celle du fichier deborde chez le secteur suivant.
          */
         public List<Integer> border() {
             List<Integer> out = new java.util.ArrayList<>();
@@ -276,17 +239,17 @@ public record Level(
             return upper != null;
         }
 
-        /** Vrai si le secteur a un second étage. */
+        /** Vrai si le secteur a un second etage. */
         public boolean hasUpperFloor() {
             return upperFloor != floor || upperCeiling != ceiling;
         }
 
-        /** Vrai si le secteur téléporte ailleurs. */
+        /** Vrai si le secteur teleporte ailleurs. */
         public boolean teleports() {
             return teleportZone >= 0;
         }
 
-        /** Les arêtes du CONTOUR : le premier groupe, celui qui ferme le secteur. */
+        /** Les aretes du contour. */
         public List<Integer> outline() {
             List<Integer> out = new java.util.ArrayList<>();
             for (int e : edgeList) {
@@ -300,16 +263,13 @@ public record Level(
     }
 
     /**
-     * Un secteur potentiellement visible depuis un autre, et par quelle ouverture.
-     *
-     * <p>C'est la base de la ligne de vue, donc de la detection du joueur par les monstres : un
-     * monstre ne regarde que les secteurs de cette liste.
+     * Un secteur potentiellement visible depuis un autre, et par quelle ouverture. Un monstre ne
+     * regarde que les secteurs de cette liste.
      *
      * @param clip le groupe de points qui retrecit le champ en passant par cette ouverture, ou
      *             {@code null} si la vue est degagee
-     * @param orderMask l'etat de depart du tri des secteurs : trois bits par arete du secteur,
-     *                  disant ce que l'editeur a deja tranche sur l'ordre de dessin. Le fichier
-     *                  le range en deux mots que le jeu lit d'un seul tenant
+     * @param orderMask ce que l'editeur a deja tranche sur l'ordre de dessin : trois bits par arete du
+     *                  secteur
      */
     public record Visible(int zone, Clip clip, int orderMask) {
 
@@ -320,36 +280,22 @@ public record Level(
     }
 
     /**
-     * Un groupe de points qui resserre le champ de vision au passage d'une ouverture.
+     * Un groupe de points qui resserre le champ de vision au passage d'une ouverture. Le rendu tire
+     * de chacun une abscisse a l'ecran et ne garde, de chaque cote, que la plus contraignante. Un
+     * cote peut etre vide.
      *
-     * <p>Le fichier de niveau ne porte pas ces groupes : il marque seulement, d'un mot positif,
-     * les ouvertures qui en ont un. C'est le CHARGEUR qui les distribue, en parcourant la table
-     * des decoupes du debut a la fin et en donnant a chaque ouverture marquee le groupe suivant,
-     * dans l'ordre des secteurs. Un groupe tient donc son identite de son rang, et {@code
-     * wordIndex} est la position en mots a laquelle le jeu le retrouvait.
-     *
-     * <p>Les deux cotes sont independants : l'un comme l'autre peut etre vide. Chaque valeur est
-     * l'indice d'un sommet du decor ; le rendu en tire une abscisse a l'ecran et ne garde que la
-     * plus contraignante.
-     *
-     * @param left  les points qui bornent la vue a gauche
-     * @param right les points qui la bornent a droite
+     * @param wordIndex son identite : son rang dans la table du fichier
+     * @param left      les sommets du decor qui bornent la vue a gauche
+     * @param right     ceux qui la bornent a droite
      */
     public record Clip(int wordIndex, List<Integer> left, List<Integer> right) { }
 
     /**
-     * Les deux sommets voisins d'un sommet du decor, le long de la paroi.
+     * Les deux voisins d'un sommet du decor, le long de la paroi.
      *
-     * <p>Elle ne sert qu'a une chose, mais elle y est indispensable : savoir, quand un sommet
-     * borne la vue, DE QUEL COTE la paroi continue. Un sommet qui borne a gauche ne vaut que si
-     * le decor se poursuit vers la gauche derriere lui ; sinon on regarde le vide, et resserrer
-     * la vue la ferait mentir. Le rendu compare donc l'abscisse a l'ecran du sommet et celle de
-     * son voisin, et ne garde la borne que si elle va dans le bon sens.
-     *
-     * <p>La table vit dans le MEME fichier que les decoupes, a la suite : elle commence la ou le
-     * chargeur a fini de distribuer les groupes. Elle compte quinze entrees de moins que le
-     * niveau n'a de sommets — les derniers n'ont pas de voisins ecrits, et aucune decoupe ne les
-     * cite, ce qui a ete verifie sur les seize niveaux.
+     * <p>Un sommet ne borne la vue que si la paroi continue du bon cote derriere lui : le rendu
+     * compare son abscisse a l'ecran a celle de son voisin. Les quinze derniers sommets d'un niveau
+     * n'ont pas de voisins, et aucune decoupe ne les cite.
      *
      * @param right le voisin a regarder quand le sommet borne la vue a DROITE
      * @param left  le voisin a regarder quand il la borne a GAUCHE
@@ -357,19 +303,10 @@ public record Level(
     public record Link(int right, int left) { }
 
     /**
-     * L'habillage d'un etage de secteur : la suite de commandes que le rendu execute.
+     * L'habillage d'un etage de secteur : la suite de commandes que le rendu execute. Leur ordre
+     * compte : le sol avant les objets, l'eau entre les deux.
      *
-     * <p>Le fichier graphe ne decrit pas des surfaces, il ecrit un <b>programme</b>. Chaque
-     * commande commence par un mot dont l'octet bas est le code ; le reste de l'enregistrement
-     * depend de ce code, et un octet bas dont le bit 7 est mis arrete le programme. Le rendu ne
-     * fait que derouler cette suite, ce qui veut dire que l'ORDRE est significatif : le sol
-     * avant les objets, l'eau entre les deux.
-     *
-     * <p>Un secteur en a jusqu'a deux, un par etage. L'etage superieur est absent plus souvent
-     * qu'autrement, et le fichier le dit par un offset nul.
-     *
-     * @param offset ou l'habillage commence dans le fichier graphe — le jeu n'y accede que par
-     *               la table des secteurs, mais c'est l'identite que la commande porte
+     * @param offset son identite : sa position dans le fichier
      */
     public record Graphics(int zone, int offset, List<Paint> program) { }
 
@@ -377,22 +314,21 @@ public record Level(
     public sealed interface Paint
             permits Wall, Flat, Objects, Sky, Unknown {
 
-        /** Le mot de tete, dont l'octet bas porte le code et l'octet haut des indicateurs. */
+        /** La tete de la commande : son code dans l'octet bas, des indicateurs dans l'octet haut. */
         int tag();
     }
 
     /**
-     * Un pan de mur.
+     * Un pan de mur, entre deux points du decor.
      *
-     * <p>Les deux points sont ceux du decor ; {@code leftSlot} et {@code rightSlot} disent
-     * lequel des points lumineux du secteur eclaire chaque bout. La texture se plaque avec
-     * {@code fromTile} pour abscisse de depart et {@code textureY} pour ordonnee, les masques
-     * donnant ses dimensions — ce sont des masques et non des tailles parce que le rendu
-     * boucle par ET binaire, ce qui impose des puissances de deux.
-     *
-     * @param top    haut du pan, en virgule fixe, Y vers le BAS
-     * @param bottom bas du pan ; le rendu abandonne si {@code top >= bottom}, le mur tournant
-     *               alors le dos a la camera
+     * @param offset     son identite : sa position dans le fichier. C'est par elle que les portes et les
+     *                   interrupteurs designent un mur
+     * @param leftSlot   le point lumineux du secteur qui eclaire le bout gauche
+     * @param rightSlot  celui du bout droit
+     * @param heightMask la hauteur de la texture moins un, une puissance de deux
+     * @param widthMask  sa largeur moins un, de meme
+     * @param top        haut du pan
+     * @param bottom     bas du pan ; s'il n'est pas sous le haut, le mur ne se dessine pas
      */
     public record Wall(
             int tag,
@@ -414,26 +350,15 @@ public record Level(
             int brightOffset,
             int otherZone) implements Paint {
 
-        /** Taille de l'enregistrement, mot de tete non compris. */
+        /** La taille d'un pan dans le fichier, sans sa tete. */
         public static final int SIZE = 28;
 
-        /**
-         * Vrai si ce mur figure sur la carte automatique.
-         *
-         * <p>Le moteur lit l'octet haut du mot de tete comme un octet SIGNE et abandonne s'il
-         * est negatif : c'est ainsi que l'editeur marque les murs a ne pas tracer.
-         */
+        /** Vrai si ce mur figure sur la carte automatique. */
         public boolean onMap() {
             return (tag & 0x8000) == 0;
         }
 
-        /**
-         * L'emplacement de ce mur sur la carte automatique, dans les quatre bits bas de
-         * l'octet haut — sans valeur si {@link #onMap()} est faux.
-         *
-         * <p>Ce n'est pas par la que les portes et les interrupteurs designent un mur : ceux-la
-         * en gardent l'offset dans le fichier graphe, celui que rend {@link #offset()}.
-         */
+        /** L'emplacement de ce mur sur la carte automatique, si {@link #onMap()}. */
         public int mapSlot() {
             return (tag >>> 8) & 0x0F;
         }
@@ -443,12 +368,7 @@ public record Level(
             return (tag & 0x1000) != 0;
         }
 
-        /**
-         * L'abscisse de depart de la texture, en pixels.
-         *
-         * <p>Le fichier compte en <b>seizaines</b> et le rendu decale de quatre bits ; le
-         * decalage se fait sur un mot, donc il reboucle, et c'est voulu.
-         */
+        /** L'abscisse de depart de la texture, en pixels ; elle reboucle sur seize bits. */
         public int textureX() {
             return (short) (fromTile << 4);
         }
@@ -467,11 +387,10 @@ public record Level(
     /**
      * Une surface horizontale : sol, plafond ou plan d'eau.
      *
-     * <p>Son contour est une ligne brisee de points du decor, et le fichier la REFERME : le
-     * dernier point repete le premier, parce que le rendu avance par couples successifs.
-     *
-     * @param offset son emplacement dans le fichier graphe, qui l'identifie sans ambiguite
-     * @param y hauteur, Y vers le BAS
+     * @param offset  son identite : sa position dans le fichier
+     * @param y       sa hauteur
+     * @param outline son contour ; le dernier point repete le premier
+     * @param tile    la position de sa tuile dans {@link FloorTexture}
      */
     public record Flat(
             int tag,
@@ -484,21 +403,14 @@ public record Level(
             int light) implements Paint {
 
         /**
-         * Les sommets distincts du contour, sans le point de fermeture.
-         *
-         * <p>Ce sont exactement les points de bord du secteur, dans le meme ordre.
+         * Les sommets du contour, sans le point de fermeture : les points de bord du secteur, dans
+         * le meme ordre.
          */
         public List<FlatPoint> corners() {
             return outline.subList(0, outline.size() - 1);
         }
 
-        /**
-         * Le numero de la tuile, de 0 a 15.
-         *
-         * <p>Le fichier ne le range pas tel quel : le mot vaut {@code banque * 256 + rang},
-         * parce que le rendu s'en sert comme d'un DEPLACEMENT dans le bloc des textures de sol,
-         * ou les tuiles sont entrelacees quatre par quatre.
-         */
+        /** Le numero de la tuile, de 0 a 15. */
         public int tileIndex() {
             return (tile >>> 8) * 4 + (tile & 0xFF);
         }
@@ -523,20 +435,10 @@ public record Level(
         }
     }
 
-    /**
-     * Un sommet du contour d'une surface horizontale.
-     *
-     * <p>Le fichier les range un par mot : les douze bits de poids faible designent le point du
-     * decor, les quatre autres le point lumineux du secteur qui l'eclaire.
-     */
+    /** Un sommet du contour : le point du decor, et le point lumineux du secteur qui l'eclaire. */
     public record FlatPoint(int point, int slot) { }
 
-    /**
-     * Le moment ou le rendu insere les objets du secteur.
-     *
-     * <p>C'est une commande sans geometrie : elle ne dit que QUAND dessiner, par rapport au plan
-     * d'eau, ce qui suffit a ranger correctement ce qui flotte et ce qui est immerge.
-     */
+    /** Le moment ou le rendu dessine les objets du secteur, par rapport au plan d'eau. */
     public record Objects(int tag, Moment moment) implements Paint {
 
         /** A quel moment de la traversee du secteur les objets viennent. */
@@ -548,7 +450,7 @@ public record Level(
             /** Sur toute la hauteur du secteur. */
             WHOLE_ROOM;
 
-            /** Le moment correspondant au mot de l'enregistrement. */
+            /** Le moment que le fichier designe par ce nombre. */
             public static Moment of(int v) {
                 if (v < 1) {
                     return BEFORE_WATER;
@@ -558,59 +460,41 @@ public record Level(
         }
     }
 
-    /** Le ciel. La commande tient dans son seul mot de tete. */
+    /** Le ciel. */
     public record Sky(int tag) implements Paint { }
 
-    /**
-     * Une commande dont le code n'est pas reconnu.
-     *
-     * <p>Le rendu d'origine ne s'en plaint pas : il passe au mot suivant. On garde donc la
-     * meme tolerance, et la trace de ce qui a ete rencontre.
-     */
+    /** Une commande dont le code n'est pas reconnu ; le rendu l'ignore. */
     public record Unknown(int tag) implements Paint { }
 
     /**
-     * Une porte ou un ascenseur — le jeu n'en fait qu'un seul format, le « liftable ».
+     * Une eau qui monte et descend entre deux bornes. Tous les niveaux en portent vingt et une,
+     * toutes inertes : la mecanique existe, aucune carte ne s'en sert.
      *
-     * <p>Ce qui les distingue n'est pas leur structure mais ce qu'ils deplacent : une porte fait
-     * descendre le plafond de son secteur, un ascenseur en fait monter le sol. Les deux
-     * deforment au passage les murs que {@code walls} designe.
-     *
-     * @param bottom    position basse de la course
-     * @param top       position haute
-     * @param openSpeed vitesse d'ouverture
-     * @param closeSpeed vitesse de fermeture
-     * @param openDuration temps passe ouvert avant de se refermer
-     * @param position  position de depart
-     * @param zone      secteur dont la porte ou l'ascenseur bouge le plafond ou le sol
-     * @param openBits  condition d'ouverture : 0 et 1 demandent la touche d'action du joueur,
-     *                  4 s'ouvre tout seul a l'approche
-     * @param closeBits condition de fermeture
-     * @param walls     les murs deformes par le mouvement
-     */
-    /**
-     * Une EAU qui monte et descend ({@code DoWaterAnims}, newanims.s:815).
-     *
-     * <p>Le niveau d'eau d'un secteur est un long qui va et vient entre deux bornes, et chaque
-     * animation en pousse autant de secteurs qu'elle en porte dans sa liste. Les
-     * enregistrements sont TOUJOURS VINGT ET UN : la routine ne cherche pas de sentinelle,
-     * elle compte.
-     *
-     * <p>Les seize niveaux du jeu les portent tous INERTES — bornes a zero, aucun secteur. La
-     * machine existe ; aucune carte ne s'en sert.
-     *
-     * @param index     son rang dans le bloc
-     * @param top       la borne basse en valeur (le HAUT de l'eau, l'axe descendant)
-     * @param bottom    la borne haute en valeur
-     * @param position  le niveau de depart
-     * @param speed     de combien il bouge par image, signe
-     * @param zones     les secteurs qui recoivent ce niveau
-     * @param graphics  pour chaque secteur, ou se trouve son enregistrement graphique
+     * @param top      le niveau le plus haut, donc la plus petite valeur
+     * @param bottom   le niveau le plus bas
+     * @param position le niveau de depart
+     * @param speed    de combien il bouge par image, signe
+     * @param zones    les secteurs qui recoivent ce niveau
+     * @param graphics pour chaque secteur, la position de sa surface d'eau dans le fichier
      */
     public record Water(int index, int top, int bottom, int position, int speed,
                         List<Integer> zones, List<Integer> graphics) {
     }
 
+    /**
+     * Une porte ou un ascenseur. Une porte deplace le plafond de son secteur, un ascenseur son sol
+     * ; les deux deforment au passage les murs que {@code walls} designe.
+     *
+     * @param bottom       position basse de la course
+     * @param top          position haute
+     * @param openDuration temps passe ouvert avant de se refermer
+     * @param position     position de depart
+     * @param zone         le secteur dont le plafond ou le sol bouge
+     * @param openBits     condition d'ouverture : 0 et 1 demandent la touche d'action, 4 s'ouvre tout seul
+     *                     a l'approche
+     * @param closeBits    condition de fermeture
+     * @param graphics     la surface qui bouge : sa position dans le fichier
+     */
     public record Liftable(
             int index,
             int bottom,
@@ -629,13 +513,6 @@ public record Level(
             int zone,
             int openBits,
             int closeBits,
-            /**
-             * Ou se trouve, dans le flux graphique, la SURFACE que ce mecanisme deplace.
-             *
-             * <p>Une porte y ecrit la hauteur de son plafond — le dessous du battant — et un
-             * ascenseur celle de son plancher. C'est un enregistrement de surface ordinaire,
-             * que le jeu reecrit a chaque image pendant le mouvement.
-             */
             int graphics,
             List<Wall> walls) {
 
@@ -648,26 +525,19 @@ public record Level(
          * Un mur deforme par le mouvement.
          *
          * @param edge       l'arete concernee
-         * @param graphics   ou se trouve son enregistrement dans le flux graphique
-         * @param textureTop base du decalage vertical de la texture, dont le jeu retranche la
-         *                   position courante a chaque image
+         * @param graphics   le pan de mur : sa position dans le fichier
+         * @param textureTop base du decalage vertical de la texture, dont le jeu retranche la position
          */
         public record Wall(int edge, int graphics, int textureTop) { }
     }
 
     /**
-     * Un interrupteur mural, que le joueur actionne en s'en approchant.
+     * Un interrupteur mural, que le joueur actionne en s'en approchant et qui change la texture de
+     * son mur. Aucun des seize niveaux n'en active un seul, mais ils ont tous huit emplacements.
      *
-     * <p>Le moteur en parcourt huit a chaque image, nombre ecrit en dur. Le <i>n</i>-ieme
-     * commande le bit {@code 4 + n} des conditions du niveau, et change la texture du mur qu'il
-     * designe.
-     *
-     * <p>Aucun des seize niveaux n'en active un seul : ils sont tous marques inutilises. Le
-     * mecanisme est du contenu mort, mais il est parcouru, donc il est ici.
-     *
-     * @param enabled faux si l'emplacement est vide, ce qui est le cas partout
+     * @param enabled faux si l'emplacement est vide
      * @param point   premier des deux points consecutifs dont l'interrupteur occupe le milieu
-     * @param wall    ou se trouve, dans le fichier graphe, le mur dont il change la texture
+     * @param wall    le pan de mur dont il change la texture : sa position dans le fichier
      */
     public record Switch(int index, boolean enabled, int point, int wall) {
 
@@ -678,27 +548,23 @@ public record Level(
     }
 
     /**
-     * Point de controle suivant sur le chemin de {@code from} vers {@code to}, ou -1 s'il n'y en
-     * a pas.
-     *
-     * <p>Il y a DEUX tables, selon que le monstre marche ou vole, et elles vivent dans leurs
-     * propres fichiers a cote du niveau. Le pas est de <b>100</b> quel que soit le nombre de
-     * points : la routine d'origine multiplie par 100 en dur, et les fichiers font donc
-     * toujours dix mille octets.
-     *
-     * <p>La valeur {@code 0x7F} signale l'absence de chemin, et le bit 7 marque les liaisons
-     * qui ne valent qu'a vue.
+     * Point de controle suivant sur le chemin de {@code from} vers {@code to}, ou -1 s'il n'y en a
+     * pas.
      */
     public int nextControlPoint(boolean flying, int from, int to) {
-        int v = (flying ? flyRoutes : walkRoutes)[from * ROUTE_STRIDE + to] & 0xFF;
-        return (v & 0x7F) == 0x7F ? -1 : v & 0x7F;
+        int next = route(flying, from, to) & 0x7F;
+        return next == 0x7F ? -1 : next;
     }
 
     /** Vrai si la liaison n'est empruntable qu'a vue. */
     public boolean routeOnlyWhenSeen(boolean flying, int from, int to) {
-        return ((flying ? flyRoutes : walkRoutes)[from * ROUTE_STRIDE + to] & 0x80) != 0;
+        return (route(flying, from, to) & 0x80) != 0;
     }
 
-    /** Le pas des tables de routage, en dur dans la routine d'origine. */
+    private int route(boolean flying, int from, int to) {
+        return (flying ? flyRoutes : walkRoutes)[from * ROUTE_STRIDE + to];
+    }
+
+    /** Une ligne des tables de chemins, quel que soit le nombre de points du niveau. */
     public static final int ROUTE_STRIDE = 100;
 }

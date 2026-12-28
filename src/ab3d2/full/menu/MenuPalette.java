@@ -1,86 +1,64 @@
 package ab3d2.full.menu;
 
 /**
- * LA PALETTE DU MENU : deux cent cinquante-six couleurs qui n'existent pas dans un fichier.
+ * La palette du menu, calculee a partir de trois petites : quatre couleurs pour le fond, huit pour
+ * le feu, huit pour le texte.
  *
- * <p>Le jeu ne stocke pas cette palette ; il la CALCULE au demarrage du menu
- * ({@code mnu_createpalette}), a partir de trois petites palettes — quatre couleurs pour le
- * fond, huit pour le feu, huit pour la police. Et le calcul dit tout de la facon dont les trois
- * couches se superposent :
- *
- * <ul>
- *   <li>si l'un des trois bits HAUTS est pose, c'est de la POLICE, et elle l'emporte sur tout
- *       le reste — le texte n'est jamais teinte par ce qu'il recouvre ;</li>
- *   <li>sinon, si l'un des bits du FEU est pose, la couleur est un MELANGE : la teinte du feu
- *       ajoutee a celle du fond, chaque composante bornee a deux cent cinquante-cinq. Une
- *       flamme ne remplace donc pas le fond, elle l'eclaire ;</li>
- *   <li>sinon, c'est le fond seul.</li>
- * </ul>
- *
- * <p>Le vert a un traitement a part dans le melange : il n'entre qu'aux TROIS QUARTS
- * ({@code (g * 3) / 4}), la ou le rouge et le bleu entrent entiers. C'est ce quart retire qui
- * fait virer les flammes a l'orange au lieu du jaune, et c'est la seule ligne du jeu qui decide
- * de la couleur du feu.
+ * <p>Le texte l'emporte sur tout ce qu'il recouvre. Une flamme, elle, est la somme de deux teintes
+ * du feu, l'une choisie par la flamme et l'autre par le fond qu'elle recouvre. La premiere n'y met
+ * que les trois quarts de son vert, et c'est ce qui la fait virer a l'orange plutot qu'au jaune.
  */
 public final class MenuPalette {
 
     /** Les couleurs, en {@code 0xRRGGBB}. */
-    private final int[] couleurs = new int[256];
+    private final int[] colours = new int[256];
 
-    /**
-     * @param fond   {@code menu/back.pal}, quatre longs
-     * @param feu    {@code menu/firepal.pal2}, huit longs
-     * @param police {@code menu/font16x16.pal2}, huit longs
-     */
-    public MenuPalette(byte[] fond, byte[] feu, byte[] police) {
-        for (int c = 0; c < 256; c++) {                    // for (WORD c = 0; c < 256; ++c)
-            if ((c & 0xE0) != 0) {                         // if (c & 0xe0) : la POLICE
-                couleurs[c] = lire(police, c >> 5);
-            } else if ((c & 0x1C) != 0) {                  // if (c & 0x1c) : le FEU, melange
-                int c1 = lire(feu, (c & 0x1C) >> 2);
-                int c2 = lire(feu, c & 3);
-                int r = Math.min(255, (c1 >>> 16) + (c2 >>> 16));
-                int g = Math.min(255, (((c1 >> 8) & 0xFF) * 3) / 4 + ((c2 >> 8) & 0xFF));
-                int b = Math.min(255, (c1 & 0xFF) + (c2 & 0xFF));
-                couleurs[c] = (r << 16) | (g << 8) | b;
-            } else {                                       // le FOND seul
-                couleurs[c] = lire(fond, c & 3);
+    /** Chaque palette tient une couleur sur quatre octets : un vide, rouge, vert, bleu. */
+    public MenuPalette(byte[] back, byte[] fire, byte[] text) {
+        for (int i = 0; i < colours.length; i++) {
+            int inText = i >> 5;
+            int inFire = i >> 2 & 7;
+            int inBack = i & 3;
+            if (inText != 0) {
+                colours[i] = rgb(text, inText);
+            } else if (inFire != 0) {
+                colours[i] = flame(rgb(fire, inFire), rgb(fire, inBack));
+            } else {
+                colours[i] = rgb(back, inBack);
             }
         }
     }
 
-    /** Un long gros-boutiste de la palette source ; hors table, le noir. */
-    private static int lire(byte[] pal, int i) {
-        int at = i * 4;
-        if (pal == null || at + 3 >= pal.length) {
-            return 0;
-        }
-        return ((pal[at] & 0xFF) << 24) | ((pal[at + 1] & 0xFF) << 16)
-                | ((pal[at + 2] & 0xFF) << 8) | (pal[at + 3] & 0xFF);
+    private static int rgb(byte[] palette, int i) {
+        return (palette[i * 4 + 1] & 0xFF) << 16 | (palette[i * 4 + 2] & 0xFF) << 8
+                | palette[i * 4 + 3] & 0xFF;
+    }
+
+    private static int flame(int flame, int under) {
+        int red = Math.min(255, (flame >> 16) + (under >> 16));
+        int green = Math.min(255, (flame >> 8 & 0xFF) * 3 / 4 + (under >> 8 & 0xFF));
+        int blue = Math.min(255, (flame & 0xFF) + (under & 0xFF));
+        return red << 16 | green << 8 | blue;
     }
 
     /** La couleur du rang {@code i}, en {@code 0xRRGGBB}. */
     public int at(int i) {
-        return couleurs[i & 0xFF];
+        return colours[i & 0xFF];
     }
 
     /**
-     * La couleur du rang {@code i}, assombrie par le fondu.
+     * La couleur du rang {@code i}, assombrie. C'est la palette qui fond, jamais l'image.
      *
-     * <p>Le jeu ne fond pas l'image, il fond la PALETTE — {@code LoadRGB32} recharge les
-     * couleurs multipliees par le facteur, ce qui coute trois multiplications par image au lieu
-     * de quatre-vingt mille. Le resultat est le meme et le prix n'a rien a voir.
-     *
-     * @param fondu de zero (noir) a 256 (couleur pleine)
+     * @param fade de zero (noir) a 256 (couleur pleine)
      */
-    public int at(int i, int fondu) {
-        if (fondu >= 256) {
-            return at(i);
+    public int at(int i, int fade) {
+        int colour = at(i);
+        if (fade >= 256) {
+            return colour;
         }
-        int c = at(i);
-        int r = ((c >>> 16) & 0xFF) * fondu >> 8;
-        int g = ((c >> 8) & 0xFF) * fondu >> 8;
-        int b = (c & 0xFF) * fondu >> 8;
-        return (r << 16) | (g << 8) | b;
+        int red = (colour >> 16) * fade >> 8;
+        int green = (colour >> 8 & 0xFF) * fade >> 8;
+        int blue = (colour & 0xFF) * fade >> 8;
+        return red << 16 | green << 8 | blue;
     }
 }

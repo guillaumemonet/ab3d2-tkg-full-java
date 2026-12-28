@@ -5,14 +5,7 @@ import java.util.Arrays;
 import java.util.List;
 
 /**
- * LES MENUS DU JEU, tels que l'assembleur les declare.
- *
- * <p>Chacun est une suite de lignes et quatre nombres. Les deux premieres lignes de la plupart
- * sont VIDES : c'est ce qui descend le premier item a l'ordonnee ou le curseur l'attend.
- *
- * <p>Les menus a deux joueurs ({@code mnu_MYMASTERMENU}, {@code mnu_MYSLAVEMENU}) ne sont pas
- * ici : le mode a deux n'est pas porte, et un menu qui mene a rien vaut moins qu'un menu
- * absent.
+ * Les menus du jeu. Ceux du mode a deux joueurs manquent, comme le mode lui-meme.
  */
 public final class Menus {
 
@@ -27,7 +20,7 @@ public final class Menus {
     /** Le rang de la ligne qui porte le nom du niveau courant. */
     public static final int MAIN_LEVEL_LINE = 4;
 
-    /** Les neuf items du menu principal, dans l'ordre de {@code game_ReadMainMenu}. */
+    /** Les neuf items du menu principal, dans l'ordre. */
     public static final int MAIN_PLAY = 0;
     public static final int MAIN_TWO_PLAYER = 1;
     public static final int MAIN_LEVEL = 2;
@@ -38,7 +31,6 @@ public final class Menus {
     public static final int MAIN_OPTIONS = 7;
     public static final int MAIN_EXIT = 8;
 
-    /** {@code mnu_MYMAINMENU}. */
     public static MenuDef main() {
         return new MenuDef(0, 0, 0, 40, SPREAD, 9, lignes(
                 "", "",
@@ -70,7 +62,6 @@ public final class Menus {
     /** L'item qui ramene au menu principal. */
     public static final int OPTION_BACK = 8;
 
-    /** {@code mnu_MYCUSTOMOPTSMENU}. */
     public static MenuDef options() {
         List<String> l = new ArrayList<>();
         l.add("");
@@ -94,14 +85,14 @@ public final class Menus {
         "  NEXT WEAPON",
     };
 
-    /** {@code mnu_MYCONTROLSONE} : douze items, le dernier menant a la page deux. */
+    /** La premiere page des touches : douze items, le dernier menant a la page deux. */
     public static MenuDef keysOne() {
         List<String> l = new ArrayList<>(Arrays.asList(KEYS_ONE));
         l.add("        MORE");
         return new MenuDef(0, 0, 0, 0, SPREAD, 12, l);
     }
 
-    /** {@code mnu_MYCONTROLSTWO} : sept items, le dernier ramenant au menu principal. */
+    /** La seconde : sept items, le dernier ramenant au menu principal. */
     public static MenuDef keysTwo() {
         List<String> l = new ArrayList<>(Arrays.asList(KEYS_TWO));
         l.add("     MAIN  MENU");
@@ -114,10 +105,8 @@ public final class Menus {
     public static final int SLOTS = 5;
 
     /**
-     * {@code mnu_MYLOADMENU} : une nouvelle partie, cinq emplacements, et renoncer.
-     *
-     * <p>Sept items pour six lignes utiles : le titre ne compte pas, mais il occupe la
-     * premiere ordonnee — c'est pourquoi le curseur part vingt pixels plus bas que le texte.
+     * Une nouvelle partie, cinq emplacements, et renoncer. Le titre n'est pas un item : le curseur
+     * part donc vingt pixels plus bas que le texte.
      */
     public static MenuDef load(List<String> emplacements) {
         List<String> l = new ArrayList<>();
@@ -128,7 +117,7 @@ public final class Menus {
         return new MenuDef(0, 40, 0, 60, SPREAD, 7, l);
     }
 
-    /** {@code mnu_MYSAVEMENU} : cinq emplacements, et renoncer. */
+    /** Cinq emplacements, et renoncer. */
     public static MenuDef save(List<String> emplacements) {
         List<String> l = new ArrayList<>();
         l.add("   SAVE  POSITION");

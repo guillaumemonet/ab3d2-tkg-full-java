@@ -1,67 +1,37 @@
 package ab3d2.full.menu;
 
 /**
- * LE MOTEUR DU MENU : un menu ouvert, un curseur qui descend, et une image par appel.
+ * Un menu ouvert, et le curseur qui s'y promene. Il avance d'une image par appel, et boucle dans
+ * les deux sens.
  *
- * <p>L'original est une boucle BLOQUANTE — {@code mnu_waitmenu} tourne sur {@code WaitTOF}
- * jusqu'a ce qu'on choisisse quelque chose. Ici c'est une machine a etats qu'on avance d'une
- * image a chaque appel. Le comportement visible est le meme ; la difference est qu'une fenetre,
- * une surface Android ou un harnais peuvent la conduire sans lui donner un fil d'execution.
- *
- * <h2>Le curseur n'est pas un indice</h2>
- *
- * <p>{@code mnu_row} n'est pas le rang de l'item choisi : c'est un compteur de SEIZE BITS qui
- * court librement, qu'on incremente en descendant et qu'on decremente en montant, et l'item est
- * son RESTE par le nombre d'items. Le jeu l'initialise a {@code items * 3000} — un multiple,
- * donc l'item zero — uniquement pour qu'il soit assez loin de zero pour que monter ne le fasse
- * pas passer sous la barre.
- *
- * <p>C'est ce qui donne au menu son enroulement dans les deux sens, sans un seul test.
- *
- * <h2>Le curseur est une lettre</h2>
- *
- * <p>Ce n'est pas un sprite : c'est un caractere de la police, qu'on imprime a la bonne ligne
- * et qu'on EFFACE en imprimant un espace a l'ancienne. Son animation est une suite d'octets
- * qu'on parcourt une image sur deux.
+ * <p>Le curseur n'est pas un sprite mais un caractere de la police : on l'efface en ecrivant un
+ * espace a son ancienne place. Il brule donc comme le reste du texte.
  */
 public final class Menu {
 
     /** Ou en est le menu. */
     public enum State {
-        /** Le texte n'est pas encore pose : trente-cinq images d'attente. */
+        /** Le texte n'est pas encore pose. */
         OPENING,
         /** On attend un choix. */
         WAITING,
         /** Un item vient d'etre choisi. */
         CHOSEN,
-        /** On a recule ({@code Esc}). */
+        /** On a recule. */
         CANCELLED
     }
 
-    /** {@code move.l #35,timer} : ce que {@code mnu_openmenu} attend avant d'ecrire. */
+    /** Les images d'attente avant d'ecrire le texte : le feu du menu precedent s'eteint. */
     private static final int OPEN_DELAY = 35;
 
-    /** Le multiple dont part {@code mnu_row}, pour qu'il ne passe jamais sous zero. */
-    private static final int ROW_BASE = 3000;
-
-    /**
-     * {@code mnu_cursanim} : les caracteres du curseur, parcourus une image sur deux.
-     *
-     * <p>Huit dessins d'une fleche qui bat, et la table se termine par un {@code 8} qui n'est
-     * pas un neuvieme dessin : c'est de combien reculer. {@code mnu_animcursor} lit l'octet
-     * SUIVANT le dessin courant ; au-dela de quarante c'est un dessin de plus, en dessous c'est
-     * un recul. Reculer de huit puis avancer de un ramene exactement au debut.
-     *
-     * <p>La table est donc sa propre boucle, sans compteur ni test de fin.
-     */
-    private static final int[] CURSOR_ANIM = {130, 129, 128, 127, 126, 125, 124, 123};
+    /** Les dessins du curseur, une fleche qui bat ; il en change une image sur deux. */
+    private static final char[] CURSOR = {130, 129, 128, 127, 126, 125, 124, 123};
 
     private final MenuFire fire;
 
     private MenuDef def;
     private State state = State.WAITING;
-    private int row;
-    private int oldRow;
+    private int item;
     private int timer;
     private int cursorStep;
     private int chosen = -1;
@@ -70,18 +40,17 @@ public final class Menu {
         this.fire = fire;
     }
 
-    /** {@code mnu_openmenu} : efface, attend, puis ecrit le texte et pose le curseur. */
+    /** Ouvre un menu, le curseur sur son premier item. */
     public void open(MenuDef d) {
-        this.def = d;
-        fire.clearText();                              // bsr mnu_cls
-        timer = OPEN_DELAY;                            // move.l #35,timer
-        row = (d.items * ROW_BASE) & 0xFFFF;           // mulu #3000,d0
-        oldRow = row;
+        def = d;
+        fire.clearText();
+        timer = OPEN_DELAY;
+        item = 0;
         state = State.OPENING;
         chosen = -1;
     }
 
-    /** Reecrit le texte sans rien changer d'autre ({@code mnu_redraw}). */
+    /** Reecrit le texte sans rien changer d'autre. */
     public void redraw() {
         if (def != null) {
             fire.print(def.text(), def.x, def.y);
@@ -89,79 +58,55 @@ public final class Menu {
     }
 
     /**
-     * Une image.
-     *
-     * <p>Les trois commandes sont des FRONTS, pas des etats : le jeu lit l'octet de la touche
-     * puis le remet a zero ({@code move.b (a0,d0.w),d1 ; clr.b (a0,d0.w)}), de sorte qu'une
-     * touche tenue ne fait descendre le curseur qu'une fois.
+     * Une image. Les commandes sont des appuis et non des etats : une touche tenue ne deplace le
+     * curseur qu'une fois.
      */
     public void frame(boolean haut, boolean bas, boolean valider, boolean annuler) {
-        fire.frame();                                  // mnu_vblint : le fond et le feu
-        animateCursor();
+        fire.frame();
+        if (fire.counter() % 2 != 0) {
+            cursorStep = (cursorStep + 1) % CURSOR.length;
+        }
 
         if (state == State.OPENING) {
-            if (--timer > 0) {
-                return;
+            timer--;
+            if (timer == 0) {
+                redraw();
+                state = State.WAITING;
+                drawCursor();
             }
-            fire.print(def.text(), def.x, def.y);      // bsr mnu_printxy
-            state = State.WAITING;
-            drawCursor();
-            return;
+        } else if (state == State.WAITING) {
+            if (annuler) {
+                state = State.CANCELLED;
+            } else if (valider) {
+                chosen = item;
+                state = State.CHOSEN;
+            } else {
+                if (haut) {
+                    move(-1);
+                } else if (bas) {
+                    move(1);
+                }
+                drawCursor();
+            }
         }
-        if (state != State.WAITING) {
-            return;
-        }
-
-        if (annuler) {                                 // RAWKEY_ESC
-            state = State.CANCELLED;
-            return;
-        }
-        if (valider) {                                 // Entree, Espace, ou la touche de tir
-            chosen = selection();
-            state = State.CHOSEN;
-            return;
-        }
-        if (haut) {
-            row = (row - 1) & 0xFFFF;
-        } else if (bas) {
-            row = (row + 1) & 0xFFFF;
-        }
-        if (row != oldRow) {
-            // On efface l'ancien curseur avant de poser le nouveau : un espace, a l'ancienne
-            // ligne (mnu_cleararrow).
-            fire.print(" ", def.curX, ligne(oldRow));
-            oldRow = row;
-        }
-        drawCursor();
     }
 
-    /**
-     * {@code mnu_docursor} : le caractere anime, sur la ligne courante.
-     *
-     * <p>{@code mnu_arrow} porte le CODE du caractere, pas son rang dans la police : c'est
-     * {@code mnu_printxy} qui retire trente-deux.
-     */
+    private void move(int by) {
+        fire.print(" ", def.curX, cursorY());
+        item = Math.floorMod(item + by, def.items);
+    }
+
     private void drawCursor() {
-        fire.print(String.valueOf((char) CURSOR_ANIM[cursorStep]), def.curX, ligne(row));
+        fire.print(String.valueOf(CURSOR[cursorStep]), def.curX, cursorY());
     }
 
-    /** {@code mnu_animcursor} : l'animation avance une image sur deux. */
-    private void animateCursor() {
-        if ((fire.counter() & 1) == 0) {
-            return;
-        }
-        cursorStep = (cursorStep + 1) % CURSOR_ANIM.length;
+    private int cursorY() {
+        return def.curY + item * def.spread;
     }
 
-    /** L'ordonnee de la ligne qu'un compteur designe. */
-    private int ligne(int compteur) {
-        int r = def.items == 0 ? 0 : Integer.remainderUnsigned(compteur, def.items);
-        return r * def.spread + def.curY;
-    }
-
-    /** {@code .cpcont} : l'item que le compteur designe. */
+    /** L'item sous le curseur. */
     public int selection() {
-        return def == null || def.items == 0 ? 0 : Integer.remainderUnsigned(row, def.items);
+        return item;
     }
 
     public State state() {

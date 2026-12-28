@@ -15,14 +15,14 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Vérifie que la lecture directe des fichiers de niveau donne le même résultat que le portage.
+ * Verifie que la lecture directe des fichiers de niveau donne le meme resultat que le portage.
  *
- * <p>Le corpus de référence est celui qu'extrait le remake, lui-même produit en lisant la
- * mémoire du portage après chargement. Si la lecture SANS mémoire plate retrouve les mêmes
- * compteurs et les mêmes valeurs, c'est que la conversion est juste — pas qu'elle est jolie.
+ * <p>Le corpus de reference est celui qu'extrait le remake, lui-meme produit en lisant la
+ * memoire du portage apres chargement. Si la lecture SANS memoire plate retrouve les memes
+ * compteurs et les memes valeurs, c'est que la conversion est juste — pas qu'elle est jolie.
  *
- * <p>La comparaison est volontairement sévère : chaque entité est confrontée champ par champ,
- * dans l'ordre. Un décalage d'un seul enregistrement ferait tout tomber.
+ * <p>La comparaison est volontairement severe : chaque entite est confrontee champ par champ,
+ * dans l'ordre. Un decalage d'un seul enregistrement ferait tout tomber.
  */
 public final class LevelCheck {
 

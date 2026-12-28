@@ -16,16 +16,14 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 /**
- * Les donnees du jeu, lues DIRECTEMENT sur les disquettes : rien n'est extrait sur le disque.
+ * Les donnees du jeu, lues sur les disquettes sans rien extraire sur le disque.
  *
- * <p>Le jeu installe se lit sur trois disquettes, montees dans l'ordre ou l'installeur 4 Mo
- * les copie : la 3 (le boot 4 Mo), la 2 (les niveaux), la 5 (les sons). Un fichier d'une
- * disquette montee plus tard remplace celui de meme chemin. Les fichiers compresses
- * {@code =SB=} sont depaquetes au montage, et, comme sous AmigaDOS, la casse des noms ne
- * compte pas : {@code includes} et {@code Includes} sont le meme dossier.
+ * <p>Le jeu tient sur trois disquettes : la 3 (le demarrage), la 2 (les niveaux), la 5 (les sons).
+ * Dans cet ordre, un fichier remplace celui de meme chemin qui le precede. Les fichiers compresses
+ * sont depaquetes au passage, et la casse des noms ne compte pas.
  *
- * <p>Le resultat est un {@link Path} en memoire, en lecture seule, que le jeu lit avec
- * {@code java.nio.file} comme un dossier ordinaire.
+ * <p>Le resultat est un dossier en memoire, en lecture seule, qui se lit avec {@code
+ * java.nio.file}.
  */
 public final class AdfVolume {
 

@@ -376,7 +376,7 @@ public final class AlienTest {
 
         boolean ok = slept && badZone == 0 && badFrame == 0 && moved > 0 && animChanges > 0
                 && seeSelf && !seeHidden && reacted > 0 && damaged
-                // le joueur planté devant eux doit finir par prendre quelque chose : un tir parti
+                // le joueur plante devant eux doit finir par prendre quelque chose : un tir parti
                 // (riposte a distance) ou des degats (morsure au corps a corps)
                 && (alienShots > 0 || hurt > 0)
                 // le rayon hitscan doit toucher : sans ca, fusil et mitrailleuse sont inoffensifs

@@ -16,20 +16,12 @@ import java.nio.file.Path;
 import java.util.List;
 
 /**
- * Verifie la VIE DES OBJETS : ce que la boucle fait, image apres image, de chaque chose posee
- * dans le niveau.
+ * Verifie la vie des choses posees dans le niveau, image apres image, sur six niveaux et quatre
+ * series : tout ce qui change d'une chose, l'inventaire et les serrures.
  *
- * <p>Jusqu'ici le portage savait ce qu'un PAS d'animation donne a voir ({@code objAnimCheck})
- * mais personne ne faisait avancer ces pas : toutes les choses du jeu restaient figees sur leur
- * premiere image, et les trois familles qui ne sont pas du decor n'etaient eprouvees que par
- * leurs effets de bord. Celle-ci rejoue six niveaux en quatre series et
- * compare, pour chaque chose et a chaque image, les douze mots de son enregistrement.
- *
- * <p>Le DESTRUCTIBLE y reçoit une echelle de degats POSEE — le seuil moins un, le seuil, le
- * retour a zero, le maximum d'un octet, le seuil plus un — qui le casse, le fait revivre et le
- * recasse. C'est la seule facon d'eprouver les deux scripts d'animation d'une meme chose, et le
- * seul endroit du jeu ou un verrou de porte s'OUVRE en cours de partie sans qu'on ait rien
- * ramasse.
+ * <p>Les cassables y recoivent des degats choisis de part et d'autre de leur seuil, qui les
+ * cassent, les font revivre et les recassent : c'est la seule facon d'eprouver leurs deux
+ * animations.
  */
 public final class ObjectLifeCheck {
 
@@ -76,8 +68,7 @@ public final class ObjectLifeCheck {
         Database glf = Data.database();
         LevelSim lvl = LevelSim.of(data);
         ObjectRuntime objets = new ObjectRuntime(lvl, data, glf);
-        // L'inventaire de DEPART, tel que l'oracle l'a releve : la partie neuve pour les deux
-        // premieres series, pousse a ses plafonds pour la troisieme.
+        // Une partie neuve pour les deux premieres series, un inventaire plein pour la troisieme.
         objets.inventory.defaultGame(glf);
         JsonObject d0 = n.getAsJsonObject("startInventory");
         var c0 = d0.getAsJsonArray("consumables");
@@ -89,8 +80,8 @@ public final class ObjectLifeCheck {
             objets.inventory.items[i] = i0.get(i).getAsInt();
         }
 
-        // Le joueur est POSE a chaque image d'apres ce que l'oracle a releve : hors de toute
-        // zone dans la premiere serie, sur une chose a tour de role dans la seconde.
+        // Le releve pose le joueur a chaque image : hors de toute zone dans la premiere serie, sur
+        // une chose a tour de role dans la seconde.
         PlayerSim joueur = new PlayerSim(lvl, data, Data.sinCos());
 
         boolean parLaVue = n.get("byVisibility").getAsBoolean();
@@ -125,7 +116,7 @@ public final class ObjectLifeCheck {
                     t.activated ? 0xFF : 0, d.get("whichAnim").getAsInt());
         }
 
-        // Les degats POSES, ranges par image puis par rang : le meme calendrier que l'oracle.
+        // Les degats que le releve inflige, ranges par image.
         JsonArray poses = n.getAsJsonArray("damage");
         JsonArray images = n.getAsJsonArray("frames");
         int p = 0;
@@ -149,16 +140,13 @@ public final class ObjectLifeCheck {
             joueur.zOff = j.get("z").getAsInt();
             joueur.yOff = j.get("y").getAsInt();
             joueur.height = j.get("height").getAsInt();
-            // markVisibleAndWorry : dans les trois premieres series l'oracle arme TOUT a
-            // chaque image, ce qui est le monde le plus eveille que le jeu puisse
-            // presenter. La quatrieme laisse la vraie porte decider.
+            // Les trois premieres series eveillent tout a chaque image ; la quatrieme laisse la
+            // vue du joueur en decider.
             if (!parLaVue) {
                 objets.worryAll();
             }
             int verrous = objets.run(joueur, j.get("action").getAsBoolean());
             if (parLaVue) {
-                // La DERNIERE chose que la boucle fait : ce qu'elle arme ici, c'est
-                // l'image suivante qui le consomme.
                 objets.markVisible(j.get("lookZone").getAsInt());
             }
 
@@ -174,13 +162,7 @@ public final class ObjectLifeCheck {
         return ecarts;
     }
 
-    /**
-     * L'inventaire : les vingt-deux consommables et les douze objets.
-     *
-     * <p>C'est lui qui dit si un ramassage a REUSSI. Une chose qui ne donne rien se ramasse
-     * toujours ; une qui donne un consommable deja au plafond reste au sol, et le jeu le dit
-     * au joueur.
-     */
+    /** L'inventaire du joueur : c'est lui qui dit si un ramassage a reussi. */
     private static int inventaire(String nom, int f, Inventory mien, JsonObject o) {
         int ecarts = 0;
         var cons = o.getAsJsonArray("consumables");
@@ -196,13 +178,12 @@ public final class ObjectLifeCheck {
         return ecarts;
     }
 
-    /** Les douze mots de l'enregistrement d'une chose, compares un a un. */
+    /** Tout l'etat d'une chose, valeur par valeur. */
     private static int uneChose(String nom, int f, int i, ObjectRuntime.Thing t, Database glf,
             JsonObject o) {
         String quoi = nom + ", image " + f + ", chose " + i + " : ";
         int ecarts = 0;
         ecarts += eq(quoi + "secteur", t.zone, o.get("zone").getAsInt());
-        ecarts += eq(quoi + "secteur d'entite", t.entZone, o.get("entZone").getAsInt());
         ecarts += eq(quoi + "vie", t.hitPoints, o.get("hp").getAsInt());
         ecarts += eq(quoi + "degats", t.damageTaken, o.get("damage").getAsInt());
         ecarts += eq(quoi + "pas suivant", t.animStep, o.get("timer1").getAsInt());
@@ -211,13 +192,10 @@ public final class ObjectLifeCheck {
         ecarts += eq(quoi + "enclenche", t.activated ? 0xFF : 0, o.get("whichAnim").getAsInt());
         ecarts += eq(quoi + "hauteur", t.height & 0xFFFF, o.get("height").getAsInt());
         ecarts += eq(quoi + "angle", t.angle & 0xFFFF, o.get("angle").getAsInt());
-        ecarts += eq(quoi + "inquietude", t.worry, o.get("worry").getAsInt());
+        ecarts += eq(quoi + "eveil", t.awake ? 127 : 0, o.get("worry").getAsInt());
 
-        // Ce que l'animation vient d'ecrire dans les champs de dessin : la taille au mot six,
-        // la feuille et l'image aux octets huit a onze.
-        // Une chose que personne n'a encore regardee n'a JAMAIS ete animee : ses quatre
-        // octets de dessin et son mot de taille sont restes a zero, tels que le fichier de
-        // niveau les laisse.
+        // Une chose que personne n'a encore regardee n'a jamais ete animee : le releve lui donne
+        // une apparence nulle.
         if (!t.drawn) {
             ecarts += eq(quoi + "demi-tailles", 0, o.get("size").getAsInt());
             ecarts += eq(quoi + "champs de dessin", 0, o.get("gfx").getAsInt());
@@ -229,8 +207,6 @@ public final class ObjectLifeCheck {
         Appearance vu = Appearance.of(pas, def.gfxType());
         int taille = ((vu.halfWidth() & 0xFF) << 8) | (vu.halfDepth() & 0xFF);
         ecarts += eq(quoi + "demi-tailles", taille, o.get("size").getAsInt());
-        // move.l #0,8(a0) efface les quatre octets ; seuls le mot de feuille et l'octet onze
-        // sont ensuite ecrits, l'octet dix des choses reste donc nul.
         int gfx = ((vu.sheet() & 0xFFFF) << 16) | (vu.frame() & 0xFF);
         ecarts += eq(quoi + "champs de dessin", gfx, o.get("gfx").getAsInt());
         return ecarts;

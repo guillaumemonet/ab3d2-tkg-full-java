@@ -25,7 +25,7 @@ import java.util.List;
  * luminosite de chaque point.
  *
  * <p>Quatre choses confrontees d'un bloc, parce qu'une seule routine les produit. Pour chaque
- * modele relevé : les deux cent cinquante-six octets de la grille, puis six valeurs par point —
+ * modele releve : les deux cent cinquante-six octets de la grille, puis six valeurs par point —
  * l'abscisse et la hauteur en mots doubles, la profondeur, la colonne et la ligne a l'ecran, et
  * la luminosite.
  *

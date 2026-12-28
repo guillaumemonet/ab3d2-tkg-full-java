@@ -28,14 +28,11 @@ import java.util.Map;
 /**
  * Ou trouver les donnees du jeu, et comment les ouvrir.
  *
- * <p>Une seule source, les disquettes du joueur. Les niveaux et la base de liaison viennent des
- * disquettes, lues directement dans les images ADF et montees en memoire
- * ({@link ab3d2.full.boot.AdfVolume}). Les tables
- * que l'assembleur incorporait dans l'executable — la table de sinus notamment — sont relues dans
- * cet executable, sur la meme disquette ({@link ab3d2.full.boot.ProgramTables}).
+ * <p>Une seule source, les disquettes du joueur, montees en memoire depuis leurs images ADF ({@link
+ * ab3d2.full.boot.AdfVolume}). Les tables que le jeu portait dans son executable sont relues dans
+ * celui-ci, sur la meme disquette ({@link ab3d2.full.boot.ProgramTables}).
  *
- * <p>La base et la table de sinus sont lues une fois : elles ne dependent d'aucun niveau et rien
- * ne les modifie.
+ * <p>Tout se lit une fois et se garde : rien ne modifie ces donnees.
  */
 public final class Data {
 
@@ -69,10 +66,10 @@ public final class Data {
     private static volatile Path media;
 
     /**
-     * La racine des donnees des disquettes : un volume en memoire, monte depuis les ADF.
+     * La racine des donnees : un volume en memoire.
      *
      * <p>Le lanceur la pose par {@link #useMedia} ; a defaut (outils, verifications), les
-     * disquettes sont cherchees et montees au premier appel ({@link ab3d2.full.boot.AdfVolume#find}).
+     * disquettes sont cherchees et montees au premier appel.
      */
     public static Path media() {
         Path m = media;
@@ -98,11 +95,8 @@ public final class Data {
     }
 
     /**
-     * Ou le jeu ECRIT : les sauvegardes et les reglages.
-     *
-     * <p>Les disquettes sont en lecture seule. Celle-ci
-     * doit etre inscriptible, et ce n'est pas la meme chose selon qu'on tourne depuis les
-     * sources, depuis une application empaquetee ou sur un telephone. D'ou le reglage.
+     * Ou le jeu ecrit ses sauvegardes et ses reglages. Le lanceur en decide : un bon dossier n'est
+     * pas le meme sur un ordinateur et sur un telephone.
      */
     public static Path saveDir() {
         return Path.of(System.getProperty("ab3d2.save", "run"));
@@ -120,10 +114,8 @@ public final class Data {
     }
 
     /**
-     * Le decoupage de la visibilite par ouverture, pour un niveau.
-     *
-     * <p>Il se deduit du niveau seul et ne change jamais, mais il coute une poignee de
-     * millisecondes a etablir : on le garde comme le niveau lui-meme.
+     * Le decoupage de la visibilite par ouverture, pour un niveau. Il se deduit du niveau seul,
+     * mais il est long a etablir.
      */
     public static EdgePvs edgePvs(char letter) {
         return EDGE_PVS.computeIfAbsent(String.valueOf(Character.toLowerCase(letter)),
@@ -143,16 +135,13 @@ public final class Data {
     }
 
     /**
-     * La table d'iterations du rendu des murs.
-     *
-     * <p>Pour chaque largeur de bande a l'ecran, elle donne de combien decaler pour obtenir le
-     * pas — c'est-a-dire la puissance de deux immediatement superieure — et combien de pas
-     * faire. Le jeu la lit d'un seul tenant : le mot de poids faible est le decalage, celui de
-     * poids fort le nombre de pas moins un.
+     * Pour chaque largeur de bande de mur a l'ecran : dans la moitie basse, le decalage qui donne
+     * le pas de texture (la puissance de deux immediatement superieure) ; dans la haute, le nombre
+     * de pas moins un.
      */
     public static synchronized int[] iterations() {
         if (iterations == null) {
-            byte[] raw = incbin("includes", "iterfile");
+            byte[] raw = programTable("includes", "iterfile");
             iterations = new int[raw.length / 4];
             for (int i = 0; i < iterations.length; i++) {
                 iterations[i] = ((raw[i * 4] & 0xFF) << 24) | ((raw[i * 4 + 1] & 0xFF) << 16)
@@ -163,15 +152,9 @@ public final class Data {
     }
 
     /**
-     * Les textures de mur d'un niveau, dans l'ordre ou le niveau y renvoie.
-     *
-     * <p>Seize emplacements, dont treize seulement portent un nom dans la base de liaison. Un
-     * emplacement sans nom reste vide : aucun mur ne devrait y renvoyer.
-     *
-     * <p>Chaque emplacement peut etre REMPLACE pour un niveau donne, par un fichier
-     * {@code wall_N.256wad} range avec le niveau. Le jeu essaie toujours de l'ouvrir et garde
-     * le fichier commun quand il n'existe pas — ce qui est le cas partout dans le jeu tel
-     * qu'il a ete publie.
+     * Les textures de mur d'un niveau, dans l'ordre ou il y renvoie ; un emplacement sans nom reste
+     * null. Un niveau peut remplacer une texture par un fichier range avec lui, ce qu'aucun ne
+     * fait.
      */
     public static synchronized List<WallTexture> walls(char letter) {
         return WALLS.computeIfAbsent(String.valueOf(Character.toLowerCase(letter)), k -> {
@@ -194,12 +177,7 @@ public final class Data {
         });
     }
 
-    /**
-     * Le bloc des textures de sol d'un niveau.
-     *
-     * <p>Comme pour les murs, un niveau peut le REMPLACER par un fichier range avec lui. Ici
-     * encore, aucun ne le fait dans le jeu tel qu'il a ete publie.
-     */
+    /** Le bloc des textures de sol d'un niveau, qu'il peut remplacer comme celles des murs. */
     public static synchronized FloorTexture floors(char letter) {
         return FLOORS.computeIfAbsent(String.valueOf(Character.toLowerCase(letter)), k -> {
             Path override = asset("ab3:levels/level_" + k.charAt(0) + "/floortile");
@@ -231,11 +209,7 @@ public final class Data {
         return shades;
     }
 
-    /**
-     * Le bloc de textures des modeles en relief, commun a tout le jeu.
-     *
-     * <p>Les murs n'en sont pas : ils ont leurs propres fichiers, un par texture.
-     */
+    /** Le bloc de textures des modeles en relief, commun a tout le jeu. */
     public static synchronized TextureMaps textureMaps() {
         if (textureMaps == null) {
             Path file = asset(database().textureFile());
@@ -252,12 +226,9 @@ public final class Data {
     }
 
     /**
-     * Ou se trouve un fichier que les donnees d'origine designent a la mode Amiga.
-     *
-     * <p>Un nom comme {@code TKG1:WALLINC/STONEWALL.256WAD} porte le volume qui le contenait —
-     * une disquette parmi cinq — et la casse n'y veut rien dire. On jette le volume, on
-     * descend l'arborescence sans regarder la casse, et on rend {@code null} si le nom est vide
-     * ou si rien ne correspond.
+     * Ou se trouve un fichier que le jeu designe a la mode Amiga, comme {@code
+     * TKG1:WALLINC/STONEWALL.256WAD}. Le nom du volume ne compte pas, la casse non plus. Rend
+     * {@code null} si le nom est vide ou si rien ne correspond.
      */
     public static Path asset(String amigaPath) {
         String rest = amigaPath.trim();
@@ -291,45 +262,29 @@ public final class Data {
     }
 
     /**
-     * Les mille sept cent quatre-vingt-douze octets de la grille d'eclairage des sprites.
-     *
-     * <p>Le fichier s'appelle {@code guff} et la source elle-meme avoue n'en rien savoir :
-     * {@code ; todo - what is this?}. C'est cent douze lignes de seize octets — sept colonnes
-     * de sept, pour seize positions du point le plus clair —, et c'est de la que sort la
-     * tache de lumiere qu'une image eclairee porte sur elle.
-     *
-     * <p>Sa taille dit son usage mieux qu'un commentaire : le pas vertical est de cent douze
-     * octets et l'indice qui le multiplie va de zero a quinze ; quinze fois cent douze, plus
-     * six fois seize, plus quinze, font mille sept cent quatre-vingt-onze. Le dernier octet du
-     * fichier, et pas un de plus.
+     * La grille d'eclairage des sprites, d'ou sort la tache de lumiere qu'une image eclairee porte
+     * sur elle : sept lignes de sept valeurs dans des lignes de seize octets, pour seize positions
+     * du point le plus clair.
      */
     public static synchronized byte[] guff() {
         if (guff == null) {
-            guff = incbin("includes", "guff");
+            guff = programTable("includes", "guff");
         }
         return guff;
     }
 
     /**
-     * La table de la dematerialisation : huit blocs de mille vingt-quatre octets de decalages.
-     *
-     * <p>Elle ne sert qu'a {@link ab3d2.full.render.Shimmer}, qui lit l'image de travers a
-     * travers elle. Huit mille cent quatre-vingt-douze octets, et pas un de plus.
+     * La table de la dematerialisation : huit blocs de 1024 decalages, un par octet ({@link
+     * ab3d2.full.render.Shimmer}).
      */
     public static synchronized byte[] shimmer() {
         if (shimmer == null) {
-            shimmer = incbin("includes", "shimmerfile");
+            shimmer = programTable("includes", "shimmerfile");
         }
         return shimmer;
     }
 
-    /**
-     * Le morceau qui salue un niveau termine.
-     *
-     * <p>Le fichier s'appelle {@code quietwelldone} et l'etiquette de l'assembleur
-     * {@code welldone} : il y en avait deux, un fort et un discret, et c'est le discret qui est
-     * reste.
-     */
+    /** Le morceau qui salue un niveau termine. */
     public static synchronized byte[] wellDone() {
         if (wellDone == null) {
             wellDone = module("quietwelldone");
@@ -338,27 +293,20 @@ public final class Data {
     }
 
     /**
-     * Le morceau qui accompagne la mort du joueur : LE MEME que {@link #wellDone()}.
-     *
-     * <p>En 1996 l'{@code incbin} de {@code gameover} est commente, son etiquette tombe donc sur
-     * {@code welldone}. Le module {@code gameover} est un ajout de Rebuilt.
+     * Le morceau de la mort du joueur : en 1996, le meme que {@link #wellDone()}. Celui de Rebuilt
+     * est un ajout.
      */
     public static byte[] gameOver() {
         return wellDone();
     }
 
     private static byte[] module(String nom) {
-        return incbin("includes", nom);
+        return programTable("includes", nom);
     }
 
-    /**
-     * Un fichier du MENU : son fond, sa police, ses credits, ses trois palettes.
-     *
-     * <p>Ces six fichiers sont des {@code incbin} comme les autres — l'assembleur les
-     * incorporait a l'executable — et ils sont donc relus dans celui-ci.
-     */
+    /** Un fichier du menu : son fond, sa police, ses credits, ses palettes. */
     public static synchronized byte[] menu(String nom) {
-        return MENU.computeIfAbsent(nom, k -> incbin("menu", k));
+        return MENU.computeIfAbsent(nom, k -> programTable("menu", k));
     }
 
     /** Le sinus qui promene les etincelles du menu : un tour en 512 pas, d'amplitude 1023. */
@@ -369,13 +317,8 @@ public final class Data {
     }
 
     /**
-     * LE TEXTE QUI OUVRE LES NIVEAUX, ou {@code null} s'il manque.
-     *
-     * <p>Seize niveaux de seize lignes de quatre-vingt-deux octets. Il ne vit pas avec le
-     * depot mais avec les disquettes : le jeu le chargeait au demarrage et le gardait, parce
-     * qu'il devait pouvoir l'afficher pendant que la disquette suivante tournait.
-     *
-     * <p>Son absence n'est pas une erreur : on passe simplement le texte.
+     * Le texte qui ouvre les niveaux, seize lignes chacun, ou {@code null} s'il manque : on s'en
+     * passe alors.
      */
     public static synchronized byte[] story() {
         if (story == null) {
@@ -395,22 +338,20 @@ public final class Data {
     private static byte[] story;
 
     /**
-     * LA POLICE DU RECIT : quatre-vingt-seize glyphes, de l'espace au tilde.
-     *
-     * <p>Seize lignes d'un mot chacune par glyphe, le dessin cale a DROITE dans le mot sur sa
-     * largeur propre. Elle ne sert qu'a ce texte-la et a l'ecran de fin.
+     * La police du recit et de l'epilogue : seize lignes de seize pixels par caractere, a partir de
+     * l'espace.
      */
     public static synchronized byte[] endFont() {
         if (endFont == null) {
-            endFont = incbin("endfont0");
+            endFont = programTable("endfont0");
         }
         return endFont;
     }
 
-    /** La largeur propre de chaque glyphe de {@link #endFont()}, indexee par caractere - 32. */
+    /** La largeur propre de chaque caractere de {@link #endFont()}. */
     public static synchronized byte[] charWidths() {
         if (charWidths == null) {
-            charWidths = incbin("charwidths0");
+            charWidths = programTable("charwidths0");
         }
         return charWidths;
     }
@@ -421,18 +362,12 @@ public final class Data {
     /** Les huit images de l'ondulation de l'eau. */
     public static synchronized WaterFrames water() {
         if (water == null) {
-            water = WaterFrames.of(incbin("waterfile"));
+            water = WaterFrames.of(programTable("waterfile"));
         }
         return water;
     }
 
-    /**
-     * L'image du ciel.
-     *
-     * <p>Elle ne vit pas avec le depot mais avec les disquettes, et son nom dit "packed"
-     * alors qu'elle ne l'est pas : six cent quarante-huit fois deux cent quarante octets, tels
-     * quels.
-     */
+    /** L'image du ciel. Son fichier dit « packed » et ne l'est pas. */
     public static synchronized Backdrop sky() {
         if (sky == null) {
             Path file = asset("ab3:includes/rawbackpacked");
@@ -449,17 +384,8 @@ public final class Data {
     }
 
     /**
-     * Une feuille de sprites, par son rang dans la base de liaison.
-     *
-     * <p>Trois fichiers du meme nom, d'extensions differentes. Le nom que la base donne n'en
-     * porte aucune : c'est le chargeur qui les ajoute, et c'est ce qu'on refait ici.
-     */
-    /**
-     * Un modele en relief, designe par son rang dans la base de liaison.
-     *
-     * <p>Plusieurs rangs peuvent nommer le MEME fichier — trois d'entre eux sont la clef de
-     * passe — et chacun garde alors sa propre lecture, comme le jeu qui charge le fichier
-     * autant de fois qu'il est nomme.
+     * Un modele en relief, par son rang dans la base de liaison. Plusieurs rangs peuvent nommer le
+     * meme fichier.
      */
     public static synchronized VectorModel model(int index) {
         return MODELS.computeIfAbsent(index, k -> {
@@ -476,6 +402,9 @@ public final class Data {
         });
     }
 
+    /**
+     * Une feuille de sprites, par son rang dans la base de liaison : trois fichiers du meme nom.
+     */
     public static synchronized SpriteSheet sheet(int index) {
         return SHEETS.computeIfAbsent(index, k -> {
             String nom = database().spriteSheets().get(k).file().trim();
@@ -493,12 +422,7 @@ public final class Data {
         });
     }
 
-    /**
-     * Les deux cent cinquante-six couleurs de l'ecran.
-     *
-     * <p>Tout le rendu travaille en rangs ; la couleur n'apparait qu'au moment de montrer
-     * l'image.
-     */
+    /** Les 256 couleurs de l'ecran. */
     public static synchronized Palette palette() {
         if (palette == null) {
             Path file = asset("EDIT/Includes/256pal");
@@ -517,34 +441,26 @@ public final class Data {
     /** La table de sinus. */
     public static synchronized SinCos sinCos() {
         if (sinCos == null) {
-            sinCos = SinCos.of(incbin("bigsine"));
+            sinCos = SinCos.of(programTable("bigsine"));
         }
         return sinCos;
     }
 
-    /**
-     * L'image de la BORDURE, huit plans de bits de trois cent vingt sur deux cent cinquante-six.
-     *
-     * <p>Son nom dit « packed » et elle ne l'est pas : l'original la passe a un depaqueteur qui,
-     * sur ce fichier, ne fait rien d'autre que la recopier. Quatre-vingt-un mille neuf cent
-     * vingt octets, soit exactement huit fois un plan.
-     */
+    /** L'image de la bordure, 320 sur 256, huit images d'un bit par pixel l'une apres l'autre. */
     public static synchronized byte[] borderPacked() {
         if (borderPacked == null) {
-            borderPacked = incbin("includes", "newborderpacked");
+            borderPacked = programTable("includes", "newborderpacked");
         }
         return borderPacked;
     }
 
     /**
-     * Les CHIFFRES du tableau de bord, en plans de bits entrelaces par dix.
-     *
-     * <p>Deux mille trois cent vingt octets : trois jeux de dix chiffres de huit sur cinq pour
-     * les cases d'armes, puis deux jeux de dix chiffres de huit sur sept pour les compteurs.
+     * Les chiffres du tableau de bord : trois jeux de dix chiffres de huit pixels sur cinq pour les
+     * cases d'armes, puis deux de huit sur sept pour les compteurs.
      */
     public static synchronized byte[] borderChars() {
         if (borderChars == null) {
-            borderChars = incbin("includes", "bordercharsraw");
+            borderChars = programTable("includes", "bordercharsraw");
         }
         return borderChars;
     }
@@ -552,32 +468,24 @@ public final class Data {
     /** La police des messages : deux cent cinquante-six glyphes de huit sur huit, un bit par pixel. */
     public static synchronized byte[] scrollFont() {
         if (scrollFont == null) {
-            scrollFont = incbin("includes", "scrollfont");
+            scrollFont = programTable("includes", "scrollfont");
         }
         return scrollFont;
     }
 
     /**
-     * L'espacement de chaque glyphe : un octet par code de caractere.
-     *
-     * <p>Le quartet HAUT donne de combien avancer apres le glyphe, le quartet BAS de combien
-     * reculer avant de le poser. C'est tout ce qui fait la police proportionnelle.
+     * L'espacement de chaque caractere de {@link #scrollFont()} : quatre bits hauts pour avancer
+     * apres lui, quatre bits bas pour reculer avant de le poser.
      */
     public static synchronized byte[] glyphSpacing() {
         if (glyphSpacing == null) {
-            glyphSpacing = incbin("includes", "glyph_spacing.bin");
+            glyphSpacing = programTable("includes", "glyph_spacing.bin");
         }
         return glyphSpacing;
     }
 
-    /**
-     * UNE TABLE QUE L'ASSEMBLEUR INCORPORAIT A L'EXECUTABLE ({@code incbin}).
-     *
-     * <p>Aucune n'est sur les disquettes en fichier separe, et aucune n'est versionnee : on les
-     * relit dans l'executable {@code TKG} du joueur ({@link ProgramTables}). Le depot ne connait
-     * que leurs positions.
-     */
-    static synchronized byte[] incbin(String... parts) {
+    /** Une table que le jeu portait dans son executable ({@link ProgramTables}). */
+    static synchronized byte[] programTable(String... parts) {
         String chemin = String.join("/", parts);
         Path volume = media();
         if (program == null || programVolume != volume) {
