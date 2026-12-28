@@ -125,7 +125,7 @@ public final class GameActivity extends Activity {
         }
         son = sortie;
         son.pause(!actif);
-        jeu = new KitGame(shell, null, () -> runOnUiThread(this::finishAndRemoveTask));
+        jeu = new KitGame(shell, null);
         ecran = new GameScreen(this, jeu, KitGame.GEOMETRY, TOUCHES);
         // Un clavier branche : ESPACE tire, F actionne, CTRL court, ECHAP recule.
         ecran.input().bind(KeyEvent.KEYCODE_SPACE, Button.FIRE)

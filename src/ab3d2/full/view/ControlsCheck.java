@@ -58,20 +58,36 @@ public final class ControlsCheck {
         frames(3);
         expect("une seule fois", shell.options().key(0) == Keys.of('Z'));
         shell.options().key(0, before);
-        strike(Keys.ESCAPE);
+        rows(Menus.KEYS_ONE);
+        strike(Keys.ENTER);                            // MORE
+        frames(PAGE);
+        rows(Menus.KEYS_TWO);
+        strike(Keys.ENTER);                            // MAIN MENU
         frames(PAGE);
 
-        menuLine(Menus.MAIN_OPTIONS);
-        boolean mouse = shell.options().on(0);
+        menuLine(Menus.MAIN_TWO_PLAYERS);
+        rows(Menus.MASTER_PLAY);
         strike(Keys.ENTER);
         frames(PAGE);
-        expect("une option bascule, une seule fois", shell.options().on(0) != mouse);
-        strike(Keys.ENTER);
+        expect("a deux, on ne joue pas encore", shell.mode() == Shell.Mode.MENU);
+        rows(Menus.MASTER_CONTROLS + 1 - Menus.MASTER_PLAY);
+        strike(Keys.ENTER);                            // le titre, puis celui du second joueur
         frames(PAGE);
-        expect("et revient", shell.options().on(0) == mouse);
-        strike(Keys.ESCAPE);
+        strike(Keys.ENTER);
         frames(PAGE);
 
+        menuLine(Menus.MAIN_SAVE);
+        frames(PAGE);
+        strike(Keys.ENTER);
+        frames(2 * PAGE);
+        menuLine(Menus.MAIN_LOAD);
+        frames(PAGE);
+        rows(1);
+        strike(Keys.ENTER);
+        frames(PAGE);
+        expect("sauver puis recharger ramene au menu", shell.mode() == Shell.Mode.MENU);
+
+        rows(Menus.MAIN_PLAY);
         strike(Keys.ENTER);
         frames(PAGE);
         for (int i = 0; i < 2000 && shell.mode() == Shell.Mode.STORY; i++) {
@@ -161,12 +177,16 @@ public final class ControlsCheck {
 
     /** Descend jusqu'a une ligne du menu principal, et la choisit. */
     private void menuLine(int line) {
-        for (int i = 0; i < line; i++) {
+        rows(line);
+        strike(Keys.ENTER);
+        frames(PAGE);
+    }
+
+    private void rows(int count) {
+        for (int i = 0; i < count; i++) {
             strike(Keys.DOWN);
             frames(2);
         }
-        strike(Keys.ENTER);
-        frames(PAGE);
     }
 
     private void strike(int key) {

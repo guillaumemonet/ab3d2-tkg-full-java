@@ -49,16 +49,16 @@ public final class MenuPalette {
     /**
      * La couleur du rang {@code i}, assombrie. C'est la palette qui fond, jamais l'image.
      *
-     * @param fade de zero (noir) a 256 (couleur pleine)
+     * @param fade de zero (noir) a 255 (couleur pleine)
      */
     public int at(int i, int fade) {
         int colour = at(i);
-        if (fade >= 256) {
+        if (fade >= 255) {
             return colour;
         }
-        int red = (colour >> 16) * fade >> 8;
-        int green = (colour >> 8 & 0xFF) * fade >> 8;
-        int blue = (colour & 0xFF) * fade >> 8;
+        int red = (colour >> 16) * fade / 255;
+        int green = (colour >> 8 & 0xFF) * fade / 255;
+        int blue = (colour & 0xFF) * fade / 255;
         return red << 16 | green << 8 | blue;
     }
 }

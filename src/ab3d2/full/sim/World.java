@@ -41,8 +41,6 @@ public final class World {
         /** La souris : tourner, en unites de la table de sinus, et lever les yeux, en lignes. */
         public int turn;
         public int look;
-        /** La souris vise : l'option NO AUTO AIM prend effet. */
-        public boolean noAutoAim;
         /** Pour {@link FreeAim} seulement : la pente du regard, en centiemes. */
         public int aim;
 
@@ -63,7 +61,6 @@ public final class World {
             action = in.action;
             turn = in.turn;
             look = in.look;
-            noAutoAim = in.noAutoAim;
             aim = in.aim;
         }
     }
@@ -235,7 +232,6 @@ public final class World {
 
     private void shoot(Input in) {
         shots.tempFrames = 1;
-        gunfire.noAutoAim = in.noAutoAim;
         if (gunfire instanceof FreeAim free) {
             free.slope = in.aim / 100f;
         }

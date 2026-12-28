@@ -16,9 +16,7 @@ public final class Menu {
         /** On attend un choix. */
         WAITING,
         /** Un item vient d'etre choisi. */
-        CHOSEN,
-        /** On a recule. */
-        CANCELLED
+        CHOSEN
     }
 
     /** Les images d'attente avant d'ecrire le texte : le feu du menu precedent s'eteint. */
@@ -31,7 +29,12 @@ public final class Menu {
     private static final char[] BUTTON = {236, 236, 236, 236, 237, 237, 237, 237, 238, 238, 238, 238,
         239, 239, 239, 239, 238, 238, 238, 238, 237, 237, 237, 237};
 
+    /** Celui d'une touche sans effet : il tourne quatre fois, puis la fleche revient. */
+    private static final char[] WRONG = {240, 240, 241, 241, 242, 242, 243, 243};
+    private static final int WRONG_STEPS = 4 * WRONG.length;
+
     private final MenuFire fire;
+    private int wrongLeft;
     private char[] shape = CURSOR;
 
     private MenuDef def;
@@ -63,7 +66,15 @@ public final class Menu {
     /** Le curseur devient un bouton tant que le menu attend une touche a affecter. */
     public void awaitKey(boolean on) {
         shape = on ? BUTTON : CURSOR;
+        wrongLeft = 0;
         cursorStep = 0;
+    }
+
+    /** La touche frappee ne fait rien : le curseur le dit. */
+    public void wrong() {
+        shape = WRONG;
+        cursorStep = 0;
+        wrongLeft = WRONG_STEPS;
     }
 
     /** Une image pendant laquelle rien ne se choisit. */
@@ -78,6 +89,10 @@ public final class Menu {
     private void animateCursor() {
         if (fire.counter() % 2 != 0) {
             cursorStep = (cursorStep + 1) % shape.length;
+            if (wrongLeft > 0 && --wrongLeft == 0) {
+                shape = CURSOR;
+                cursorStep = 0;
+            }
         }
     }
 
@@ -92,7 +107,7 @@ public final class Menu {
      * Une image. Les commandes sont des appuis et non des etats : une touche tenue ne deplace le
      * curseur qu'une fois.
      */
-    public void frame(boolean haut, boolean bas, boolean valider, boolean annuler) {
+    public void frame(boolean haut, boolean bas, boolean valider) {
         fire.frame();
         animateCursor();
 
@@ -104,9 +119,7 @@ public final class Menu {
                 drawCursor();
             }
         } else if (state == State.WAITING) {
-            if (annuler) {
-                state = State.CANCELLED;
-            } else if (valider) {
+            if (valider) {
                 chosen = item;
                 state = State.CHOSEN;
             } else {

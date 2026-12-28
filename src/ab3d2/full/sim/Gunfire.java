@@ -37,9 +37,6 @@ public class Gunfire {
     /** Les images restantes avant le prochain tir. */
     public int timeToShoot;
 
-    /** L'option NO AUTO AIM, qui ne vaut qu'a la souris : le tir suit toujours le regard. */
-    public boolean noAutoAim;
-
     // --- la derniere cible cherchee ---
     private Aliens.Alien target;
     private int depth;
@@ -142,7 +139,7 @@ public class Gunfire {
 
     /** La vitesse verticale d'un projectile : vers la cible, ou selon le regard. */
     private int climb(PlayerSim player, Database.BulletDef b) {
-        if (target == null || noAutoAim || b.gravity() != 0) {
+        if (target == null || b.gravity() != 0) {
             return player.aimSpeed >> 8 - b.speed();
         }
         int flight = Math.max(1, depth >> b.speed());

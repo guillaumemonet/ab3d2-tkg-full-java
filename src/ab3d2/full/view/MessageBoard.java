@@ -38,9 +38,6 @@ public final class MessageBoard {
     /** Huit octets par caractere, un bit par pixel. */
     private final byte[] font;
 
-    /** Le reglage joueur : faux, la bande reste noire. */
-    boolean visible = true;
-
     /** Les caracteres affiches. */
     private final char[] shown = BLANK.toCharArray();
     private int column;
@@ -135,7 +132,7 @@ public final class MessageBoard {
             for (char c : shown) {
                 int bits = font[(c & 0xFF) * HEIGHT + row];
                 for (int mask = 0x80; mask != 0; mask >>= 1) {
-                    rgb[at++] = visible && (bits & mask) != 0 ? GREEN : 0;
+                    rgb[at++] = (bits & mask) != 0 ? GREEN : 0;
                 }
             }
         }

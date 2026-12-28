@@ -19,6 +19,9 @@ import java.nio.file.Path;
  */
 public final class MenuShot {
 
+    /** Le menu n'ecoute qu'apres les credits et leurs fondus. */
+    private static final int READY = 620;
+
     private MenuShot() {
     }
 
@@ -32,15 +35,15 @@ public final class MenuShot {
         MenuShell menu = new MenuShell(Campaign.start());
         for (int i = 0; i < images; i++) {
             // Les commandes sont des fronts : on les pose une image, on les retire la suivante.
-            boolean descendre = bas > 0 && i > 40 && (i % 4) == 0;
+            boolean descendre = bas > 0 && i > READY && (i % 4) == 0;
             if (descendre) {
                 bas--;
             }
-            boolean valider = entrees > 0 && bas == 0 && i > 60 && (i % 8) == 0;
+            boolean valider = entrees > 0 && bas == 0 && i > READY + 60 && (i % 80) == 0;
             if (valider) {
                 entrees--;
             }
-            menu.frame(false, descendre, valider, false, ab3d2.full.menu.Keys.NONE);
+            menu.frame(false, descendre, valider, ab3d2.full.menu.Keys.NONE);
         }
 
         byte[] pixels = menu.pixels();

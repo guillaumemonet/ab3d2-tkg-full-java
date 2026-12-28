@@ -114,7 +114,7 @@ public final class GameTest {
                 // Apres le compte : le bandeau remplit toujours ses lignes et le gonflerait.
                 viewer.sound(world, world.player.xOff >> 16,
                         world.player.zOff >> 16, world.player.angPos);
-                viewer.overlay(world, i * 20L);
+                viewer.overlay(world);
                 armes = Math.max(armes, viewer.armeVue ? 1 : 0);
                 if (mis == 0) {
                     noirs++;

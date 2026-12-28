@@ -160,7 +160,7 @@ public final class Shot {
         viewer.draw(world, x, z, zone, angle, hauteur);
         viewer.sound(world, x, z, angle);
         // -Pshimmer=N : l'image telle que la dematerialisation la montre.
-        viewer.overlay(world, 0, Integer.getInteger("ab3d2.shimmer", -1));
+        viewer.overlay(world, Integer.getInteger("ab3d2.shimmer", -1));
 
         System.out.printf("  [pose] xOff=%d zOff=%d yOff=%d ang=%d%n",
                 world.player.xOff, world.player.zOff, world.player.yOff,

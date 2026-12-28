@@ -28,23 +28,19 @@ public final class KitGame implements Game {
 
     private final Shell shell;
     private final Controls controls;
-    private final Runnable quitter;
     /** L'image, une ligne sur une, puis chaque ligne deux fois. */
     private final int[] lines = new int[WIDTH * Screen.HEIGHT];
     private final int[] rgb = new int[WIDTH * HEIGHT];
     private final Cadence cadence = new Cadence();
 
     private boolean neuve;
-    private boolean fini;
 
     /**
-     * @param mouse   la souris du kit, ou null s'il n'y en a pas
-     * @param quitter appele une fois, sur le fil de l'affichage, quand le menu demande a quitter
+     * @param mouse la souris du kit, ou null s'il n'y en a pas
      */
-    public KitGame(Shell shell, Mouse mouse, Runnable quitter) {
+    public KitGame(Shell shell, Mouse mouse) {
         this.shell = shell;
         this.controls = new Controls(shell.options(), mouse);
-        this.quitter = quitter;
     }
 
     public Shell shell() {
@@ -63,19 +59,11 @@ public final class KitGame implements Game {
 
     @Override
     public void step(Pad pad) {
-        if (fini) {
-            return;
-        }
-        if (shell.mode() == Shell.Mode.QUIT) {
-            fini = true;
-            quitter.run();
-            return;
-        }
         controls.pad(pad);
         // Autant d'images de jeu que de tops ecoules : aucune si l'ecran va plus vite que le jeu,
         // jusqu'a quinze apres un a-coup. Seule la derniere se dessine.
         int tops = cadence.due();
-        for (int i = 0; i < tops && shell.mode() != Shell.Mode.QUIT; i++) {
+        for (int i = 0; i < tops; i++) {
             shell.draw(i == tops - 1);
             shell.frame(i == 0 ? controls.next(wantsMouse()) : controls.repeat());
             neuve = true;

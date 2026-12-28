@@ -42,9 +42,7 @@ public final class Shell {
         /** L'intro des disquettes, avant le menu. */
         INTRO,
         /** En train de jouer. */
-        GAME,
-        /** Le joueur a demande a quitter. */
-        QUIT
+        GAME
     }
 
     private final Campaign campaign;
@@ -194,11 +192,9 @@ public final class Shell {
             return;
         }
         if (mode == Mode.MENU) {
-            menu.frame(o.up, o.down, o.ok, o.back, o.rawKey);
-            switch (menu.outcome()) {
-                case PLAY -> lancer();
-                case QUIT -> mode = Mode.QUIT;
-                default -> { }
+            menu.frame(o.up, o.down, o.ok, o.rawKey);
+            if (menu.outcome() == MenuShell.Outcome.PLAY) {
+                lancer();
             }
             return;
         }
@@ -246,9 +242,6 @@ public final class Shell {
         session = new Session(campaign, speaker);
         session.viewer().simpleWalls(simpleWalls);
         session.viewer().gouraudFlats(gouraudFlats);
-        session.viewer().showWeapon = !options().on(Options.HIDE_WEAPON);
-        session.viewer().board().visible = options().on(Options.SHOW_MESSAGES);
-        session.viewer().showFps = options().on(Options.SHOW_FPS);
         session.viewer().crosshairColour = crosshair;
         session.viewer().map(map);
         session.viewer().fullView(session.world(), fullView);

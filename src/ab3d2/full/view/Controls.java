@@ -117,7 +117,8 @@ public final class Controls {
         orders.up = tap(Keys.UP) || tap(options.key(Options.FORWARDS)) || tap(Button.UP);
         orders.down = tap(Keys.DOWN) || tap(options.key(Options.BACKWARDS)) || tap(Button.DOWN);
         orders.ok = tap(Keys.ENTER) || tap(Keys.NUM_ENTER) || tap(Keys.SPACE)
-                || tap(options.key(Options.FIRE)) || tap(Button.FIRE) || tap(Button.X);
+                || tap(options.key(Options.FIRE)) || tap(Keys.LEFT) || tap(Keys.RIGHT)
+                || tap(Keys.ESCAPE) || tap(Button.START) || tap(Button.FIRE) || tap(Button.X);
         orders.back = tap(Keys.ESCAPE) || tap(Button.START);
         orders.rawKey = lastStruck;
         boolean clicking = mouse != null && (mouse.held(Mouse.LEFT) || mouse.held(Mouse.RIGHT));
@@ -136,13 +137,13 @@ public final class Controls {
         orders.play.stepRight = (sidestep ? right : down(Options.STEP_RIGHT)) || pad.held(Button.R);
         orders.play.forward = down(Options.FORWARDS) || pad.up();
         orders.play.backward = down(Options.BACKWARDS) || pad.down();
-        orders.play.run = (down(Options.RUN) || pad.held(Button.X)) != options.on(Options.ALWAYS_RUN);
+        orders.play.run = down(Options.RUN) || pad.held(Button.X);
         orders.play.jump = down(Options.JUMP) || pad.held(Button.SELECT);
         orders.play.fire = down(Options.FIRE) || pad.fire();
         orders.play.action = down(Options.OPERATE) || pad.held(Button.FIRE2);
         orders.play.lookUp = down(Options.LOOK_UP);
         orders.play.lookDown = down(Options.LOOK_DOWN);
-        orders.play.duck = tap(options.key(Options.CROUCH));
+        orders.play.duck = tap(options.key(Options.DUCK));
         orders.play.lookAhead = tap(options.key(Options.CENTRE_VIEW));
         orders.lookBehind = down(Options.LOOK_BEHIND);
         orders.pause = heldKey(Keys.of('P'));
@@ -170,7 +171,6 @@ public final class Controls {
                 rightButton = mouseButtons();
             }
         }
-        orders.play.noAutoAim = mouseOn && options.on(Options.NO_AUTO_AIM);
         boolean nextGun = rightButton || down(Options.NEXT_WEAPON) || pad.held(Button.Y);
         orders.nextGun = nextGun && !nextGunHeld;
         nextGunHeld = nextGun;
@@ -180,12 +180,6 @@ public final class Controls {
     private boolean mouseButtons() {
         boolean left = mouse.held(Mouse.LEFT);
         boolean right = mouse.held(Mouse.RIGHT);
-        if (options.on(Options.ORIGINAL_MOUSE)) {
-            // Les boutons de 1996 : le gauche avance, le droit tire.
-            orders.play.forward |= left;
-            orders.play.fire |= right;
-            return false;
-        }
         orders.play.fire |= left;
         return right;
     }

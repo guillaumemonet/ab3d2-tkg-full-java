@@ -1,5 +1,6 @@
 package ab3d2.full.menu;
 
+import ab3d2.full.Data;
 import ab3d2.full.sim.Inventory;
 
 import fr.eloane.kit.data.Saves;
@@ -7,6 +8,7 @@ import fr.eloane.kit.data.Saves;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
+import java.nio.file.Files;
 
 /**
  * Les sauvegardes : six emplacements dans un seul fichier, au format du jeu.
@@ -35,20 +37,27 @@ public final class SaveSlots {
     private final byte[] bytes = new byte[COUNT * SIZE];
     private final ByteBuffer data = ByteBuffer.wrap(bytes);
 
-    /** Une sauvegarde illisible vaut une sauvegarde absente : on repart a vide. */
+    /**
+     * Les emplacements de la disquette, qui portent tous une partie neuve, puis ceux que le joueur a
+     * ecrits. Une sauvegarde illisible vaut une sauvegarde absente.
+     */
     public SaveSlots(Saves saves) {
         this.saves = saves;
         try {
-            byte[] saved = saves.readBytes(FILE).orElse(bytes);
-            System.arraycopy(saved, 0, bytes, 0, Math.min(saved.length, bytes.length));
+            System.arraycopy(Files.readAllBytes(Data.asset(FILE)), 0, bytes, 0, bytes.length);
+        } catch (IOException e) {
+            throw new UncheckedIOException(FILE + " illisible sur la disquette", e);
+        }
+        try {
+            byte[] saved = saves.readBytes(FILE).orElse(new byte[0]);
+            for (int at = SIZE; at + SIZE <= Math.min(saved.length, bytes.length); at += SIZE) {
+                if (saved[at + CONSUMABLES] != 0 || saved[at + CONSUMABLES + 1] != 0) {
+                    System.arraycopy(saved, at, bytes, at, SIZE);
+                }
+            }
         } catch (IOException e) {
             // rien a reprendre
         }
-    }
-
-    /** Vrai si l'emplacement porte quelque chose : une sante non nulle. */
-    public boolean used(int slot) {
-        return slot >= 0 && slot < COUNT && health(slot) != 0;
     }
 
     /** Le niveau d'un emplacement. */
@@ -56,20 +65,8 @@ public final class SaveSlots {
         return word(slot * SIZE);
     }
 
-    private int health(int slot) {
-        return word(slot * SIZE + CONSUMABLES);
-    }
-
     private int word(int at) {
         return data.getShort(at) & 0xFFFF;
-    }
-
-    /** Ce que l'emplacement affiche dans le menu. */
-    public String label(int slot) {
-        if (!used(slot)) {
-            return "      EMPTY";
-        }
-        return "   " + (char) ('A' + (level(slot) & 15)) + "   ENERGY " + health(slot);
     }
 
     /** Recopie un emplacement dans un inventaire. */

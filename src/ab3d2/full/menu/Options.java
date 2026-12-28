@@ -6,19 +6,10 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 
 /**
- * LES REGLAGES du joueur : huit bascules et dix-sept touches, dans un petit fichier binaire.
+ * LES REGLAGES du joueur : ses dix-sept touches, dans un petit fichier binaire.
  * Un fichier absent ou illisible laisse les valeurs de depart, sans un mot.
  */
 public final class Options {
-
-    /** Les huit bascules, dans l'ordre du menu. Les deux dernieres ne reglent rien. */
-    public static final int ORIGINAL_MOUSE = 0;
-    public static final int ALWAYS_RUN = 1;
-    public static final int SHOW_MESSAGES = 2;
-    public static final int NO_AUTO_AIM = 3;
-    public static final int SHOW_FPS = 4;
-    public static final int HIDE_WEAPON = 5;
-    public static final int COUNT = 8;
 
     /** Les dix-sept touches reglables, dans l'ordre des deux pages du menu. */
     public static final int TURN_LEFT = 0;
@@ -31,7 +22,7 @@ public final class Options {
     public static final int FORCE_SIDESTEP = 7;
     public static final int STEP_LEFT = 8;
     public static final int STEP_RIGHT = 9;
-    public static final int CROUCH = 10;
+    public static final int DUCK = 10;
     public static final int LOOK_BEHIND = 11;
     public static final int JUMP = 12;
     public static final int LOOK_UP = 13;
@@ -46,11 +37,12 @@ public final class Options {
         Keys.SPACE, Keys.EQUAL, Keys.MINUS, Keys.of(';'), Keys.BACKSLASH,
     };
 
-    /** En tete du fichier : le format courant, et l'ancien, ou les touches ne servaient pas. */
+    /** En tete du fichier. */
     private static final int MAGIC = 0x6B386E79;
-    private static final int MAGIC_WITHOUT_KEYS = 0x6B386E78;
 
-    private final boolean[] bascules = new boolean[COUNT];
+    /** Ou commencent les touches : huit octets inutilises suivent l'en-tete. */
+    private static final int KEYS_AT = 12;
+
     private final int[] touches = DEFAULT_KEYS.clone();
     private static final String FILE = "prefs.cfg";
 
@@ -58,20 +50,7 @@ public final class Options {
 
     public Options(Saves saves) {
         this.saves = saves;
-        bascules[SHOW_MESSAGES] = true;
         load();
-    }
-
-    public boolean on(int i) {
-        return i >= 0 && i < COUNT && bascules[i];
-    }
-
-    /** Retourne une bascule, et l'enregistre. */
-    public void toggle(int i) {
-        if (i >= 0 && i < COUNT) {
-            bascules[i] = !bascules[i];
-            save();
-        }
     }
 
     /** Le code ({@link Keys}) de la touche affectee a une action. */
@@ -89,18 +68,14 @@ public final class Options {
     private void load() {
         try {
             byte[] b = saves.readBytes(FILE).orElse(new byte[0]);
-            if (b.length < 4 + COUNT + KEYS * 4) {
+            if (b.length < KEYS_AT + KEYS * 4) {
                 return;
             }
-            int magic = lire(b, 0);
-            if (magic != MAGIC && magic != MAGIC_WITHOUT_KEYS) {
+            if (lire(b, 0) != MAGIC) {
                 return;
             }
-            for (int i = 0; i < COUNT; i++) {
-                bascules[i] = b[4 + i] != 0;
-            }
-            for (int i = 0; i < KEYS && magic == MAGIC; i++) {
-                touches[i] = lire(b, 4 + COUNT + i * 4) & (Keys.COUNT - 1);
+            for (int i = 0; i < KEYS; i++) {
+                touches[i] = lire(b, KEYS_AT + i * 4) & (Keys.COUNT - 1);
             }
         } catch (IOException e) {
             // Illisible : on garde les defauts, comme le jeu.
@@ -108,13 +83,10 @@ public final class Options {
     }
 
     private void save() {
-        byte[] b = new byte[4 + COUNT + KEYS * 4];
+        byte[] b = new byte[KEYS_AT + KEYS * 4];
         ecrire(b, 0, MAGIC);
-        for (int i = 0; i < COUNT; i++) {
-            b[4 + i] = (byte) (bascules[i] ? 1 : 0);
-        }
         for (int i = 0; i < KEYS; i++) {
-            ecrire(b, 4 + COUNT + i * 4, touches[i]);
+            ecrire(b, KEYS_AT + i * 4, touches[i]);
         }
         try {
             saves.writeBytes(FILE, b);

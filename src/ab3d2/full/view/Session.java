@@ -271,7 +271,7 @@ public final class Session {
             }
             viewer.sound(world, x, z, angle);
             if (dessiner) {
-                viewer.overlay(world, System.currentTimeMillis(), shimmer);
+                viewer.overlay(world, shimmer);
             }
         }
         if (world.finished) {

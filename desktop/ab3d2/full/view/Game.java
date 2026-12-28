@@ -76,7 +76,7 @@ public final class Game {
             System.exit(1);
             return;
         }
-        KitGame jeu = new KitGame(shell, fenetre.mouse(), fenetre::close);
+        KitGame jeu = new KitGame(shell, fenetre.mouse());
         clavier(fenetre, jeu);
         fenetre.run(new WithMouse(fenetre, jeu, new boolean[1]));
         System.exit(0);

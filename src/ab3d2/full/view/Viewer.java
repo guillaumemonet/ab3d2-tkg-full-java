@@ -76,7 +76,6 @@ public final class Viewer {
     private final Scene scene = new Scene();
     private final ObjectView objectView;
     private final Hud hud;
-    private final Text police;
     private final MessageBoard board;
     private final Display display;
     private final GameSound sound;
@@ -98,13 +97,6 @@ public final class Viewer {
 
     /** Vrai pendant l'image ou le joueur regarde derriere lui : l'arme ne se voit pas. */
     public boolean lookBehind;
-
-    /** Le reglage joueur du compteur d'images. */
-    public boolean showFps;
-
-    private int fps;
-    private int framesDrawn;
-    private long secondStart;
 
     /** Combien de bruits la simulation a demandes depuis le debut. */
     public int bruits;
@@ -160,7 +152,6 @@ public final class Viewer {
         this.order.reset();
 
         this.hud = new Hud(Data.borderPacked(), Data.borderChars());
-        this.police = new Text(Data.scrollFont(), Data.glyphSpacing());
         this.board = new MessageBoard(Data.scrollFont());
         this.display = new Display(hud, new ab3d2.full.render.Shimmer(Data.shimmer()));
         this.sound = new GameSound(Samples.load(Data.database().soundFiles(), Data::asset),
@@ -470,23 +461,19 @@ public final class Viewer {
     }
 
     /** L'image nette ; voir {@link #overlay(World, long, int)}. */
-    public void overlay(World world, long maintenant) {
-        overlay(world, maintenant, -1);
+    public void overlay(World world) {
+        overlay(world, -1);
     }
 
     /**
      * L'HABILLAGE : le reticule dans la vue, la vue dans l'ecran, puis le tableau de bord.
      *
      * @param world      le monde, pour la sante, les munitions et les armes tenues
-     * @param maintenant l'heure en millisecondes, pour le compteur d'images
      * @param step       le pas de la dematerialisation, ou -1 si l'image est nette
      */
-    public void overlay(World world, long maintenant, int step) {
+    public void overlay(World world, int step) {
         hud.crosshair(screen.pixels(), Screen.WIDTH, crosshairColour, view.centreX(), view.height(),
                 world.player.lookOffset, view.fullScreen());
-        if (showFps) {
-            framesPerSecond(screen.pixels(), maintenant);
-        }
         display.compose(screen, view, step);
 
         Database glf = Data.database();
@@ -505,19 +492,6 @@ public final class Viewer {
     /** L'ecran compose : c'est lui qu'on montre. */
     public Screen shown() {
         return display.shown();
-    }
-
-    /** Le nombre d'images dessinees pendant la derniere seconde, en haut a droite. */
-    private void framesPerSecond(byte[] pixels, long now) {
-        framesDrawn++;
-        if (now - secondStart >= 1000) {
-            fps = framesDrawn;
-            framesDrawn = 0;
-            secondStart = now;
-        }
-        String text = "FPS " + fps;
-        police.prop(pixels, Screen.WIDTH, text.length(), text,
-                view.rightX() - 8 * Text.CHAR_W, Text.MARGIN, 255);
     }
 
     /** Le reglage joueur de la musique, arme au depart. */

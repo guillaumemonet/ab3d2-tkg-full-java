@@ -3,21 +3,15 @@ package ab3d2.full.menu;
 import ab3d2.full.Data;
 import ab3d2.full.defs.Database;
 import ab3d2.full.sim.Campaign;
-import ab3d2.full.sim.Inventory;
-
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * LA COQUILLE : ce que le menu fait quand on choisit quelque chose.
  *
- * <p>Chaque ligne choisie mene a une page ou a une action.
+ * <p>Chaque ligne choisie mene a une page ou a une action. On ne choisit pas son niveau : la ligne
+ * de son nom n'est qu'une etiquette, et la valider lance la partie au niveau le plus avance atteint.
  *
- * <h2>On ne choisit pas son niveau</h2>
- *
- * <p>Regle de 1996 (exe $441830) : la ligne du nom du niveau n'est qu'une etiquette, et la valider
- * lance la partie au niveau le plus avance atteint. Les pages de niveaux etaient un ajout de
- * Rebuilt.
+ * <p>Le jeu a deux joueurs n'est pas encore la : ses deux menus s'ouvrent, mais {@code PLAY GAME}
+ * n'y repond que par le curseur d'erreur.
  */
 public final class MenuShell {
 
@@ -26,13 +20,11 @@ public final class MenuShell {
         /** Rien encore : on est toujours dans le menu. */
         NONE,
         /** {@code PLAY GAME} : lancer la partie au niveau courant. */
-        PLAY,
-        /** {@code EXIT}. */
-        QUIT
+        PLAY
     }
 
     /** Quelle page est ouverte. */
-    private enum Page { CREDITS, MAIN, OPTIONS, KEYS_ONE, KEYS_TWO, LOAD, SAVE }
+    private enum Page { CREDITS, MAIN, MASTER, SLAVE, KEYS_ONE, KEYS_TWO, LOAD, SAVE }
 
     private final MenuFire fire;
     private final MenuPalette palette;
@@ -43,6 +35,13 @@ public final class MenuShell {
     private final Database glf;
 
     private Page page = Page.MAIN;
+
+    /** Le menu ou les touches ramenent. */
+    private Page keysFrom = Page.MAIN;
+
+    /** Le niveau que le premier de deux joueurs propose. */
+    private int masterLevel;
+
     private Outcome outcome = Outcome.NONE;
 
     /** Le tampon d'ecran : un octet par pixel, chaque octet un rang de la palette du menu. */
@@ -51,8 +50,9 @@ public final class MenuShell {
     /** Un fondu prend dix-sept images : une d'attente, puis seize pas. */
     private static final int FADE_IMAGES = 17;
     private static final int FADE_SPEED = 16;
+    private static final int FULL = 255;
 
-    /** Le fondu courant, de zero a 256, et ce qu'il lui reste d'images ; zero, il est fini. */
+    /** Le fondu courant, de zero a 255, et ce qu'il lui reste d'images ; zero, il est fini. */
     private int fade;
     private int fadeLeft;
     private boolean fadingIn;
@@ -102,7 +102,7 @@ public final class MenuShell {
 
     private void fadeOut(Runnable next) {
         fadingIn = false;
-        fade = 256;
+        fade = FULL;
         fadeLeft = FADE_IMAGES;
         afterFade = next;
     }
@@ -110,7 +110,7 @@ public final class MenuShell {
     private void fadeFrame() {
         menu.idle(false);
         int steps = Math.max(0, FADE_IMAGES - fadeLeft - 1) * FADE_SPEED;
-        fade = fadingIn ? steps : 256 - steps;
+        fade = fadingIn ? steps : FULL - steps;
         fadeLeft--;
         if (fadeLeft == 0) {
             afterFade.run();
@@ -156,12 +156,12 @@ public final class MenuShell {
      * @param rawKey le code d'une touche fraichement enfoncee ({@link Keys}), ou {@link Keys#NONE} :
      *               pour l'affectation des commandes, ou n'importe quelle touche convient
      */
-    public void frame(boolean haut, boolean bas, boolean valider, boolean annuler, int rawKey) {
+    public void frame(boolean haut, boolean bas, boolean valider, int rawKey) {
         if (fadeLeft > 0) {
             fadeFrame();
             return;
         }
-        fade = 256;
+        fade = FULL;
         if (awaitingKey >= 0) {
             menu.idle(true);
             if (rawKey != Keys.NONE) {
@@ -175,18 +175,18 @@ public final class MenuShell {
         }
         if (page == Page.CREDITS) {
             fire.frame();
-            if (--creditsLeft == 0 || haut || bas || valider || annuler || rawKey != Keys.NONE) {
+            if (--creditsLeft == 0 || haut || bas || valider || rawKey != Keys.NONE) {
                 Runnable next = afterCredits;
                 afterCredits = this::openMain;
                 next.run();
             }
             return;
         }
-        menu.frame(haut, bas, valider, annuler);
+        menu.frame(haut, bas, valider);
         if (menu.state() == Menu.State.CHOSEN) {
             choisir(menu.chosen());
-        } else if (menu.state() == Menu.State.CANCELLED) {
-            openMain();
+        } else if (rawKey != Keys.NONE && !haut && !bas) {
+            menu.wrong();
         }
     }
 
@@ -195,69 +195,74 @@ public final class MenuShell {
     private void choisir(int item) {
         switch (page) {
             case MAIN -> mainMenu(item);
-            case OPTIONS -> optionsMenu(item);
-            case KEYS_ONE -> keys(item, Menus.KEYS_ONE.length, Page.KEYS_TWO, 0);
-            case KEYS_TWO -> keys(item, Menus.KEYS_TWO.length, Page.MAIN,
-                    Menus.KEYS_ONE.length);
+            case MASTER -> masterMenu(item);
+            case SLAVE -> slaveMenu(item);
+            case KEYS_ONE -> keys(item, 0, Menus.KEYS_ONE, () -> openKeys(Page.KEYS_TWO, Menus.keysTwo()));
+            case KEYS_TWO -> keys(item, Menus.KEYS_ONE, Menus.KEYS_TWO, () -> openPage(keysFrom));
             case LOAD -> load(item);
             case SAVE -> save(item);
             default -> openMain();
         }
     }
 
-    /** Le menu principal. */
     private void mainMenu(int item) {
         switch (item) {
-            case Menus.MAIN_PLAY, Menus.MAIN_LEVEL -> fadeOut(() -> outcome = Outcome.PLAY);
-            case Menus.MAIN_CONTROLS -> open(Page.KEYS_ONE, Menus.keysOne());
-            case Menus.MAIN_CREDITS -> openCredits();
-            case Menus.MAIN_LOAD -> open(Page.LOAD, Menus.load(labels(1, Menus.SLOTS)));
-            case Menus.MAIN_SAVE -> open(Page.SAVE, Menus.save(labels(1, Menus.SLOTS)));
-            case Menus.MAIN_OPTIONS -> openOptions();
-            case Menus.MAIN_EXIT -> outcome = Outcome.QUIT;
-            // 1 PLAYER mene au menu a deux joueurs, qui n'est pas porte : on reste ici.
-            default -> openMain();
-        }
-    }
-
-    /** Chaque item retourne sa bascule, le dernier ramene. */
-    private void optionsMenu(int item) {
-        if (item == Menus.OPTION_BACK) {
-            openMain();
-            return;
-        }
-        options.toggle(item);
-        openOptions();
-    }
-
-    /** Choisir une action, puis appuyer sur la touche voulue. */
-    private void keys(int item, int combien, Page suivante, int premier) {
-        if (item >= combien) {
-            if (suivante == Page.MAIN) {
-                openMain();
-            } else {
-                open(suivante, Menus.keysTwo());
+            case Menus.MAIN_TWO_PLAYERS -> {
+                masterLevel = 0;
+                openPage(Page.MASTER);
             }
+            case Menus.MAIN_CONTROLS -> openKeys();
+            case Menus.MAIN_CREDITS -> openCredits();
+            case Menus.MAIN_LOAD -> refresh(() -> openSlots(Page.LOAD, Menus.load(),
+                    Menus.LOAD_FIRST_LINE));
+            case Menus.MAIN_SAVE -> refresh(() -> openSlots(Page.SAVE, Menus.save(),
+                    Menus.SAVE_FIRST_LINE));
+            default -> fadeOut(() -> outcome = Outcome.PLAY);   // PLAY GAME, et le nom du niveau
+        }
+    }
+
+    private void masterMenu(int item) {
+        switch (item) {
+            case Menus.MASTER_TITLE -> openPage(Page.SLAVE);
+            case Menus.MASTER_LEVEL -> {
+                masterLevel = masterLevel + 1 < campaign.level() ? masterLevel + 1 : 0;
+                menu.def().line(Menus.MASTER_LEVEL, levelName(masterLevel));
+                menu.redraw();
+                menu.resume();
+            }
+            case Menus.MASTER_CONTROLS -> openKeys();
+            default -> refuse();
+        }
+    }
+
+    private void slaveMenu(int item) {
+        switch (item) {
+            case Menus.SLAVE_TITLE -> openMain();
+            case Menus.SLAVE_CONTROLS -> openKeys();
+            default -> refuse();
+        }
+    }
+
+    private void refuse() {
+        menu.wrong();
+        menu.resume();
+    }
+
+    /** Choisir une action, puis appuyer sur la touche voulue ; la derniere ligne quitte la page. */
+    private void keys(int item, int first, int count, Runnable leave) {
+        if (item >= count) {
+            leave.run();
             return;
         }
-        awaitingKey = premier + item;
+        awaitingKey = first + item;
         menu.awaitKey(true);
         redrawKeys();
     }
 
+    /** Le premier emplacement est celui d'une nouvelle partie, que porte la disquette. */
     private void load(int item) {
-        if (item == 0) {                               // NEW GAME
-            campaign.newGame();
-            openMain();
-            return;
-        }
-        if (item > Menus.SLOTS) {                      // CANCEL
-            openMain();
-            return;
-        }
-        Inventory inv = campaign.party();
-        if (slots.used(item)) {
-            slots.read(item, inv);
+        if (item <= Menus.SLOTS) {
+            slots.read(item, campaign.party());
             campaign.goTo(slots.level(item));
         }
         openMain();
@@ -268,8 +273,10 @@ public final class MenuShell {
             openMain();
             return;
         }
-        slots.write(item + 1, campaign.level(), campaign.party());
-        openMain();
+        refresh(() -> {
+            slots.write(item + 1, campaign.level(), campaign.party());
+            openMain();
+        });
     }
 
     // ------------------------------------------------- l'ouverture des pages
@@ -282,51 +289,59 @@ public final class MenuShell {
         fire.putCredits(Data.menu("credits_only.raw"));
     }
 
+    /** Le menu s'eteint et se rallume : il le fait autour de chaque acces a la disquette. */
+    private void refresh(Runnable next) {
+        fadeOut(() -> {
+            fire.quench();
+            fadeIn(next);
+        });
+    }
+
     private void openMain() {
-        MenuDef d = Menus.main();
-        d.line(Menus.MAIN_LEVEL_LINE, levelName());
-        open(Page.MAIN, d);
+        openPage(Page.MAIN);
     }
 
-    private void openOptions() {
-        MenuDef d = Menus.options();
-        optionLines(d);
-        open(Page.OPTIONS, d);
-    }
-
-    private void open(Page p, MenuDef d) {
+    /** Un des trois menus d'ou l'on joue. */
+    private void openPage(Page p) {
+        MenuDef d = switch (p) {
+            case MASTER -> Menus.master();
+            case SLAVE -> Menus.slave();
+            default -> Menus.main();
+        };
+        if (p == Page.MAIN) {
+            d.line(Menus.MAIN_LEVEL_LINE, levelName(campaign.level()));
+        } else if (p == Page.MASTER) {
+            d.line(Menus.MASTER_LEVEL, levelName(masterLevel));
+        }
         page = p;
-        if (p == Page.KEYS_ONE || p == Page.KEYS_TWO) {
-            keyLines(d);
+        menu.open(d);
+    }
+
+    /** Les touches, depuis un de ces menus. */
+    private void openKeys() {
+        keysFrom = page;
+        openKeys(Page.KEYS_ONE, Menus.keysOne());
+    }
+
+    private void openKeys(Page p, MenuDef d) {
+        page = p;
+        keyLines(d);
+        menu.open(d);
+    }
+
+    /** Chaque emplacement montre le nom de son niveau. */
+    private void openSlots(Page p, MenuDef d, int firstLine) {
+        page = p;
+        for (int i = 0; i < Menus.SLOTS; i++) {
+            d.line(firstLine + i, levelName(slots.level(i + 1)));
         }
         menu.open(d);
     }
 
-    /**
-     * Le nom du niveau courant, centre dans la ligne.
-     *
-     * <p>Le nom vient de la base de liaison, sur quarante octets ; l'original le recopie dans
-     * la ligne du menu sans la redimensionner.
-     */
-    private String levelName() {
-        Database.LevelInfo i = glf.levels().get(campaign.level());
-        String nom = i.name().trim();
-        int marge = Math.max(0, (20 - nom.length()) / 2);
-        return " ".repeat(marge) + nom;
-    }
-
-    /** Les lignes de reglage, avec leur {@code Y} ou leur {@code N}. */
-    private void optionLines(MenuDef d) {
-        for (int i = 0; i < Options.COUNT; i++) {
-            String base = Menus.OPTION_NAMES[i];
-            StringBuilder b = new StringBuilder(base);
-            while (b.length() < Menus.OPTION_COLUMN) {
-                b.append(' ');
-            }
-            b.setLength(Menus.OPTION_COLUMN);
-            b.append(options.on(i) ? 'Y' : 'N');
-            d.line(Menus.OPTION_FIRST_LINE + i, b.toString());
-        }
+    /** Le nom d'un niveau, tel que la base le range : c'est elle qui le centre. */
+    private String levelName(int level) {
+        String name = glf.levels().get(level).name();
+        return name.substring(0, Math.min(MenuDef.LINE, name.length()));
     }
 
     /** Reecrit la page des touches telle qu'elle est maintenant. */
@@ -338,25 +353,12 @@ public final class MenuShell {
 
     /** Les lignes de touches, avec le glyphe de chacune. */
     private void keyLines(MenuDef d) {
-        String[] noms = page == Page.KEYS_ONE ? Menus.KEYS_ONE : Menus.KEYS_TWO;
-        int premier = page == Page.KEYS_ONE ? 0 : Menus.KEYS_ONE.length;
-        for (int i = 0; i < noms.length; i++) {
-            StringBuilder b = new StringBuilder(noms[i]);
-            while (b.length() < Menus.OPTION_COLUMN) {
-                b.append(' ');
-            }
-            b.setLength(Menus.OPTION_COLUMN);
+        int first = page == Page.KEYS_ONE ? 0 : Menus.KEYS_ONE;
+        int count = page == Page.KEYS_ONE ? Menus.KEYS_ONE : Menus.KEYS_TWO;
+        for (int i = 0; i < count; i++) {
             // La touche qu'on attend ne s'affiche pas : c'est le signe qu'on attend.
-            b.append(awaitingKey == premier + i ? ' ' : Keys.glyph(options.key(premier + i)));
-            d.line(i, b.toString());
+            char key = awaitingKey == first + i ? ' ' : Keys.glyph(options.key(first + i));
+            d.line(i, d.line(i).substring(0, Menus.KEY_COLUMN) + key + "  ");
         }
-    }
-
-    private List<String> labels(int premier, int combien) {
-        List<String> l = new ArrayList<>(combien);
-        for (int i = 0; i < combien; i++) {
-            l.add(slots.label(premier + i));
-        }
-        return l;
     }
 }
