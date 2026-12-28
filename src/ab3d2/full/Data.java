@@ -16,6 +16,8 @@ import ab3d2.full.level.WaterFrames;
 import ab3d2.full.level.WallTexture;
 import ab3d2.full.render.EdgePvs;
 
+import fr.eloane.kit.data.Saves;
+
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -98,8 +100,8 @@ public final class Data {
      * Ou le jeu ecrit ses sauvegardes et ses reglages. Le lanceur en decide : un bon dossier n'est
      * pas le meme sur un ordinateur et sur un telephone.
      */
-    public static Path saveDir() {
-        return Path.of(System.getProperty("ab3d2.save", "run"));
+    public static Saves saves() {
+        return Saves.of(Path.of(System.getProperty("ab3d2.save", "run")));
     }
 
     /** Un niveau, designe par sa lettre. */

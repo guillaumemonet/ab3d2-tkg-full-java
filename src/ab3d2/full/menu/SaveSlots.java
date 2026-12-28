@@ -2,11 +2,11 @@ package ab3d2.full.menu;
 
 import ab3d2.full.sim.Inventory;
 
+import fr.eloane.kit.data.Saves;
+
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
-import java.nio.file.Files;
-import java.nio.file.Path;
 
 /**
  * Les sauvegardes : six emplacements dans un seul fichier, au format du jeu.
@@ -29,20 +29,20 @@ public final class SaveSlots {
     private static final int CONSUMABLES = 2;
     private static final int ITEMS = CONSUMABLES + Inventory.NUM_CONSUMABLES * 2;
 
-    private final Path file;
+    private static final String FILE = "boot.dat";
+
+    private final Saves saves;
     private final byte[] bytes = new byte[COUNT * SIZE];
     private final ByteBuffer data = ByteBuffer.wrap(bytes);
 
     /** Une sauvegarde illisible vaut une sauvegarde absente : on repart a vide. */
-    public SaveSlots(Path file) {
-        this.file = file;
-        if (Files.isRegularFile(file)) {
-            try {
-                byte[] saved = Files.readAllBytes(file);
-                System.arraycopy(saved, 0, bytes, 0, Math.min(saved.length, bytes.length));
-            } catch (IOException e) {
-                // rien a reprendre
-            }
+    public SaveSlots(Saves saves) {
+        this.saves = saves;
+        try {
+            byte[] saved = saves.readBytes(FILE).orElse(bytes);
+            System.arraycopy(saved, 0, bytes, 0, Math.min(saved.length, bytes.length));
+        } catch (IOException e) {
+            // rien a reprendre
         }
     }
 
@@ -84,13 +84,9 @@ public final class SaveSlots {
         writeWords(slot * SIZE + CONSUMABLES, inv.consumables);
         writeWords(slot * SIZE + ITEMS, inv.items);
         try {
-            Path parent = file.toAbsolutePath().getParent();
-            if (parent != null) {
-                Files.createDirectories(parent);
-            }
-            Files.write(file, bytes);
+            saves.writeBytes(FILE, bytes);
         } catch (IOException e) {
-            throw new UncheckedIOException("sauvegarde impossible : " + file, e);
+            throw new UncheckedIOException("sauvegarde impossible : " + saves, e);
         }
     }
 

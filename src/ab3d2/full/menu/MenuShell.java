@@ -5,7 +5,6 @@ import ab3d2.full.defs.Database;
 import ab3d2.full.sim.Campaign;
 import ab3d2.full.sim.Inventory;
 
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -76,9 +75,8 @@ public final class MenuShell {
         this.palette = new MenuPalette(Data.menu("back.pal"), Data.menu("firepal.pal2"),
                 Data.menu("font16x16.pal2"));
         this.menu = new Menu(fire);
-        Path racine = Data.saveDir();
-        this.options = new Options(racine.resolve("prefs.cfg"));
-        this.slots = new SaveSlots(racine.resolve("boot.dat"));
+        this.options = new Options(Data.saves());
+        this.slots = new SaveSlots(Data.saves());
         // Les credits d'abord ; le menu vient apres eux, par un autre fondu.
         fadeIn(() -> { });
         openCredits();

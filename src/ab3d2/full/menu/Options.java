@@ -1,9 +1,9 @@
 package ab3d2.full.menu;
 
+import fr.eloane.kit.data.Saves;
+
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 
 /**
  * LES REGLAGES du joueur : huit bascules et dix-sept touches, dans un petit fichier binaire.
@@ -52,10 +52,12 @@ public final class Options {
 
     private final boolean[] bascules = new boolean[COUNT];
     private final int[] touches = DEFAULT_KEYS.clone();
-    private final Path file;
+    private static final String FILE = "prefs.cfg";
 
-    public Options(Path file) {
-        this.file = file;
+    private final Saves saves;
+
+    public Options(Saves saves) {
+        this.saves = saves;
         bascules[SHOW_MESSAGES] = true;
         load();
     }
@@ -85,11 +87,8 @@ public final class Options {
     }
 
     private void load() {
-        if (!Files.isRegularFile(file)) {
-            return;
-        }
         try {
-            byte[] b = Files.readAllBytes(file);
+            byte[] b = saves.readBytes(FILE).orElse(new byte[0]);
             if (b.length < 4 + COUNT + KEYS * 4) {
                 return;
             }
@@ -118,13 +117,9 @@ public final class Options {
             ecrire(b, 4 + COUNT + i * 4, touches[i]);
         }
         try {
-            Path parent = file.toAbsolutePath().getParent();
-            if (parent != null) {
-                Files.createDirectories(parent);
-            }
-            Files.write(file, b);
+            saves.writeBytes(FILE, b);
         } catch (IOException e) {
-            throw new UncheckedIOException("reglages non enregistres : " + file, e);
+            throw new UncheckedIOException("reglages non enregistres : " + saves, e);
         }
     }
 
