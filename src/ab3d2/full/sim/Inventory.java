@@ -2,6 +2,7 @@ package ab3d2.full.sim;
 
 import ab3d2.full.defs.Database;
 
+import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -19,9 +20,24 @@ public final class Inventory {
     public static final int NUM_CONSUMABLES = 22;
     public static final int NUM_ITEMS = 12;
 
+    /** La premiere arme parmi les objets. */
+    public static final int WEAPON_START = 2;
+
+    private static final int HEALTH = 0;
+    /** La premiere munition parmi les consommables. */
+    private static final int AMMO_START = 2;
+
+    /** Ce qu'une partie neuve donne : sa sante, et des munitions pour la premiere arme. */
+    private static final int START_HEALTH = 200;
+    private static final int START_AMMO = 20;
+
     public final int[] consumables = new int[NUM_CONSUMABLES];
     public final int[] items = new int[NUM_ITEMS];
-    /** Ramasse une chose : les consommables s'ajoutent, les objets s'acquierent. */
+
+    /**
+     * Ramasse une chose : les consommables s'ajoutent, les objets s'acquierent. Sans plafond, un
+     * compte finit par reboucler sur seize bits.
+     */
     public void add(List<Integer> give, List<Integer> giveItems) {
         for (int n = 0; n < NUM_CONSUMABLES; n++) {
             consumables[n] = (short) (consumables[n] + at(give, n));
@@ -31,59 +47,48 @@ public final class Inventory {
         }
     }
 
-    private static int at(List<Integer> l, int i) {
-        return l != null && i >= 0 && i < l.size() ? l.get(i) : 0;
+    private static int at(List<Integer> list, int i) {
+        return list != null && i < list.size() ? list.get(i) : 0;
     }
 
-    /** Santé courante (consommable 0). */
     public int health() {
-        return consumables[0];
+        return consumables[HEALTH];
     }
 
-    /**
-     * InvCT_AmmoCounts_vw : les munitions occupent les consommables 2..21, une par type de
-     * projectile (santé et carburant du jetpack occupent 0 et 1).
-     */
+    /** Les munitions d'un type de projectile. */
     public int ammo(int bulletType) {
-        int i = AMMO_START + bulletType;
-        return i >= AMMO_START && i < NUM_CONSUMABLES ? consumables[i] : 0;
+        return hasSlot(bulletType) ? consumables[AMMO_START + bulletType] : 0;
     }
 
     public void setAmmo(int bulletType, int value) {
-        int i = AMMO_START + bulletType;
-        if (i >= AMMO_START && i < NUM_CONSUMABLES) {
-            consumables[i] = value;
+        if (hasSlot(bulletType)) {
+            consumables[AMMO_START + bulletType] = value;
         }
     }
 
-    /** InvCT_AmmoCounts_vw. */
-    private static final int AMMO_START = 2;
+    private static boolean hasSlot(int bulletType) {
+        return bulletType >= 0 && AMMO_START + bulletType < NUM_CONSUMABLES;
+    }
 
-    /**
-     * DEFAULTGAME (Controlloop.java:143) : nouvelle partie — 200 de santé, l'arme 0 et 20
-     * munitions de SON type de projectile. C'est tout ce que le jeu donne au départ.
-     */
+    /** Une partie neuve : la premiere arme, et vingt coups de son type de projectile. */
     public void defaultGame(Database glf) {
-        java.util.Arrays.fill(consumables, 0);
-        java.util.Arrays.fill(items, 0);
-        consumables[0] = 200;                          // move.w #200,Plr_Health_w
-        items[WEAPON_START] = 0xFF;                    // move.w #$ff,Plr_Weapons_vw
-        Database.Gun g = glf == null ? null : glf.gun(0);
-        if (g != null) {
-            setAmmo(g.shoot().bulletType(), 20);                 // move.w #20,(Plr_AmmoCounts_vw,d0.w*2)
+        Arrays.fill(consumables, 0);
+        Arrays.fill(items, 0);
+        consumables[HEALTH] = START_HEALTH;
+        items[WEAPON_START] = 0xFF;
+        Database.Gun first = glf == null ? null : glf.gun(0);
+        if (first != null) {
+            setAmmo(first.shoot().bulletType(), START_AMMO);
         }
     }
 
-    /** InvIT_Weapons_vw : les armes occupent les items 2..11 (bouclier 0, jetpack 1). */
-    public static final int WEAPON_START = 2;
-
-    /** Recopie un inventaire (passage d'un niveau au suivant : on emporte tout). */
+    /** Recopie un inventaire : d'un niveau au suivant, on emporte tout. */
     public void copyFrom(Inventory other) {
         System.arraycopy(other.consumables, 0, consumables, 0, NUM_CONSUMABLES);
         System.arraycopy(other.items, 0, items, 0, NUM_ITEMS);
     }
 
-    /** Vrai si le joueur possède l'arme `gun`. */
+    /** Vrai si le joueur possede l'arme {@code gun}. */
     public boolean hasGun(int gun) {
         int i = WEAPON_START + gun;
         return i >= 0 && i < NUM_ITEMS && items[i] != 0;

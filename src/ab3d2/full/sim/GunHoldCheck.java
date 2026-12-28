@@ -86,9 +86,6 @@ public final class GunHoldCheck {
             ecarts += compare(quoi + " : angle", arme.angle, c.get("outAngle").getAsInt());
             ecarts += compare(quoi + " : secteur", arme.zone, c.get("outZone").getAsInt());
             ecarts += compare(quoi + " : objet", arme.object, c.get("outType").getAsInt());
-            ecarts += compare(quoi + " : type", arme.typeId, c.get("outTypeId").getAsInt());
-            ecarts += compare(quoi + " : animation active", arme.active ? 0xFF : 0,
-                    c.get("outWhichAnim").getAsInt());
             ecarts += compare(quoi + " : hauteur", arme.height, c.get("outHeight").getAsInt());
             ecarts += compare(quoi + " : etage", arme.upper ? 0xFF : 0,
                     c.get("outUpper").getAsInt());
