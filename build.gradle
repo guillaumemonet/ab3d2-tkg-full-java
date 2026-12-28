@@ -519,6 +519,15 @@ tasks.register('menuCheck', JavaExec) {
     systemProperty 'ab3d2.menufx', new File(refRoot, 'releves/menufx.json').absolutePath
 }
 
+tasks.register('introCheck', JavaExec) {
+    group = 'verification'
+    description = "L'intro de 1996 : toutes ses images et sa musique, confrontees au portage"
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'ab3d2.full.IntroCheck'
+    systemProperty 'ab3d2.adf', adfRoot.absolutePath
+    systemProperty 'ab3d2.intro', new File(refRoot, 'releves/intro.json').absolutePath
+}
+
 tasks.register('campaignTest', JavaExec) {
     group = 'verification'
     description = "La partie : la sortie, la mort, et ce qu'on emporte d'un niveau a l'autre"
@@ -665,7 +674,7 @@ tasks.register('checkAll') {
             'wallCheck', 'flatCheck', 'wallPaintCheck', 'flatPaintCheck', 'lightCheck',
             'gourWallPaintCheck', 'gourFlatPaintCheck', 'waterPaintCheck', 'skyCheck', 'objXformCheck', 'spriteOrderCheck', 'bitmapCheck', 'bitmapPaintCheck', 'bitmapLitCheck',
             'zoneGraphCheck', 'objAnimCheck', 'alienAnimCheck', 'gameTest', 'glareCheck', 'brightRingsCheck', 'modelPointsCheck', 'modelFacesCheck',
-            'modelEdgesCheck', 'modelPixelsCheck', 'hudCheck', 'gunHoldCheck', 'paulaCheck', 'musicCheck', 'objectLifeCheck', 'blastCheck', 'moveCheck', 'bitsCheck', 'animsCheck', 'hitCheck', 'shootCheck', 'playerCheck', 'shimmerCheck', 'campaignTest', 'menuCheck', 'storyCheck'
+            'modelEdgesCheck', 'modelPixelsCheck', 'hudCheck', 'gunHoldCheck', 'paulaCheck', 'musicCheck', 'objectLifeCheck', 'blastCheck', 'moveCheck', 'bitsCheck', 'animsCheck', 'hitCheck', 'shootCheck', 'playerCheck', 'shimmerCheck', 'campaignTest', 'menuCheck', 'storyCheck', 'introCheck'
 }
 
 // ---------------------------------------------------------------------------

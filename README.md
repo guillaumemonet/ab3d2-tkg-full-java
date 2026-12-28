@@ -322,6 +322,7 @@ Each one can be run on its own. They fall into five families.
 | `paulaCheck` `musicCheck` | the audio engine and the music player, register by register |
 | `shimmerCheck` | the dematerialisation, pixel by pixel — 1,966,080 pixels |
 | `menuCheck` | the menu: noise, background, font, fire and palette — 274,688 bytes |
+| `introCheck` | the 1996 intro: its 1,396 images and its music |
 | `campaignTest` | the game session: the exit, death, and what you carry over |
 
 The simulation harnesses accept `-Plevel=a` (or `all`).
@@ -368,7 +369,8 @@ Nothing is invented, and nothing executable is supplied. Everything comes from t
 - the tables the assembly built into the executable are read from the `TKG` program on disk 3,
   unpacked in memory (`boot/ProgramTables`). The sine table is one of them, and it is **read**
   rather than recomputed: the trajectories depend on its rounding. The repository records only
-  their positions (`data/ab3d2/full/tkg-exe.properties`), without any of their bytes.
+  their positions (`data/ab3d2/full/tkg-exe.properties`, and
+  `intro-exe.properties` for the intro, a separate program), without any of their bytes.
 
 The reference corpus is the one the remake extracts (`../ab3d2-tkg-rebirth/assets`, or
 `-Pref=<folder>`). If the reading **without flat memory**

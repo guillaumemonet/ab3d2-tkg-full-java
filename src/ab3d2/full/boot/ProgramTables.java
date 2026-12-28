@@ -22,6 +22,7 @@ import java.util.Properties;
 public final class ProgramTables {
 
     private static final String LAYOUT = "/ab3d2/full/tkg-exe.properties";
+    private static final String INTRO_LAYOUT = "/ab3d2/full/intro-exe.properties";
     private static final String GLYPH_SPACING = "includes/glyph_spacing.bin";
 
     private final Properties layout;
@@ -32,24 +33,34 @@ public final class ProgramTables {
         this.program = program;
     }
 
-    /** Dépacke l'exécutable du volume et vérifie que c'est l'édition décrite. */
+    /** Les tables du moteur, dans {@code TKG}. */
     public static ProgramTables read(Path volume) throws IOException {
+        return read(volume, "TKG", LAYOUT);
+    }
+
+    /** Celles de l'intro, qui est un programme à part ({@code intro.exe}). */
+    public static ProgramTables readIntro(Path volume) throws IOException {
+        return read(volume, "intro.exe", INTRO_LAYOUT);
+    }
+
+    /** Dépacke un exécutable du volume et vérifie que c'est l'édition décrite. */
+    private static ProgramTables read(Path volume, String name, String resource) throws IOException {
         Properties layout = new Properties();
-        try (InputStream in = ProgramTables.class.getResourceAsStream(LAYOUT)) {
+        try (InputStream in = ProgramTables.class.getResourceAsStream(resource)) {
             if (in == null) {
-                throw new IOException("ressource absente : " + LAYOUT);
+                throw new IOException("ressource absente : " + resource);
             }
             layout.load(new InputStreamReader(in, StandardCharsets.UTF_8));
         }
         byte[] program;
         try {
-            program = StoneCracker.unpackExeStream(Files.readAllBytes(volume.resolve("TKG")));
+            program = StoneCracker.unpackExeStream(Files.readAllBytes(volume.resolve(name)));
         } catch (RuntimeException e) {
-            throw new IOException("executable TKG illisible", e);
+            throw new IOException("executable " + name + " illisible", e);
         }
         int expected = Integer.decode(layout.getProperty("unpacked").trim());
         if (program.length != expected) {
-            throw new IOException("executable TKG d'une autre edition : " + program.length
+            throw new IOException("executable " + name + " d'une autre edition : " + program.length
                     + " octets depackes au lieu de " + expected);
         }
         return new ProgramTables(layout, program);

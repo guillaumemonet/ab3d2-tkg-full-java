@@ -326,6 +326,7 @@ Chacune se lance seule. Elles tombent en cinq familles.
 | `paulaCheck` `musicCheck` | le moteur audio et le lecteur de musique, registre par registre |
 | `shimmerCheck` | la dématérialisation, pixel par pixel — 1 966 080 pixels |
 | `menuCheck` | le menu : bruit, fond, police, feu et palette — 274 688 octets |
+| `introCheck` | l'intro de 1996 : ses 1 396 images et sa musique |
 | `campaignTest` | la partie : la sortie, la mort, et ce qu'on emporte |
 
 Les harnais de simulation acceptent `-Plevel=a` (ou `all`).
@@ -373,7 +374,8 @@ Rien n'est inventé, et rien d'exécutable n'est fourni. Tout vient des disquett
 - les tables que l'assembleur incorporait à l'exécutable sont lues dans le programme `TKG` de la
   disquette 3, dépaqueté en mémoire (`boot/ProgramTables`). La table de sinus en fait partie, et
   on la **lit** plutôt que de la recalculer : les trajectoires dépendent de ses arrondis. Le dépôt
-  ne note que leurs positions (`data/ab3d2/full/tkg-exe.properties`), sans aucun de leurs octets.
+  ne note que leurs positions (`data/ab3d2/full/tkg-exe.properties`, et
+  `intro-exe.properties` pour l'intro, qui est un programme à part), sans aucun de leurs octets.
 
 Le corpus de référence est celui qu'extrait le remake (`../ab3d2-tkg-rebirth/assets`, ou
 `-Pref=<dossier>`). Si la lecture **sans mémoire plate**
