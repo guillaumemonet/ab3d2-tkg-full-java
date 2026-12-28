@@ -15,65 +15,21 @@ import java.nio.file.Path;
 import java.util.List;
 
 /**
- * Verifie le SOUFFLE : ce qu'une explosion fait a tout ce qui l'entoure.
+ * Verifie le souffle d'une explosion : les degats et le recul de chaque monstre et du joueur, la
+ * poussee des projectiles, et les six flammes qu'elle seme. Les choses du niveau ne prennent rien.
  *
- * <p>Mille explosions sur six niveaux, et pour chacune : les degats et les trois reculs de
- * chaque monstre, ceux du joueur, la poussee de chaque projectile pesant, le fait que les
- * CHOSES ne prennent rien, et les six flammes semees ensuite — position, secteur, hauteur,
- * etage — ainsi que l'etat ou le generateur de hasard est laisse.
+ * <p>Une flamme passe par la collision : contre un mur, elle s'arrete au mur, et son secteur n'est
+ * pas toujours celui de l'explosion.
  *
- * <p>La flamme est la plus exigeante des six : elle passe par la COLLISION, de sorte qu'une
- * explosion contre un mur sort ses flammes du mur, et que le secteur qu'elles portent n'est pas
- * celui du tir. La comparer, c'est comparer {@code MoveObject} aussi — et c'est d'ici que
- * {@link MoveCheck} est parti : les flammes etaient le seul endroit du portage ou la collision
- * se voyait, et elles ne tombaient pas juste.
+ * <p>Chaque cas allume DEUX explosions, et le joueur encaisse apres chacune : un recul remplace le
+ * precedent au lieu de s'y ajouter, et un impact encaisse s'efface. Rien n'est au repos au depart,
+ * un monstre est deja mort, et un cas sur sept laisse trop peu de place pour toutes les flammes.
  *
- * <h2>Deux souffles, et ce qu'on seme entre les deux</h2>
- *
- * <p>Chaque cas allume DEUX explosions, depuis deux points differents, et fait encaisser le
- * corps du joueur apres chacune. Il en faut deux : un recul se POSE et ne s'ajoute pas, et une
- * seule explosion ne saurait pas faire la difference. Et les deux encaissements montrent qu'un
- * champ d'impact se vide : s'il restait, le second coup porterait le premier avec lui.
- *
- * <p>La scene n'est jamais a zero. Les projectiles semes ont des vitesses non nulles, fractions
- * comprises ; le corps du joueur bouge deja ; un monstre est pose SANS points de vie, et change
- * d'un cas a l'autre ; un cas sur sept, le pool du joueur est presque plein, de sorte que les
- * flammes s'arretent faute de place. Sans tout cela, ajouter et remplacer donneraient la meme
- * chose, et la moitie du corpus de mutations survivrait sans rien prouver.
- *
- * <h2>Ce que le corpus ne separe pas</h2>
- *
- * <p>Mille huit explosions, six niveaux, aucun ecart. Sur soixante-cinq mutations,
- * cinquante-cinq mordent ; les dix survivantes se mesurent :
- *
- * <ul>
- *   <li>la racine du souffle rend UN et non zero pour une somme nulle — les deux tombent dans
- *       le meme pas de huit, et le diviseur plancher de deux cent cinquante-six les egalise ;</li>
- *   <li>son plancher a un ne mord que si un pas de Newton atterrit pile sur zero : aucune des
- *       six mille distances mesurees ne le fait ;</li>
- *   <li>le plafond des degats compare {@code >=} la ou {@code >} suffirait : a egalite les deux
- *       posent la MEME valeur. La mutation ne change rien, par construction ;</li>
- *   <li>garder le mot entier des degats au lieu de l'octet ne se voit pas : tout ce qui les lit
- *       ensuite masque a l'octet de toute facon ;</li>
- *   <li>le test « le joueur est-il dans un secteur » ne se franchit jamais : l'oracle ne le
- *       place jamais dehors, et dans le jeu son entite n'en sort qu'a sa MORT — ou la partie
- *       est finie ;</li>
- *   <li>le decalage du hasard horizontal d'une flamme en mot plutot qu'en long ne mord pas : un
- *       octet signe multiplie par six au plus ne sort pas des seize bits ;</li>
- *   <li>le « zero devient deux » d'une flamme demande un produit exactement nul, et la suite du
- *       generateur n'en donne aucun sur six mille tirages ;</li>
- *   <li>la hauteur d'une flamme est relue APRES la collision, mais {@code MoveObject} ne la
- *       change dans aucune de ces scenes ;</li>
- *   <li>ecrire la vitesse horizontale du corps en long au lieu du mot fort demanderait une
- *       retenue hors des seize bits : il y faudrait une vitesse que le jeu n'atteint pas ;</li>
- *   <li>la gerbe de MORCEAUX herite de la moitie du recul du mort — c'est le seul endroit du
- *       jeu qui relise {@code EntT_ImpactX_w} d'un monstre — et rien ici ne la declenche. Elle
- *       a desormais son oracle a elle : {@link BitsCheck}.</li>
- * </ul>
+ * <pre>gradle -p full blastCheck</pre>
  */
 public final class BlastCheck {
 
-    /** Le premier emplacement du pool du joueur dans la table d'origine. */
+    /** Le rang du premier tir du joueur parmi les entites. */
     private static int plrShotSlot;
 
 
@@ -115,11 +71,10 @@ public final class BlastCheck {
         Database glf = Data.database();
         World w = new World(data, glf);
         posesDuFichier(w, data);
-        plrShotSlot = data.playerEntity() - 60;        // 20 du pool joueur + 40 des aliens
+        plrShotSlot = data.playerEntity() - 60;        // vingt tirs du joueur et quarante des monstres
 
         int ecarts = 0;
-        // D'abord : les monstres sont-ils la ou l'oracle les a trouves ? Sans cela, tout le
-        // reste comparerait deux scenes differentes.
+        // Les memes monstres d'abord, sans quoi le reste comparerait deux scenes differentes.
         List<Aliens.Alien> vivants = enOrdre(w);
         JsonArray attendus = n.getAsJsonArray("aliens");
         if (vivants.size() != attendus.size()) {
@@ -152,14 +107,8 @@ public final class BlastCheck {
     }
 
     /**
-     * Rend aux secteurs les hauteurs que le FICHIER leur donne.
-     *
-     * <p>Monter un {@link World} fait tourner une image d'animation « pour poser les toits et
-     * les sols de depart » : les ascenseurs descendent d'un cran, les portes closes bougent.
-     * L'oracle, lui, rejoue le niveau tel que le fichier le pose, sans cette image-la. Tant que
-     * les flammes n'etaient pas comparees, la difference ne se voyait pas ; des qu'on les
-     * compare, elle se voit partout, car c'est le sol et le plafond d'un secteur qui decident
-     * si une arete est un mur ou un passage.
+     * Rend aux secteurs les hauteurs du fichier : creer un {@link World} fait tourner une image,
+     * qui deplace deja les portes et les ascenseurs, alors que le releve part du niveau intact.
      */
     private static void posesDuFichier(World w, Level data) {
         LevelSim f = LevelSim.of(data);
@@ -174,7 +123,7 @@ public final class BlastCheck {
         }
     }
 
-    /** Les monstres vivants, dans l'ordre de la table — celui que l'oracle a releve. */
+    /** Les monstres vivants, dans l'ordre du niveau. */
     private static List<Aliens.Alien> enOrdre(World w) {
         return w.aliens.aliens().stream().filter(a -> a.alive && a.zone >= 0).toList();
     }
@@ -292,8 +241,8 @@ public final class BlastCheck {
                     r.get("damage").getAsInt());
             e += cmp(nom + " monstre " + i + " reculX", m.impactX, r.get("impactX").getAsInt());
             e += cmp(nom + " monstre " + i + " reculZ", m.impactZ, r.get("impactZ").getAsInt());
-            // Le recul VERTICAL d'un monstre est ecrit et jamais relu : on verifie seulement
-            // qu'il n'a pas atterri dans sa vitesse de vol.
+            // Le recul vertical d'un monstre ne sert a rien : on verifie seulement qu'il n'a pas
+            // change sa vitesse de vol.
             e += cmp(nom + " monstre " + i + " vitesseY", m.velocityY, 0);
         }
         JsonObject pj = a.getAsJsonObject("player");
@@ -308,10 +257,7 @@ public final class BlastCheck {
                     0, el.getAsJsonObject().get("damage").getAsInt());
         }
 
-        // Le pool : les projectiles pousses ET les flammes semees.
-        //
-        // Les flammes passent par la COLLISION, et c'est leur position qui est le plus
-        // difficile a tenir : elle sort de {@code MoveObject}, pas de l'explosion.
+        // Les projectiles pousses et les flammes semees.
         JsonArray attendu = a.getAsJsonArray("pool");
         int occupes = 0;
         for (Shots.Shot s : w.shots.shots()) {
@@ -348,8 +294,8 @@ public final class BlastCheck {
         }
         e += cmp(nom + " hasard", w.nav.rand(), suivant(a));
 
-        // L'autre moitie : Plr1_Use encaisse ce que le souffle a pose. Le generateur a deja
-        // ete consomme une fois par la comparaison ci-dessus — on le repose.
+        // Le joueur encaisse. La comparaison ci-dessus a consomme un tirage : on repose le
+        // generateur.
         w.nav.seed(a.get("rand").getAsInt());
         int degats = w.player.applyDamage(w.objects.inventory, w.nav);
         JsonObject corps = a.getAsJsonObject("body");
@@ -367,18 +313,14 @@ public final class BlastCheck {
         return e;
     }
 
-    /**
-     * L'etat du generateur apres l'explosion. L'oracle releve {@code Rand1} ; on le compare au
-     * PROCHAIN tirage, qui en decoule, parce que le portage ne le donne pas autrement.
-     */
+    /** L'etat du generateur apres l'explosion, compare par le tirage qui en decoule. */
     private static int suivant(JsonObject a) {
         return suivantDe(a.get("rand").getAsInt());
     }
 
     private static int suivantDe(int graine) {
-        int d0 = graine & 0xFFFF;
-        d0 = ((d0 << 3) | (d0 >>> 13)) & 0xFFFF;
-        return (d0 + 0x2343) & 0xFFFF;
+        int g = graine & 0xFFFF;
+        return ((g << 3 | g >>> 13) + 0x2343) & 0xFFFF;
     }
 
     private static void poser(World w, Shots.Shot s, JsonObject b) {
@@ -398,7 +340,7 @@ public final class BlastCheck {
         s.gravity = d == null ? 0 : d.gravity();
     }
 
-    /** De l'emplacement de la table d'origine a l'index du pool du portage. */
+    /** Le rang d'un tir, d'apres son rang parmi les entites. */
     private static int pool(int slot) {
         return slot - plrShotSlot;
     }

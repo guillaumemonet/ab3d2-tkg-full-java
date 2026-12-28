@@ -14,13 +14,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 /**
- * Le tir instantane du joueur contre l'oracle : {@code Plr1_Shot} du portage, releve coup par coup
- * dans {@code shoot.json}.
+ * Verifie le tir instantane du joueur. Chaque coup le pose devant un monstre en vue, avec une arme,
+ * une distance, une hauteur et une graine.
  *
- * <p>Chaque coup pose le joueur devant un monstre en vue, avec une arme, une distance, une hauteur
- * et une graine. On compare la cible retenue et sa profondeur, les degats et le recul de TOUTES les
- * entites, le nombre de marques, les munitions, et l'etat du generateur, qui prouve qu'on a tire
- * autant de des que le jeu.
+ * <p>On compare la cible et sa distance, les degats et le recul de toutes les entites, le nombre
+ * d'impacts, les munitions, et l'etat du generateur, qui dit si l'on a tire autant de nombres que
+ * le jeu.
  */
 public final class ShootCheck {
 
@@ -76,7 +75,7 @@ public final class ShootCheck {
         return ecarts;
     }
 
-    /** Rend aux secteurs les hauteurs que le FICHIER leur donne (voir {@link BlastCheck}). */
+    /** Rend aux secteurs les hauteurs du fichier. Voir {@link BlastCheck}. */
     private static void posesDuFichier(World w, Level data) {
         LevelSim f = LevelSim.of(data);
         for (int i = 0; i < f.zones.length; i++) {

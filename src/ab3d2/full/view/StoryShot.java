@@ -8,11 +8,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 /**
- * UNE IMAGE DU RECIT qui ouvre un niveau.
- *
- * <p>Le fondu dure huit images : en dessous, la couleur n'est pas encore celle qu'on verra.
- * La prise se fait donc par defaut a la huitieme, la ou le texte a sa teinte definitive —
- * c'est aussi la que le portage prend la sienne, ce qui rend les deux comparables.
+ * Une image du recit qui ouvre un niveau, prise par defaut a la huitieme, la ou le fondu s'acheve.
  *
  * <pre>
  * gradle -p full storyShot -Plevel=a

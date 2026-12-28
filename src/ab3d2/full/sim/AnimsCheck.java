@@ -15,58 +15,25 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Verifie les PORTES et les ASCENSEURS : {@code DoorRoutine} (newanims.s:1237) et
- * {@code LiftRoutine} (newanims.s:869).
+ * Verifie les portes, les ascenseurs et les eaux, les trois seules choses qui deplacent le decor.
+ * On rejoue cent soixante images par scene : il faut ce temps pour qu'une porte se referme.
  *
- * <p>Avec {@code DoWaterAnims} (newanims.s:815), que {@code LiftRoutine} appelle en
- * finissant, ce sont les trois seules machines du jeu qui deplacent le DECOR. Une porte est
- * une zone dont le toit descend, un ascenseur une zone dont le sol monte, une eau un plan qui
- * va et vient ; et la collision lit ces memes hauteurs : un pas de ces routines change le
- * monde sous les pieds de tout ce qui s'y trouve.
+ * <p>Une porte s'ouvre quand la collision marque une de ses aretes. Le releve les marque tantot a
+ * chaque image, comme un joueur qui reste contre elle, tantot une seule fois.
  *
- * <h2>On ne rejoue pas une image, on rejoue une SUITE</h2>
+ * <p>Aucun niveau n'a d'eau qui bouge : le releve en ajoute une, pour l'eprouver.
  *
- * <p>Tout y est de la memoire : la position, la vitesse, le compte a rebours de refermeture,
- * l'armement des aretes. Cent soixante images par scene, parce que ce compte a rebours monte
- * jusqu'a deux cents et qu'une scene trop courte ne verrait jamais une porte se refermer.
- *
- * <p>Le declenchement est un HANDSHAKE : la collision pose un bit dans {@code EdgeT_Flags_w}
- * au contact, la routine le lit, le DESARME ({@code $8000}) et applique la vitesse si le bit
- * tombe dans le masque. L'oracle arme donc les aretes lui-meme, tantot a chaque image (un
- * joueur qui reste contre la porte), tantot une seule fois (il passe et s'en va).
- *
- * <h2>L'eau : une machine qui tourne a vide</h2>
- *
- * <p>{@code DoWaterAnims} lit TOUJOURS vingt et une animations — {@code move.w #20,d0} puis
- * {@code dbra}, pas l'ombre d'une sentinelle — et les SEIZE niveaux du jeu les portent toutes
- * inertes : bornes a zero, aucun secteur. La machine existe et aucune carte ne s'en sert.
- * L'oracle le releve enregistrement par enregistrement (si une carte en armait une un jour, la
- * comparaison des definitions le dirait), puis en PLANTE une vivante entre le toit et le sol
- * d'un secteur reel — sans quoi la routine ne serait eprouvee par rien.
- *
- * <h2>Les quatre fautes trouvees</h2>
+ * <p>Les regles faciles a manquer :
  *
  * <ul>
- *   <li>une porte dont le SECOND octet de condition est arme ne se referme JAMAIS d'elle-meme.
- *       {@code tstdoortoclose} ne remet pas {@code d4} a zero en entrant : il y trouve cet
- *       octet et se contente d'y poser un quand la duree n'est pas ecoulee. Soixante-dix-neuf
- *       portes du jeu ont cet octet arme, dont quatorze avec une vraie vitesse de fermeture.
- *       Le portage les refermait — et l'ORACLE aussi, jusqu'a ce chapitre ;</li>
- *   <li>{@code Anim_DoorAndLiftLocks_l} est un seul long dont les portes lisent le mot FORT et
- *       les ascenseurs le mot FAIBLE. {@link World} donnait le long entier aux portes, ce qui
- *       les verrouillait avec les cles des ascenseurs et ne verrouillait aucun ascenseur ;</li>
- *   <li>l'ordre : {@code objmoveanim} fait les portes PUIS les ascenseurs, et remet la vitesse
- *       du sol a zero entre les deux ;</li>
- *   <li>{@code plr1_StoodOnLift_b} est POSE OU LEVE a chaque ascenseur, pas seulement pose :
- *       apres la boucle il dit « le joueur est sur le DERNIER », pas « sur un ».</li>
+ *   <li>une porte qui a une condition de fermeture ne se referme jamais d'elle-meme ;</li>
+ *   <li>les portes et les ascenseurs ont chacun leurs verrous ;</li>
+ *   <li>les portes passent avant les ascenseurs, et la vitesse du sol repart de zero entre les
+ *       deux ;</li>
+ *   <li>le joueur n'est dit sur un ascenseur que s'il est sur le DERNIER de la liste.</li>
  * </ul>
  *
- * <h2>Ce qui n'est pas compare</h2>
- *
- * <p>Les enregistrements GRAPHIQUES que les trois routines deforment (le decalage vertical
- * de la texture d'un panneau, {@code 12(a1)} et {@code 20/24(a1)} ; le pli du plan d'eau,
- * {@code 2(a1)}) : le portage les recalcule au dessin. Et les bruitages, dont le harnais est
- * muet.
+ * <p>Le decalage des textures n'est pas compare : il se calcule ici au dessin.
  *
  * <pre>gradle -p full animsCheck</pre>
  */
@@ -111,8 +78,7 @@ public final class AnimsCheck {
         List<Level.Liftable> asc = data.lifts() == null ? List.of() : data.lifts();
 
         int ecarts = 0;
-        // D'abord : le portage lit-il les MEMES portes que l'oracle ? Sans cela tout le reste
-        // comparerait deux niveaux differents.
+        // Les memes portes d'abord, sans quoi le reste comparerait deux niveaux differents.
         ecarts += defs(lettre + " portes", portes, n.getAsJsonArray("doors"));
         ecarts += defs(lettre + " ascenseurs", asc, n.getAsJsonArray("lifts"));
         ecarts += eaux(lettre, data, n.getAsJsonArray("waters"));
@@ -138,12 +104,7 @@ public final class AnimsCheck {
         return ecarts;
     }
 
-    /**
-     * Les vingt et une animations d'eau, telles que le FICHIER les pose.
-     *
-     * <p>Elles sont toutes inertes dans les seize niveaux du jeu, et c'est precisement ce que
-     * l'on fixe ici : le jour ou une carte en armerait une, cette comparaison le dirait.
-     */
+    /** Les vingt et une animations d'eau du fichier, toutes inertes dans les seize niveaux. */
     private static int eaux(char lettre, Level data, JsonArray a) {
         List<Level.Water> l = data.waters() == null ? List.of() : data.waters();
         int e = cmp(lettre + " eaux nombre", l.size(), a.size());
@@ -184,8 +145,8 @@ public final class AnimsCheck {
             e += cmp(quoi + " " + i + " position", x.position(), o.get("position").getAsInt());
             e += cmp(quoi + " " + i + " vitesse", x.speed(), o.get("speed").getAsInt());
             e += cmp(quoi + " " + i + " secteur", x.zone(), o.get("zone").getAsInt());
-            // Le portage range les secteurs par IDENTIFIANT et l'original par rang dans la
-            // table des pointeurs : s'ils divergeaient, toutes les hauteurs seraient fausses.
+            // Le rang d'un secteur doit etre son identifiant, sans quoi toutes les hauteurs
+            // seraient fausses.
             e += cmp(quoi + " " + i + " idSecteur", x.zone(), o.get("zoneId").getAsInt());
             e += cmp(quoi + " " + i + " cond1", x.openBits(), o.get("openBits").getAsInt());
             e += cmp(quoi + " " + i + " cond2", x.closeBits(), o.get("closeBits").getAsInt());
@@ -200,7 +161,7 @@ public final class AnimsCheck {
                                 int images) {
         LevelSim lvl = LevelSim.of(data);
         Anims an = new Anims(lvl, data);
-        an.sfx = null;                                 // le harnais est muet
+        an.sfx = null;                                 // sans bruitages
         an.nav = null;
         an.ambientSfx = null;
         for (int e : aretes) {
@@ -214,8 +175,7 @@ public final class AnimsCheck {
         int cibleA = c.get("targetLift").getAsInt();
         int locks = c.get("locks").getAsInt();
 
-        // L'EAU plantee : la premiere des vingt et une, entre le toit et le sol d'un secteur
-        // reel. Sans elle la routine tournerait a vide, comme elle le fait dans le jeu.
+        // L'eau ajoutee : la premiere des vingt et une, entre le toit et le sol d'un vrai secteur.
         JsonArray zsEau = c.getAsJsonArray("plantZones");
         int[] secteursEau = new int[zsEau.size()];
         for (int i = 0; i < secteursEau.length; i++) {
@@ -235,8 +195,8 @@ public final class AnimsCheck {
             an.tempFrames = c.get("tempFrames").getAsInt();
             an.playerSpaceTap = c.get("tap").getAsInt() != 0;
             an.playerZone = c.get("playerZone").getAsInt();
-            an.doorLocks = (locks >>> 16) & 0xFFFF;    // mot FORT
-            an.liftLocks = locks & 0xFFFF;             // mot faible
+            an.doorLocks = (locks >>> 16) & 0xFFFF;
+            an.liftLocks = locks & 0xFFFF;
             an.run();
 
             JsonObject r = attendu.get(f).getAsJsonObject();

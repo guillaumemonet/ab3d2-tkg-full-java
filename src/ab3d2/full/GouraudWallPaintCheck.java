@@ -22,19 +22,10 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Verifie le PLACAGE des murs DEGRADES : les pixels, et ce qui les a decides.
+ * Verifie le dessin des murs degrades : les neuf valeurs de chaque colonne, puis ses pixels, qui
+ * seuls disent si la clarte change au bon rythme en descendant.
  *
- * <p>Le pendant de {@link WallPaintCheck} pour l'autre rasteriseur. Neuf valeurs par colonne
- * cette fois — ou elle commence, sur quelle hauteur, ou commence le degrade et de combien il
- * avance, le champ de texel, le bloc de texture, le point d'entree et le pas — puis les OCTETS
- * relus dans le tampon.
- *
- * <p>Les octets sont ici plus probants encore que pour le rendu simple : ils sont les seuls a
- * eprouver que la rampe change bien en descendant la colonne, et au bon rythme. Les neuf
- * valeurs ne disent que le depart et la pente.
- *
- * <p>Les QUATRE luminosites de coin viennent de l'oracle, comme les deux de
- * {@link WallPaintCheck} : l'eclairage est verifie ailleurs.
+ * <p>Les luminosites des quatre coins viennent du releve.
  */
 public final class GouraudWallPaintCheck {
 
@@ -126,9 +117,8 @@ public final class GouraudWallPaintCheck {
                     horsTable++;
                     continue;                          // voir Wall.beyond : pan non comparable
                 }
-                // draw_WallYOffset_w : le calage vertical sur la hauteur d oeil. Ce releve
-                // le forcait a ZERO, et la conversion aussi — d ou un trou qui ne se voyait
-                // qu en jouant. Il varie desormais des deux cotes.
+                // Le calage vertical de la texture sur la hauteur de l'oeil : il varie d'un cas a
+                // l'autre.
                 paint.wall(w, peau, ((playerY >> 8) + 224) & 255);
                 paint.clearOffTable();
 
@@ -208,7 +198,7 @@ public final class GouraudWallPaintCheck {
     private static final String[] CHAMPS = {"ligne", "abscisse", "hauteur", "depart du degrade",
         "pas du degrade", "champ", "bloc", "position", "pas de texture", "masque de hauteur"};
 
-    /** Les pans d'un niveau, retrouvables par leur offset dans le fichier graphe. */
+    /** Les pans d'un niveau, par leur position dans le fichier. */
     private static Map<Integer, Level.Wall> index(Level lvl) {
         Map<Integer, Level.Wall> out = new HashMap<>();
         for (Level.Zone z : lvl.zones()) {

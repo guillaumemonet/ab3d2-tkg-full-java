@@ -25,23 +25,17 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Verifie les BORDS d'une face : ce que le trace laisse dans les deux tables de colonnes.
+ * Verifie les bords des faces d'un modele : pour chaque face tracee, les deux bornes de l'objet, la
+ * plage de colonnes, et colonne par colonne la ligne, la position dans la texture et la clarte.
  *
- * <p>Pour chaque face que le garde-fou et le dos tourne ont laissee passer, les deux bornes
- * de l'objet, la plage retenue par le decoupage, et le contenu des deux tables sur cette
- * plage — ordonnee, deux coordonnees de texture, clarte — colonne par colonne.
- *
- * <h2>Ce que l'oracle releve</h2>
- *
- * <p>Seulement les faces arrivees jusqu'au trace. Pour savoir lesquelles, la verification
- * rejoue le tri des faces, qui est du code DEJA eprouve par son propre oracle : s'il se
- * trompait, le releve se desalignerait aussitot et la confrontation le dirait. Ce n'est pas
- * la meme chose que d'ecarter un cas sur la foi du code qu'on eprouve.
- *
- * <p>Une face que le decoupage d'ecran ecarte n'a pas de plage : l'oracle la marque et la
- * verification exige que le portage l'ecarte aussi.
+ * <p>Le releve ne donne que les faces tracees. Pour savoir lesquelles, on rejoue le tri des faces,
+ * qui a sa propre verification : s'il se trompait, tout se decalerait. Une face hors de l'ecran
+ * doit l'etre des deux cotes.
  */
 public final class ModelEdgesCheck {
+
+    /** Le jeu ne sait pas designer une arete au-dela de ce rang. */
+    private static final int ARETES = 2048;
 
     private ModelEdgesCheck() {
     }
@@ -189,7 +183,7 @@ public final class ModelEdgesCheck {
                     }
                     for (VectorModel.Face f : liste) {
                         if (face.sort(f, mp) != ModelFace.SHOWN) {
-                            continue;        // l'oracle ne releve que les faces tracees
+                            continue;        // le releve ne donne que les faces tracees
                         }
                         if (k >= dit.size()) {
                             ecarts += note("%s : face a %d en trop, l'oracle en dit %d",
@@ -290,7 +284,7 @@ public final class ModelEdgesCheck {
         "ordonnee du bas", "u du bas", "v du bas", "clarte du bas",
     };
 
-    /** Rejoue la semaille d'eclairage de l'oracle. */
+    /** Rejoue l'eclairage qui precede le releve. */
     private static Lights eclaire(Level lvl, int zone, JsonObject c) {
         Lights lights = new Lights(lvl, Data.sinCos());
         for (int n = 0; n < c.get("frames").getAsInt(); n++) {
@@ -313,18 +307,16 @@ public final class ModelEdgesCheck {
     }
 
     /**
-     * Vrai si la boussole de ce secteur lirait hors des tables du jeu.
-     *
-     * <p>Copie deliberee de {@code BrightRingsCheck} : la decision d'ecarter ne doit rien
-     * devoir au code qu'on eprouve.
+     * Vrai si l'eclairage de ce secteur sort des tables du jeu, qui lirait alors n'importe quoi. Le
+     * parcours est refait ici expres : la decision d'ecarter un cas ne doit rien devoir au code
+     * verifie.
      */
     private static boolean horsDesTables(Level lvl, int zone) {
         if (horsDuSecteur(lvl, zone)) {
             return true;
         }
         for (int e : lvl.zones().get(zone).outline()) {
-            int off = (short) (e << 4);
-            if ((off >> 4) != e || e >= lvl.edges().size()) {
+            if (e >= ARETES || e >= lvl.edges().size()) {
                 return true;
             }
             int join = lvl.edges().get(e).joinZone();

@@ -13,13 +13,10 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Validation HEADLESS de la simulation du joueur (aucune fenetre, aucun rendu) :
- * on lance le joueur dans les 4 directions cardinales et on observe la traversee de zones,
- * l'arret contre les murs et la stabilisation de la hauteur.
+ * Eprouve les deplacements du joueur, sans fenetre : la traversee des secteurs, l'arret contre les
+ * murs, la hauteur, les portes, le ramassage et la collision avec les monstres.
  *
- * <p>Equivalent du MoveTest.gd qui avait valide le portage cote Godot.
- *
- * <pre>gradle -p rebirth/game moveTest [-Plevel=a]</pre>
+ * <pre>gradle -p full moveTest [-Plevel=a]</pre>
  */
 public final class MoveTest {
 
@@ -64,10 +61,7 @@ public final class MoveTest {
         return ok;
     }
 
-    /**
-     * Portes : on simule le contact (Move pose le bit joueur dans edgeFlags) et on verifie que
-     * le toit de la zone-porte remonte, puis se referme apres openDuration.
-     */
+    /** Une porte s'ouvre au contact du joueur, puis se referme. */
     private static boolean doors(Level lvl) {
         if (lvl.doors().isEmpty()) {
             return true;
@@ -106,8 +100,8 @@ public final class MoveTest {
     }
 
     /**
-     * Ramassage : on pose le joueur sur chaque objet ramassable et on verifie qu'il le prend,
-     * puis que les verrous de portes (cles restantes) retombent a zero.
+     * Le joueur, pose sur chaque objet, le ramasse ; et une fois tout pris, plus aucune porte ne
+     * reste verrouillee.
      */
     private static boolean pickups(String letter, Level lvl) {
         Database glf = Data.database();
@@ -121,26 +115,22 @@ public final class MoveTest {
         int total = 0;
         int taken = 0;
         int locks0 = pk.run(p, false);
-        // On lit le secteur COURANT et non celui du fichier : se poser sur un objet en ramasse
-        // souvent plusieurs d'un coup, et ceux-la ne sont plus a prendre.
+        // Le secteur courant, et non celui du fichier : on ramasse souvent plusieurs objets d'un
+        // coup.
         int horsAtteinte = 0;
         for (ObjectRuntime.Thing t : pk.collectables()) {
             Level.Entity o = t.entity;
             if (t.zone < 0) {
                 continue;
             }
-            // L'etage se compare par OU EXCLUSIF d'octets : une entite qui ne porte ni zero
-            // ni deux cent cinquante-cinq n'est d'AUCUN des deux, et le joueur — dont l'octet
-            // ne vaut jamais que l'un ou l'autre — ne peut PAS l'atteindre. Le niveau n en a
-            // une, et elle restera au sol jusqu'a la fin du jeu.
+            // Une entite d'aucun des deux etages est hors d'atteinte. Le niveau n en a une.
             if (o.upperZone() != 0 && o.upperZone() != 0xFF) {
                 horsAtteinte++;
                 continue;
             }
-            // NB : un objet qui ne donne RIEN est quand meme ramassable (Game_CheckInventoryLimits
-            // renvoie TRUE quand givesAnything == 0) — ce sont les marqueurs narratifs du jeu.
+            // Un objet qui ne donne rien se ramasse quand meme : il porte un message.
             total++;
-            // Teleporte le joueur sur l'objet, a la hauteur du sol de sa zone.
+            // Le joueur sur l'objet, au sol de son secteur.
             p.xOff = o.x() << 16;
             p.zOff = o.z() << 16;
             p.zone = t.zone;
@@ -154,8 +144,7 @@ public final class MoveTest {
                 taken++;
             }
         }
-        // Les interrupteurs verrouillent aussi tant qu'on ne les actionne pas : on passe sur
-        // chacun en appuyant sur la touche action, comme le joueur le ferait.
+        // Les interrupteurs verrouillent aussi : on les actionne tous.
         int switched = 0;
         for (ObjectRuntime.Thing t : pk.activatables()) {
             Level.Entity o = t.entity;
@@ -175,9 +164,8 @@ public final class MoveTest {
                 switched++;
             }
         }
-        // Et les CASSABLES tiennent leurs serrures tant qu'ils tiennent debout : trois niveaux
-        // ont leur porte de sortie derriere un ordinateur-relais, et deux un ventilateur a
-        // percer. On leur donne de quoi tomber.
+        // Les cassables aussi, tant qu'ils sont debout : trois niveaux ont leur sortie derriere un
+        // ordinateur, deux derriere un ventilateur. On les casse.
         int casses = 0;
         for (ObjectRuntime.Thing t : pk.destructibles()) {
             Database.ObjectDef def = glf.object(t.entity.def());
@@ -202,10 +190,7 @@ public final class MoveTest {
     }
 
 
-    /**
-     * Les capacites du joueur : accroupissement (plr_KeyboardControl), jetpack et degats de chute
-     * (plr_Fall). On part du point de depart du niveau, sur le sol.
-     */
+    /** L'accroupissement, le jetpack et les degats de chute. */
     private static boolean abilities(Level lvl) {
         Database glf = Data.database();
         LevelSim sim = LevelSim.of(lvl);
@@ -232,8 +217,8 @@ public final class MoveTest {
                 && (crouch == PlayerSim.PLR_CROUCH_HEIGHT || p.squished)
                 && (backUp == PlayerSim.PLR_STAND_HEIGHT || p.squished);
 
-        // --- degats de chute : plr_FallDamage_w compte les FRAMES en l'air (le jeu note lui-meme
-        // que ca devrait dependre de la distance) et seules celles au-dela de 100 font mal.
+        // --- degats de chute : le jeu compte les images en l'air, et seules celles au-dela de
+        // cent font mal ---
         p.ducked = false;
         p.snapYOff = p.yOff = p.snapTYOff - 60 * 1024;  // 60 unites au-dessus du sol
         p.snapYVel = 0;
@@ -251,8 +236,8 @@ public final class MoveTest {
         int fallHurt = p.damageTaken;
 
         // --- jetpack : avec carburant, maintenir le saut fait remonter et consomme ---
-        inv.items[1] = 0xFF;                            // InvIT_JetPack_w
-        inv.consumables[1] = 100;                       // InvCT_JetpackFuel_w
+        inv.items[1] = 0xFF;                            // le jetpack
+        inv.consumables[1] = 100;                       // son carburant
         p.damageTaken = 0;
         p.snapYOff = p.yOff = p.snapTYOff - 40 * 1024;
         p.snapYVel = 0;
@@ -282,15 +267,11 @@ public final class MoveTest {
     }
 
     /**
-     * Collision contre les ENTITES (Obj_DoCollision) : on colle le joueur contre chaque MONSTRE
-     * du niveau et on verifie qu'avancer dedans est refuse, mais que s'en eloigner passe — c'est
-     * le dernier test de la routine (on ne bute que si le mouvement rapproche).
+     * La collision avec les monstres : on ne peut pas avancer dans l'un d'eux, mais on peut s'en
+     * eloigner.
      *
-     * <p>On compte aussi, a titre indicatif, le DECOR (comportement &gt;= 2) qui bloque : presque
-     * aucun, a cause du quirk du registre a2 decrit dans {@link Collide}. Les deux extents
-     * verticaux d'un objet y sont lus dans {@code AI_WorkT_DamageDone_w} (-1, jamais reecrit pour
-     * l'equipe) et {@code AI_WorkT_DamageTaken_w} (0) : le recouvrement n'est alors vrai que pour
-     * un objet dont l'animation le pose SOUS le sol. Le chiffre sert de temoin de non-regression.
+     * <p>On compte aussi le decor qui bloque. Il n'y en a presque pas : le jeu lit une mauvaise
+     * hauteur pour les objets (voir {@link Collide}).
      */
     private static boolean solids(Level lvl) {
         Database glf = Data.database();
@@ -299,9 +280,8 @@ public final class MoveTest {
         }
         LevelSim sim = LevelSim.of(lvl);
         ObjectRuntime objets = new ObjectRuntime(sim, lvl, glf);
-        // Une image a vide : c'est elle qui pose la hauteur de chaque chose, celle que le
-        // joueur heurte. Sans elle le decor flotterait a la hauteur zero.
-        objets.worryAll();                             // le harnais regarde partout
+        // Une image a vide, qui pose la hauteur de chaque chose.
+        objets.worryAll();                             // tout doit etre eveille
         objets.run(new PlayerSim(sim, lvl, Data.sinCos()), false);
         Collide col = new Collide(glf, objets);
         col.setAliens(new Aliens(sim, lvl, glf, Data.sinCos(), new Nav(lvl), new Los(sim, lvl)));
@@ -346,8 +326,8 @@ public final class MoveTest {
             for (int j = 0; j < all.size(); j++) {
                 all.get(j).zone = j == i ? zones[j] : -1;
             }
-            // Le joueur a les PIEDS a la hauteur du monstre (c'est ce que compare .ycol) et
-            // avance depuis 100 unites a l'ouest jusqu'a 40 de lui : ca doit coincer.
+            // Le joueur a les pieds a la hauteur du monstre et avance de cent unites jusqu'a
+            // quarante de lui : il doit etre arrete.
             int newy = ((short) a.height << 7) - PlayerSim.PLR_STAND_HEIGHT;
             if (col.check(a.x - 40, a.z, a.x - 100, a.z, newy, PlayerSim.PLR_STAND_HEIGHT,
                     a.zone, a.upperZone)) {
@@ -358,8 +338,7 @@ public final class MoveTest {
                     a.zone, a.upperZone)) {
                 freed++;
             }
-            // Le meme aller-retour sur l'axe Z. L'original y bloquait SANS tester si l'on
-            // s'eloigne (cf. Collide.hits) : le joueur restait prisonnier du monstre.
+            // Le meme aller-retour sur l'autre axe.
             if (col.check(a.x, a.z - 40, a.x, a.z - 100, newy, PlayerSim.PLR_STAND_HEIGHT,
                     a.zone, a.upperZone)) {
                 blockedZ++;
@@ -421,13 +400,12 @@ public final class MoveTest {
             lastZ = p.zOff;
         }
 
-        // le joueur doit reposer sur le sol de sa zone (ou etre en train d'y tomber)
+        // Le joueur doit reposer sur le sol, ou etre en train d'y tomber.
         LevelSim.Zone zf = sim.zones[p.zone];
         int floorH = p.stoodInTop ? zf.upperFloorH : zf.floorH;
         int roofH = p.stoodInTop ? zf.upperRoofH : zf.roofH;
         int expected = floorH - p.height;              // la taille varie : accroupi / ecrase
-        // Zone ecrasee (plafond au niveau du sol) : la butee de plafond de plr_Fall l'emporte,
-        // le joueur y est coince — c'est le comportement d'origine, pas un defaut du portage.
+        // Un secteur dont le plafond touche le sol : le joueur y est coince, comme dans le jeu.
         boolean squashed = roofH + 10 * 256 >= expected;
         boolean grounded = squashed || p.snapYOff <= expected + 8192;   // tolerance 1 m (chute)
 

@@ -22,17 +22,10 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Verifie le PLACAGE des murs : les pixels, et ce qui les a decides.
+ * Verifie le dessin des murs : les dix valeurs de chaque colonne, puis ses pixels, qui eprouvent la
+ * lecture des texels et l'alternance des deux rampes d'ombrage.
  *
- * <p>Deux comparaisons par colonne, et les deux comptent. D'abord les dix valeurs du compte
- * rendu — ou la colonne commence, sur quelle hauteur, les deux rampes d'ombrage, le champ de
- * texel, le bloc de texture, le point d'entree et le pas. Ensuite les OCTETS eux-memes, relus
- * dans le tampon : eux seuls eprouvent la lecture des trois texels serres dans chaque mot et
- * l'alternance des deux rampes d'un pixel au suivant.
- *
- * <p>La luminosite des deux bouts du pan vient de l'oracle plutot que d'un calcul : l'eclairage
- * est un maillon a part, qui n'est pas encore porte. Ce qui se verifie ici est ce qu'on fait
- * d'une luminosite, pas d'ou elle vient.
+ * <p>Les luminosites des deux bouts viennent du releve.
  */
 public final class WallPaintCheck {
 
@@ -122,9 +115,8 @@ public final class WallPaintCheck {
                     horsTable++;
                     continue;                          // voir Wall.beyond : pan non comparable
                 }
-                // draw_WallYOffset_w : le calage vertical sur la hauteur d oeil. Ce releve
-                // le forcait a ZERO, et la conversion aussi — d ou un trou qui ne se voyait
-                // qu en jouant. Il varie desormais des deux cotes.
+                // Le calage vertical de la texture sur la hauteur de l'oeil : il varie d'un cas a
+                // l'autre.
                 paint.wall(w, peau, ((playerY >> 8) + 224) & 255);
                 paint.clearOffTable();
 
@@ -204,7 +196,7 @@ public final class WallPaintCheck {
     private static final String[] CHAMPS = {"ligne", "abscisse", "hauteur", "rampe claire",
         "rampe sombre", "champ", "bloc", "position", "pas", "fraction", "masque de hauteur"};
 
-    /** Les pans d'un niveau, retrouvables par leur offset dans le fichier graphe. */
+    /** Les pans d'un niveau, par leur position dans le fichier. */
     private static Map<Integer, Level.Wall> index(Level lvl) {
         Map<Integer, Level.Wall> out = new HashMap<>();
         for (Level.Zone z : lvl.zones()) {

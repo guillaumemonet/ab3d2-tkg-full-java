@@ -18,18 +18,10 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Verifie la POSE DU SPRITE : ou l'image se pose, a quelle echelle, par quel bout.
+ * Verifie la pose des sprites : ou l'image se place, a quelle echelle, avec quelles couleurs, sur
+ * quatorze valeurs par sprite. Un sprite que le jeu ecarte doit l'etre ici aussi.
  *
- * <p>Quatorze valeurs par sprite pose — le coin, la taille apres rognage, la bande de depart et
- * son pas, le depart dans la colonne de texture et son pas, la rampe de couleurs, les quatre
- * drapeaux, et la luminosite retenue avant qu'elle ne soit bornee.
- *
- * <p>Un sprite que la routine ecarte ne donne rien du tout : son ABSENCE est verifiee comme le
- * reste, et c'est la moitie du travail — il y a plus de facons d'ecarter un sprite que de le
- * poser.
- *
- * <p>Les champs de dessin sont SEMES par l'oracle et relus ici : au repos ils sont tous nuls et
- * rien ne se dessinerait. Voir l'oracle pour ce que la semence parcourt.
+ * <p>Le releve choisit lui-meme l'image et la taille des sprites, pour en essayer beaucoup.
  */
 public final class BitmapCheck {
 
@@ -98,7 +90,7 @@ public final class BitmapCheck {
                 JsonArray o = objets.get(e).getAsJsonArray();
                 int halfWidth = o.get(3).getAsInt();
                 if (halfWidth == 0xFF) {
-                    continue;                          // modele vectoriel, une autre voie
+                    continue;                          // un modele en relief, une autre voie
                 }
                 boolean aux = o.get(8).getAsInt() == 3;
                 Bitmap.Thing t = new Bitmap.Thing(o.get(0).getAsInt(), o.get(1).getAsInt(),
@@ -111,7 +103,7 @@ public final class BitmapCheck {
                 horsTable += bitmap.offTable();
                 if (bitmap.offScale() > 0 || bitmap.offTable() > 0) {
                     horsEchelle += bitmap.offScale() > 0 ? 1 : 0;
-                    continue;                          // l'oracle y lit de la memoire indefinie
+                    continue;                          // le jeu y lit hors de ses tables
                 }
                 JsonElement ref2 = attendus.get(e);
                 if (ref2.isJsonNull()) {
@@ -139,9 +131,8 @@ public final class BitmapCheck {
                     p.texStart(), p.texStep(), p.ramp(), p.flip() ? 1 : 0, p.light() ? 1 : 0,
                     p.additive() ? 1 : 0, p.lightPal(), p.bright()};
                 for (int ch = 0; ch < moi.length; ch++) {
-                    // La palette eclairee ne s'ecrit QUE lorsque l'image en prend une : sinon
-                    // l'octet garde ce qu'un sprite precedent y avait mis, et l'oracle le
-                    // releve tel quel. On ne confronte que ce qui a ete decide.
+                    // La palette eclairee ne se decide que si l'image en prend une : sinon le
+                    // releve porte celle d'un sprite precedent.
                     if (ch == 12 && !p.light()) {
                         continue;
                     }

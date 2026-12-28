@@ -11,19 +11,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 /**
- * LE RECIT QUI OUVRE LES NIVEAUX, confronte au portage.
+ * Verifie le recit qui ouvre les niveaux : pour chacun des seize, le nombre de pixels allumes et
+ * une empreinte de l'ecran, puis les huit couleurs du fondu, qui monte vers le vert.
  *
- * <p>Le texte seul ne prouverait rien du DESSIN. La police est proportionnelle, le centrage se
- * fait sur ce que la ligne OCCUPE et non sur ce qu'elle contient, le glyphe est cale a droite
- * dans son mot, et l'ecran passe de six cent quarante pixels a trois cent vingt par un OU de
- * paires. Autant de facons de se tromper qui laissent le texte intact.
+ * <p>Pour voir ou est un ecart :
  *
- * <p>On compare donc, pour chacun des seize niveaux, le nombre de pixels allumes et une
- * empreinte de l'ecran entier — plus les huit couleurs du fondu, qui ne sont pas un degrade de
- * gris mais une montee vers un vert franc.
- *
- * <p>Une empreinte ne dit pas OU est l'ecart. Pour le voir : {@code gradle -p full storyShot
- * -Plevel=N} d'un cote, {@code gradle -p java menuTest -PintroText=N} de l'autre.
+ * <pre>gradle -p full storyShot -Plevel=N</pre>
  */
 public final class StoryCheck {
 
@@ -45,7 +38,7 @@ public final class StoryCheck {
             return;
         }
 
-        // Le fondu : huit mots couleur Amiga, un par image.
+        // Le fondu : huit couleurs, une par image.
         JsonArray fondu = racine.getAsJsonArray("fade");
         for (int f = 0; f < fondu.size(); f++) {
             int attendu = fondu.get(f).getAsInt();
@@ -69,7 +62,7 @@ public final class StoryCheck {
             }
             byte[] ecran = story.pixels();
             int allumes = 0;
-            long empreinte = 0xCBF29CE484222325L;      // FNV-1a, 64 bits
+            long empreinte = 0xCBF29CE484222325L;
             for (byte b : ecran) {
                 allumes += b & 1;
                 empreinte = (empreinte ^ (b & 0xFF)) * 0x100000001B3L;
@@ -99,11 +92,8 @@ public final class StoryCheck {
     }
 
     /**
-     * LE PASSAGE du recit au niveau.
-     *
-     * <p>Un ecran qui ne se rend pas est un ecran qui ne se quitte pas : le jeu resterait
-     * bloque la, sans que rien ne le dise. On eprouve donc l'enchainement lui-meme — le recit
-     * s'ouvre, se passe au tir, et le niveau demarre.
+     * Le passage du recit au niveau : le tir le ferme, mais pas pendant le fondu, et le niveau
+     * demarre.
      */
     private static void enchainement() {
         ab3d2.full.view.Shell coquille = new ab3d2.full.view.Shell();
@@ -134,7 +124,7 @@ public final class StoryCheck {
         }
     }
 
-    /** La couleur de l'encre a l'image {@code f}, en mot Amiga. */
+    /** La couleur de l'encre a l'image {@code f}, quatre bits par composante. */
     private static int couleurA(Story story, int f) {
         story.begin(0);
         for (int i = 1; i <= f; i++) {
@@ -143,7 +133,7 @@ public final class StoryCheck {
         return amiga(story.argb(1));
     }
 
-    /** Un ARGB dont les octets sont des quartets etendus, ramene au mot Amiga d'origine. */
+    /** Une couleur ramenee a quatre bits par composante, comme le jeu les note. */
     private static int amiga(int argb) {
         return ((((argb >> 16) & 0xFF) / 17) << 8)
                 | ((((argb >> 8) & 0xFF) / 17) << 4)

@@ -15,50 +15,30 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 /**
- * Verifie le RECORD DE DESSIN D'UN MONSTRE : la queue de {@code ai_DoAttackAnim}.
+ * Verifie ce qu'un monstre donne a voir a chaque pas de ses animations : l'image, la taille, les
+ * drapeaux de dessin, l'action en attente, et l'auxiliaire accroche a l'image.
  *
- * <p>L'oracle {@code objanim} eprouve deja ce qu'une chose du DECOR donne a voir. Un monstre
- * ne passe pas par la : son apparence se pose au bout de son animation, et c'est la que
- * naissent les drapeaux de dessin. Ce sont eux qui decident de la quatrieme boucle de sprite —
- * celle qui se fabrique une palette a chaque image. Tant qu'ils restent a zero, la voie
- * eclairee est branchee mais jamais prise.
- *
- * <p>On ne compare pas seulement la queue : l'appel entier est rejoue, donc le choix de
- * l'option d'animation ({@code ViewpointToDraw} compris), l'image forcee, la consommation du
- * brouillon d'animation, et l'objet AUXILIAIRE accroche a l'image.
- *
- * <h2>Ce que la comparaison doit traduire</h2>
- *
- * <p>L'original ecrit tout cela dans soixante-quatre octets d'enregistrement ; ce portage n'a
- * pas d'enregistrement. Deux equivalences sont donc posees, et verifiees :
- *
- * <ul>
- *   <li>l'AUXILIAIRE occupe l'entite qui precede le monstre, et la routine y RECOPIE le
- *       secteur, la hauteur et l'etage de son porteur. Ici l'auxiliaire n'existe pas comme
- *       entite : il emprunte ces trois valeurs au monstre, ce qui est la meme chose — et on
- *       compare bien les valeurs du monstre aux trois copies de l'oracle ;</li>
- *   <li>{@code ai_FinishedAnim_b} est un OCTET recopie, modelise ici par un booleen. Les
- *       quatre lecteurs de l'original le testent tous par {@code tst.b} : seul son caractere
- *       nul ou non est observable.</li>
- * </ul>
+ * <p>Dans le jeu, l'auxiliaire est une entite a part, qui recopie le secteur, la hauteur et l'etage
+ * de son porteur. Ici il les emprunte au monstre : ce sont donc les valeurs du monstre que l'on
+ * compare a cette copie.
  *
  * <pre>gradle -p full alienAnimCheck</pre>
  */
 public final class AlienAnimCheck {
 
-    /** L'orientation du regard que l'oracle fixe. */
+    /** L'orientation du regard dans le releve. */
     private static final int REGARD = 1024;
 
-    /** Le secteur seme dans l'enregistrement. */
+    /** Le secteur du monstre. */
     private static final int SECTEUR = 7;
 
-    /** La hauteur semee. */
+    /** Sa hauteur. */
     private static final int HAUTEUR = 1234;
 
-    /** L'action en attente semee dans le brouillon d'animation. */
+    /** L'action en attente avant chaque appel. */
     private static final int ACTION = 0x33;
 
-    /** La trace laissee dans l'auxiliaire avant chaque appel : la routine doit l'effacer. */
+    /** Le pas laisse dans l'auxiliaire avant chaque appel : il doit etre efface. */
     private static final int TRACE_PAS = 7;
     private static final int TRACE_X = 999;
     private static final int TRACE_Y = -999;
@@ -113,16 +93,14 @@ public final class AlienAnimCheck {
             int type = c.get("type").getAsInt();
             int quelAux = c.get("auxObj").getAsInt();
             int force = c.get("forced").getAsInt();
-            // Au-dela du terminateur, l'original lit la suite de la table — l'option suivante.
-            // Le jeu n'y va jamais : la boucle d'animation remet le compteur a zero des qu'elle
-            // voit le terminateur, et une commande qui saute plus loin est rattrapee par le meme
-            // test. Ce portage, lui, s'arrete au terminateur. L'ORACLE dit ou il est.
+            // Au-dela de sa derniere image, l'animation deborde sur la suivante. Le jeu n'y va
+            // jamais, et l'on s'arrete la.
             if (c.get("used").getAsInt() > c.get("last").getAsInt()) {
                 horsAnim++;
                 continue;
             }
 
-            // L'entree, posee exactement comme l'oracle la pose.
+            // L'etat de depart du releve.
             a.type = type;
             a.timer2 = c.get("frame").getAsInt();
             a.angle = c.get("angle").getAsInt();
@@ -133,9 +111,8 @@ public final class AlienAnimCheck {
             a.wsSpecial = force < 0 ? 0xFF : force;
             a.wsAction = ACTION;
             a.wsFinished = true;
-            // On ne remet PAS l'auxiliaire a l'absence : c'est la routine qui doit le liberer
-            // a chaque image ({@code FREE_ENT_2}). On laisse au contraire une trace bien visible,
-            // sans quoi l'oubli de cette liberation ne se verrait pas.
+            // L'auxiliaire doit se liberer a chaque image : on y laisse une trace, pour voir si
+            // elle s'efface.
             a.auxFrame = TRACE_PAS;
             a.auxX = TRACE_X;
             a.auxY = TRACE_Y;
@@ -146,11 +123,11 @@ public final class AlienAnimCheck {
             String quoi = String.format("monstre %d, vue %d, image %d (aux %d)",
                     type, c.get("view").getAsInt(), c.get("frame").getAsInt(), quelAux);
 
-            // Le type de dessin, tire de la definition : c'est lui qui decide de tout le reste.
+            // Le type de dessin, qui vient de la definition.
             int vecObj = al.vecObj();
             ecarts += compare(ecarts, quoi, "type de dessin", vecObj, c.get("vecObj").getAsInt());
 
-            // L'animation a-t-elle bien consomme son brouillon ?
+            // L'animation a-t-elle consomme ce qu'elle attendait ?
             ecarts += compare(ecarts, quoi, "action relevee", al.doAction(),
                     c.get("doAction").getAsInt());
             ecarts += compare(ecarts, quoi, "fin de boucle relevee", al.finishedAnim() ? 1 : 0,
@@ -164,7 +141,7 @@ public final class AlienAnimCheck {
             ecarts += compare(ecarts, quoi, "increment d'angle", al.animFacing() & 0xFFFF,
                     c.get("animFacing").getAsInt());
 
-            // Le record de dessin lui-meme.
+            // Ce qui se dessine.
             Appearance vu = Appearance.ofAlien(a.sheet, a.frame, a.flip, a.drawWord2, vecObj);
             ecarts += compare(ecarts, quoi, "feuille", vu.sheet(), c.get("sheet").getAsInt());
             ecarts += compare(ecarts, quoi, "image", vu.frame(), c.get("image").getAsInt());
@@ -188,8 +165,7 @@ public final class AlienAnimCheck {
                 forcees++;
             }
 
-            // L'auxiliaire. L'oracle dit s'il y en a un : la routine LIBERE l'entite precedente
-            // (secteur a -1) et ne la remplit que si l'image en reclame un.
+            // L'auxiliaire, s'il y en a un.
             boolean oracleEnAUn = c.get("auxZone").getAsInt() != -1;
             boolean mienEnAUn = a.auxFrame >= 0;
             if (oracleEnAUn != mienEnAUn) {
@@ -207,7 +183,7 @@ public final class AlienAnimCheck {
                     c.get("auxOffX").getAsInt());
             ecarts += compare(ecarts, quoi, "decalage Y de l'auxiliaire", a.auxY,
                     c.get("auxOffY").getAsInt());
-            // Les trois valeurs que la routine RECOPIE du porteur vers l'auxiliaire.
+            // Ce que l'auxiliaire tient de son porteur.
             ecarts += compare(ecarts, quoi, "secteur recopie", a.zone,
                     c.get("auxZone").getAsInt());
             ecarts += compare(ecarts, quoi, "secteur d'entite recopie", a.zone,

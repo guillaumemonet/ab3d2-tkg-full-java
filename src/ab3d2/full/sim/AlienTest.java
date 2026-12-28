@@ -1,32 +1,20 @@
 package ab3d2.full.sim;
+
 import ab3d2.full.Data;
-import ab3d2.full.M68k;
 import ab3d2.full.SinCos;
 import ab3d2.full.defs.Database;
 import ab3d2.full.defs.DatabaseReader;
 import ab3d2.full.level.Level;
 import ab3d2.full.level.LevelReader;
 
-
-
-
 import java.util.List;
 
 /**
- * Validation HEADLESS des monstres (aucune fenetre, aucun rendu).
+ * Eprouve les monstres d'un niveau, sans fenetre : ils dorment tant que le joueur est loin,
+ * patrouillent sans sortir du decor, s'animent, voient le joueur ou non, l'attaquent, et encaissent
+ * ses tirs et le souffle de ses roquettes.
  *
- * <p>Ce qui est verifie, niveau par niveau :
- * <ul>
- *   <li>les entites sont bien chargees (definition, zone, points de vie, point de controle) ;</li>
- *   <li>elles PATROUILLENT : au bout de 400 frames une part significative a bouge, et personne
- *       ne sort de sa zone valide ni ne traverse un mur (la zone reste coherente) ;</li>
- *   <li>l'animation tourne : la frame dessinee change et reste dans la feuille ;</li>
- *   <li>la ligne de vue fonctionne : place au meme endroit que l'alien, le joueur est vu ;
- *       place dans une zone sans PVS commune, il ne l'est pas ;</li>
- *   <li>reaction : quand le joueur est en vue et a portee, l'alien passe en mode attaque.</li>
- * </ul>
- *
- * <pre>gradle -p rebirth/game alienTest [-Plevel=a|all]</pre>
+ * <pre>gradle -p full alienTest [-Plevel=a|all]</pre>
  */
 public final class AlienTest {
 
@@ -66,7 +54,7 @@ public final class AlienTest {
         List<Aliens.Alien> all = al.aliens();
         List<Aliens.Alien> list = new java.util.ArrayList<>();
         for (Aliens.Alien a : all) {
-            if (a.alive && a.zone >= 0) {              // les emplacements d'engendrement sont vides
+            if (a.alive && a.zone >= 0) {              // les emplacements libres sont vides
                 list.add(a);
             }
         }
@@ -83,10 +71,8 @@ public final class AlienTest {
             z0[i] = list.get(i).z;
         }
 
-        // Les aliens DORMENT tant que le joueur n'est pas en vue de leur zone (ShotT_Worry_b).
-        // On verifie d'abord ce sommeil, puis on reveille en placant le joueur parmi eux.
-        // On prend un alien ELOIGNE : celui d'une zone que la zone du joueur ne voit pas. Si
-        // tous sont en vue au depart (ca arrive), le sommeil n'est pas observable ici.
+        // Un monstre dort tant que son secteur n'est pas en vue. On en prend un que le joueur ne
+        // voit pas ; s'ils sont tous en vue, le sommeil ne s'observe pas ici.
         Aliens.Alien far = null;
         for (Aliens.Alien a : list) {
             if (a.alive && a.zone >= 0 && !al.seesZone(p.zone, a.zone)) {
@@ -106,8 +92,7 @@ public final class AlienTest {
             far = list.get(0);
         }
 
-        // -Pspawn="x,z,zone" : place le joueur a un endroit precis (comparaison avec le port,
-        // dont levelTest a -PspawnAt="x z zone").
+        // -Pspawn="x,z,zone" place le joueur a un endroit precis.
         String spawn = System.getProperty("rebirth.spawn");
         if (spawn != null) {
             int trace = Integer.getInteger("rebirth.aiTrace", 0);
@@ -140,8 +125,7 @@ public final class AlienTest {
         int badFrame = 0;
         int[] lastFrame = new int[list.size()];
         java.util.Arrays.fill(lastFrame, -1);
-        // DIAG (-PaiTrace=N) : meme trace que le port (Hires.dbgAiTrace), pour comparer frame a
-        // frame le comportement des aliens entre les deux implementations.
+        // -PaiTrace=N ecrit l'etat des N premiers monstres a chaque image.
         int trace = Integer.getInteger("rebirth.aiTrace", -1);
         for (int f = 0; f < 400; f++) {
             p.keyboardControl();
@@ -187,25 +171,25 @@ public final class AlienTest {
             }
         }
 
-        // Ligne de vue : depuis l'alien vers lui-meme (meme zone) -> vu.
-        Aliens.Alien a0 = list.get(0);
-        los.viewerX = a0.x;
-        los.viewerZ = a0.z;
-        los.viewerY = a0.height;
-        los.viewerZone = a0.zone;
-        los.viewerTop = a0.upperZone;
-        los.targetX = a0.x;
-        los.targetZ = a0.z;
-        los.targetY = a0.height;
-        los.targetZone = a0.zone;
-        los.targetTop = a0.upperZone;
+        // Un monstre se voit lui-meme...
+        Aliens.Alien premier = list.get(0);
+        los.viewerX = premier.x;
+        los.viewerZ = premier.z;
+        los.viewerY = premier.height;
+        los.viewerZone = premier.zone;
+        los.viewerTop = premier.upperZone;
+        los.targetX = premier.x;
+        los.targetZ = premier.z;
+        los.targetY = premier.height;
+        los.targetZone = premier.zone;
+        los.targetTop = premier.upperZone;
         los.canItBeSeen();
         boolean seeSelf = los.canSee;
-        // ... et vers une zone qui n'est pas dans sa liste de zones visibles -> pas vu.
+        // ... mais pas un secteur absent de sa liste de secteurs visibles.
         int hidden = -1;
         Level.Zone vz = null;
         for (Level.Zone z : lvl.zones()) {
-            if (z.id() == a0.zone) {
+            if (z.id() == premier.zone) {
                 vz = z;
             }
         }
@@ -228,34 +212,33 @@ public final class AlienTest {
             seeHidden = los.canSee;
         }
 
-        // Reaction : le joueur pose DEVANT l'alien (a 150 unites dans son axe, sinon le produit
-        // scalaire de ai_CheckInFront est nul et il ne reagit jamais) doit le faire attaquer.
-        int px = a0.x + (sc.sin(a0.angle) >> 8);
-        int pz = a0.z + (sc.cos(a0.angle) >> 8);
+        // Le joueur se pose DEVANT le monstre, qui doit l'attaquer. A la meme place que lui, il ne
+        // serait pas « devant ».
+        int px = premier.x + (sc.sin(premier.angle) >> 8);
+        int pz = premier.z + (sc.cos(premier.angle) >> 8);
         p.xOff = p.snapXOff = px << 16;
         p.zOff = p.snapZOff = pz << 16;
-        p.zone = a0.zone;
-        p.stoodInTop = a0.upperZone;
-        p.yOff = p.snapYOff = sim.zones[a0.zone].floorH - PlayerSim.PLR_STAND_HEIGHT;
+        p.zone = premier.zone;
+        p.stoodInTop = premier.upperZone;
+        p.yOff = p.snapYOff = sim.zones[premier.zone].floorH - PlayerSim.PLR_STAND_HEIGHT;
         Shots shots = new Shots(sim, glf, sc, lvl);
         Gunfire gunfire = new Gunfire(shots);
         FreeAim freeAim = new FreeAim(shots);
         shots.setTargets(al);
         shots.setPlayer(p);
         al.setFire(shots::fireAtPlayer);
-        al.shots = shots;                              // SHOOTPLAYER1 : l'impact des tirs rates
+        al.shots = shots;                              // pour l'impact des tirs rates
         Inventory inv = new Inventory();
         inv.defaultGame(glf);
         int reacted = 0;
         int alienShots = 0;
         int auxFrames = 0;
-        // Six cents images : en 1996 ai_CheckForDark compare le POINT de l'alien a la zone du
-        // joueur, si bien que le tirage « noir » a lieu meme dans sa zone, et chaque echec rearme
-        // le delai de reaction. Les aliens reagissent donc plus lentement qu'avant.
+        // Six cents images : dans une piece sombre, un monstre rate souvent le joueur, et chaque
+        // echec relance son delai de reaction.
         for (int f = 0; f < 600; f++) {
             p.beginFrame(1);
             al.run(p);
-            for (Aliens.Alien a : list) {              // graphique auxiliaire (eclats de tir)
+            for (Aliens.Alien a : list) {              // la flamme de leur tir
                 if (a.alive && a.auxFrame >= 0) {
                     auxFrames++;
                 }
@@ -270,51 +253,44 @@ public final class AlienTest {
                 }
             }
         }
-        int hurt = 200 - inv.health();                 // DEFAULTGAME donne 200 de sante
+        int hurt = 200 - inv.health();                 // une partie commence a 200 de sante
 
-        // Tir : le joueur, plasma en main, doit pouvoir tuer l'alien qu'il a devant lui.
-        al.setFire(null);                              // on isole le tir DU JOUEUR
-        inv.setAmmo(0, 500);                           // Plasma Bolt
-        // Mort = points de vie a zero (ai_JustDied). L'EMPLACEMENT, lui, n'est rendu qu'a la fin
-        // de l'animation de mort, qui dure plus que la fenetre du test pour certaines especes :
-        // attendre `alive` ferait passer pour increvable un monstre deja tombe.
-        final int startHp = a0.hitPoints & 0xFF;
+        // Le joueur, plasma en main, doit pouvoir tuer le monstre.
+        al.setFire(null);                              // seul le joueur tire
+        inv.setAmmo(0, 500);                           // les munitions du plasma
+        // Un monstre meurt a zero point de vie, mais son emplacement n'est rendu qu'apres
+        // l'animation de mort, trop longue pour cette epreuve.
+        final int startHp = premier.hitPoints & 0xFF;
         boolean killed = false;
         int gore = 0;
         for (int f = 0; f < 400 && !killed; f++) {
-            // On se replace SUR lui a chaque frame : c'est le chemin des degats qu'on teste, pas
-            // la visee (un alien colle a un mur rendrait le placement « devant lui » impossible).
-            p.xOff = p.snapXOff = a0.x << 16;
-            p.zOff = p.snapZOff = a0.z << 16;
-            p.zone = a0.zone;
-            p.stoodInTop = a0.upperZone;
-            // Hauteur de tir alignee sur l'alien : la balle part a yOff + 30*128 (fireProjectile)
-            // et le test de hauteur du jeu tolere 50 ; un alien volant serait sinon hors de portee.
-            p.yOff = p.snapYOff = (a0.height << 7) - 30 * 128;
-            p.angPos = (a0.angle + 4096) & SinCos.MASK;
+            // On se replace sur lui a chaque image : c'est le coup qu'on eprouve, pas la visee.
+            p.xOff = p.snapXOff = premier.x << 16;
+            p.zOff = p.snapZOff = premier.z << 16;
+            p.zone = premier.zone;
+            p.stoodInTop = premier.upperZone;
+            // La balle part trente unites sous l'oeil : on l'aligne sur le monstre, qui vole
+            // peut-etre.
+            p.yOff = p.snapYOff = (premier.height << 7) - 30 * 128;
+            p.angPos = (premier.angle + 4096) & SinCos.MASK;
             gunfire.fire(p, inv, 1, true);
             shots.update();
             al.run(p);
             gore = Math.max(gore, shots.alienShotsActive());
-            killed = !a0.alive || (startHp != 0 && (a0.hitPoints & 0xFF) == 0);
+            killed = !premier.alive || (startHp != 0 && (premier.hitPoints & 0xFF) == 0);
         }
-        for (int f = 0; f < 30; f++) {                 // laisse partir la gerbe de morceaux
+        for (int f = 0; f < 30; f++) {                 // le temps que les morceaux partent
             shots.update();
             al.run(p);
             gore = Math.max(gore, shots.alienShotsActive());
         }
-        // Un alien touche n'a pas forcement moins de points de vie : le jeu accumule les degats
-        // dans son workspace et ne compare qu'au quart (ai_TakeDamage). On compte donc les COUPS.
+        // Les degats s'accumulent avant d'entamer les points de vie : on compte donc les coups.
         boolean damaged = killed || al.hits > 0;
         String killDetail = killed ? "" : String.format(" (cible pv=%d cumul=%d mode=%d)",
-                a0.hitPoints & 0xFF, al.damageAccum(a0), a0.mode & 0xFF);
+                premier.hitPoints & 0xFF, al.damageAccum(premier), premier.mode & 0xFF);
 
-        // HITSCAN (Shotgun, arme 0) : le rayon doit toucher le monstre par sa seule geometrie.
-        // Ce chemin ne passe PAS par hitEnemies (qui ne suit que les projectiles en vol) ; il
-        // est reste sans degats jusqu'a ce qu'un joueur signale ne pas pouvoir tuer un alien.
-        // DISPERSION : chaque alien arrive a destination se choisit un point de controle AU
-        // HASARD. S'ils convergent tous vers le meme, c'est que le tirage est casse — c'est
-        // arrive, le reste de la division etant lu sur un quotient (cf. Aliens.randomCPt).
+        // Un monstre arrive a destination tire au hasard son prochain point de controle : ils ne
+        // doivent pas tous choisir le meme.
         java.util.Set<Integer> targets = new java.util.HashSet<>();
         for (Aliens.Alien a : al.aliens()) {
             if (a.alive) {
@@ -323,32 +299,32 @@ public final class AlienTest {
         }
         int spread = targets.size();
 
-        inv.setAmmo(7, 500);                           // Shotgun Shells : le fusil en consomme
+        inv.setAmmo(7, 500);                           // les cartouches du fusil
         int hitsBefore = al.hits;
         boolean scanHit = false;
-        Aliens.Alien a1 = null;
+        Aliens.Alien cible = null;
         for (Aliens.Alien a : al.aliens()) {
             if (a.alive && a.hitPoints != 0) {
-                a1 = a;
+                cible = a;
                 break;
             }
         }
-        if (a1 != null) {
+        if (cible != null) {
             for (int f = 0; f < 200 && !scanHit; f++) {
-                p.xOff = p.snapXOff = a1.x << 16;
-                p.zOff = p.snapZOff = a1.z << 16;
-                p.zone = a1.zone;
-                p.stoodInTop = a1.upperZone;
-                p.yOff = p.snapYOff = (a1.height << 7) - 30 * 128;
-                p.angPos = (a1.angle + 4096) & SinCos.MASK;
-                freeAim.fire(p, inv, 0, true);       // Shotgun : hitScan = 1
+                p.xOff = p.snapXOff = cible.x << 16;
+                p.zOff = p.snapZOff = cible.z << 16;
+                p.zone = cible.zone;
+                p.stoodInTop = cible.upperZone;
+                p.yOff = p.snapYOff = (cible.height << 7) - 30 * 128;
+                p.angPos = (cible.angle + 4096) & SinCos.MASK;
+                freeAim.fire(p, inv, 0, true);  // le fusil, un tir instantane
                 shots.update();
                 al.run(p);
-                scanHit = al.hits > hitsBefore || !a1.alive;
+                scanHit = al.hits > hitsBefore || !cible.alive;
             }
         }
 
-        // Souffle : une roquette tiree A COTE d'un alien doit le blesser sans le toucher.
+        // Une roquette tiree A COTE d'un monstre doit le blesser par son souffle.
         int blastHits = 0;
         Aliens.Alien victim = null;
         for (Aliens.Alien a : list) {
@@ -359,15 +335,15 @@ public final class AlienTest {
         }
         if (victim != null) {
             int before = al.hits;
-            inv.setAmmo(2, 50);                        // Rocket
+            inv.setAmmo(2, 50);                        // les roquettes
             for (int f = 0; f < 200 && victim.zone >= 0; f++) {
-                p.xOff = p.snapXOff = (victim.x + 400) << 16;   // a 400 unites sur le cote
+                p.xOff = p.snapXOff = (victim.x + 400) << 16;   // a cote de lui
                 p.zOff = p.snapZOff = victim.z << 16;
                 p.zone = victim.zone;
                 p.stoodInTop = victim.upperZone;
                 p.yOff = p.snapYOff = (victim.height << 7) - 30 * 128;
-                p.angPos = 6144;                       // vers -x : le tir passe a cote
-                gunfire.fire(p, inv, 5, true);        // Rocket Launcher
+                p.angPos = 6144;                       // le tir passe a cote
+                gunfire.fire(p, inv, 5, true);        // le lance-roquettes
                 shots.update();
                 al.run(p);
             }
@@ -376,13 +352,11 @@ public final class AlienTest {
 
         boolean ok = slept && badZone == 0 && badFrame == 0 && moved > 0 && animChanges > 0
                 && seeSelf && !seeHidden && reacted > 0 && damaged
-                // le joueur plante devant eux doit finir par prendre quelque chose : un tir parti
-                // (riposte a distance) ou des degats (morsure au corps a corps)
+                // le joueur doit avoir recu un tir ou une morsure
                 && (alienShots > 0 || hurt > 0)
-                // le rayon hitscan doit toucher : sans ca, fusil et mitrailleuse sont inoffensifs
-                && (a1 == null || scanHit)
-                // et ils ne doivent pas tous viser le meme point de controle — mesurable
-                // seulement si assez d'aliens se sont REVEILLES (les dormants gardent leur but).
+                // le tir instantane doit toucher
+                && (cible == null || scanHit)
+                // les buts sont disperses, si assez de monstres sont reveilles pour en juger
                 && (moved < 8 || lvl.controlPoints().size() < 4 || spread > 1);
         System.out.printf("=== AlienTest %s : %d aliens, %d ont bouge, %d changements de frame,"
                 + " vue (soi %b / cache %b), reaction %d frames, riposte %d tirs / %d degats,"
@@ -392,7 +366,7 @@ public final class AlienTest {
                 alienShots, hurt,
                 killed ? ("tue, " + gore + " morceaux")
                         : ((damaged ? al.hits + " coups" : "SANS EFFET") + killDetail),
-                a1 == null ? "n/a" : (scanHit ? "touche" : "SANS EFFET"), spread,
+                cible == null ? "n/a" : (scanHit ? "touche" : "SANS EFFET"), spread,
                 blastHits, al.missedShots, auxFrames, slept ? "ok" : "ROMPU",
                 ok ? "" : String.format("  [!] ECHEC (zones %d, frames %d)", badZone, badFrame));
         return ok;

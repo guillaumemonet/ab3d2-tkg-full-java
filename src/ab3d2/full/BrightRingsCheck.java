@@ -14,25 +14,19 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 /**
- * Verifie les ANNEAUX DE LUMIERE : les soixante-quatre octets de la boussole, pour plusieurs
- * positions dans plusieurs secteurs de chaque niveau.
+ * Verifie les anneaux de lumiere : l'eclairage autour d'un point, direction par direction, pour
+ * plusieurs positions dans plusieurs secteurs de chaque niveau.
  *
- * <p>L'eclairage est seme d'abord — les clignotements avancent, la table est refaite, les
- * lumieres mobiles sont posees — exactement comme l'oracle l'a fait. C'est la table qui nourrit
- * la boussole : sans elle les seize rangs ne diraient rien.
- *
- * <h2>Ce qui est ecarte, et par qui</h2>
- *
- * <p>Le jeu ne verifie aucun de ses indices : une liste de points de bord sans fin continue
- * dans le secteur suivant, et au-dela du dernier secteur elle lit ce qui trainait la. Ces
- * cas-la ne sont pas comparables, et la decision de les ecarter est prise ICI, en refaisant le
- * parcours — jamais d'apres ce que la routine eprouvee a compte. C'est la lecon du melange
- * additif et du miroitement : une faute ne doit pas pouvoir prononcer son propre acquittement.
+ * <p>L'eclairage du niveau est d'abord avance comme il l'etait pour le releve : clignotements, puis
+ * lumieres mobiles.
  */
 public final class BrightRingsCheck {
 
-    /** Les soixante-quatre octets de la boussole. */
+    /** Les soixante-quatre valeurs des anneaux. */
     private static final int ANNEAUX = 64;
+
+    /** Le jeu ne sait pas designer une arete au-dela de ce rang. */
+    private static final int ARETES = 2048;
 
     private BrightRingsCheck() {
     }
@@ -109,7 +103,7 @@ public final class BrightRingsCheck {
                 int x = o.get("x").getAsInt();
                 int z = o.get("z").getAsInt();
                 boolean haut = o.get("upper").getAsBoolean();
-                // Une boussole neuve par pose : l'oracle remet le dernier angle a zero.
+                // Des anneaux neufs a chaque pose : le releve repart lui aussi d'un angle nul.
                 BrightRings rings = new BrightRings(lvl, lights, Data.sinCos());
                 rings.calc(zone, haut, x, z);
                 vides += rings.emptyRings();
@@ -143,20 +137,16 @@ public final class BrightRingsCheck {
     }
 
     /**
-     * Vrai si la boussole de ce secteur lirait hors des tables du jeu.
-     *
-     * <p>Refait le parcours : les aretes du contour, puis, pour le secteur lui-meme et pour
-     * chacun de ses voisins, la liste des points de bord et le rang de luminosite qui l'y
-     * accompagne. C'est une copie deliberee de {@code BrightRings}, et c'est tout l'interet :
-     * la decision d'ecarter ne doit rien devoir au code qu'on eprouve.
+     * Vrai si l'eclairage de ce secteur sort des tables du jeu, qui lirait alors n'importe quoi. Le
+     * parcours est refait ici expres : la decision d'ecarter un cas ne doit rien devoir au code
+     * verifie.
      */
     private static boolean horsDesTables(Level lvl, int zone) {
         if (horsDuSecteur(lvl, zone)) {
             return true;
         }
         for (int e : lvl.zones().get(zone).outline()) {
-            int off = (short) (e << 4);
-            if ((off >> 4) != e || e >= lvl.edges().size()) {
+            if (e >= ARETES || e >= lvl.edges().size()) {
                 return true;
             }
             int join = lvl.edges().get(e).joinZone();
@@ -188,7 +178,7 @@ public final class BrightRingsCheck {
         }
     }
 
-    /** Le numero de point a un rang de la table MISE A PLAT. */
+    /** Le numero du point de bord a ce rang, tous secteurs a la suite. */
     private static int pointDeBord(Level lvl, int at) {
         var pts = lvl.zones().get(at / Lights.POINTS).borderPoints();
         int k = at % Lights.POINTS;

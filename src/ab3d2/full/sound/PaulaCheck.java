@@ -17,27 +17,17 @@ import java.util.Base64;
 import java.util.List;
 
 /**
- * Verifie LES BRUITAGES, de l'attenuation aux octets que chaque canal recoit.
+ * Verifie les bruitages :
  *
- * <p>Quatre choses sont eprouvees :
+ * <ul>
+ *   <li>l'attenuation, a tous les volumes ;</li>
+ *   <li>le depaquetage des soixante-quatre bruitages ;</li>
+ *   <li>une suite d'appels : apres chaque pas, les huit voix et ce que recoit chaque canal ;</li>
+ *   <li>les trames jouees bout a bout, sans un echantillon de trop ni de moins.</li>
+ * </ul>
  *
- * <ol>
- *   <li>l'ATTENUATION : les deux cent cinquante-six echantillons, a soixante-cinq volumes ;</li>
- *   <li>les SOIXANTE-QUATRE BRUITAGES, par leur longueur, leurs premiers et derniers octets et
- *       une signature de toute l'onde. C'est le depaqueteur a differences de Fibonacci et son
- *       ecretage qui passent la ;</li>
- *   <li>une SUITE d'appels — poser un bruit, melanger une trame — ou l'on compare apres chaque
- *       pas les huit cases, les huit voix, et les deux cents octets de chacun des quatre
- *       canaux ;</li>
- *   <li>le JEU de ces trames par la puce du kit : elles doivent en sortir bout a bout, chacune a
- *       son volume, sans un echantillon de trop ni de moins.</li>
- * </ol>
- *
- * <p>La suite joue sur des echantillons INVENTES, que l'oracle donne. Ce n'est pas une
- * facilite : le melangeur lit toujours une trame entiere et depasse donc la fin du dernier
- * echantillon, la ou le jeu d'origine lit un tas dont personne ne sait rien. Avec des ondes
- * posees pour l'occasion, suivies de silence des deux cotes, la derniere trame redevient
- * comparable comme les autres.
+ * <p>La suite joue des echantillons inventes, suivis de silence : le jeu lit toujours une trame
+ * entiere et depasse la fin du dernier, la ou il n'y a rien a comparer.
  */
 public final class PaulaCheck {
 
@@ -81,10 +71,8 @@ public final class PaulaCheck {
             }
             if (banque.length(i) != attendu) {
                 if (attendu == 0 && banque.length(i) > 0) {
-                    // Les entrees 60 et 61 ne sont PAS des noms de bruitage : ce sont le
-                    // pave de sol et les cartes de textures, atteints parce que la table
-                    // deborde. Les deux hotes ne resolvent pas « TKG1: » de la meme
-                    // facon, et rien ne joue jamais ces rangs-la.
+                    // Les entrees 60 et 61 ne sont pas des bruitages mais des fichiers de
+                    // textures, dont les noms suivent. Rien ne les joue.
                     remarques.add(String.format("bruitage %d (%s) : %d octets ici, rien"
                             + " dans l'oracle — ce n'est pas un bruitage", i,
                             c.get("file").getAsString(), banque.length(i)));

@@ -13,16 +13,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 /**
- * Verifie le PVS par arete contre le portage, octet par octet.
+ * Verifie ce que l'on voit au travers de chaque ouverture, sur tous les secteurs des seize niveaux.
  *
- * <p>C'est la plus volumineuse des verifications : un octet par secteur potentiellement visible
- * et par ouverture, sur tous les secteurs des seize niveaux. Elle est aussi la plus sensible,
- * parce qu'elle eprouve une RECURSION : une seule arete franchie a tort ouvre une branche
- * entiere, et le resultat diverge loin du point de depart.
- *
- * <p>On compare aussi ce qui structure les masques — l'ordre des ouvertures, les sommets qui les
- * portent, l'ordre de la liste de visibilite — parce qu'un masque juste range dans le mauvais
- * ordre serait tout aussi faux.
+ * <p>Le calcul passe d'ouverture en ouverture : une seule franchie a tort ouvre toute une branche.
+ * L'ordre des ouvertures, leurs sommets et l'ordre des secteurs se comparent aussi.
  */
 public final class EdgePvsCheck {
 
@@ -55,8 +49,8 @@ public final class EdgePvsCheck {
             EdgePvs pvs = Data.edgePvs(lettre);
             int ecartsNiveau = 0;
 
-            // Les portes d'abord : c'est leur rang qui donne les bits de condition, donc une
-            // liste decalee fausserait tous les masques sans toucher a la geometrie.
+            // Les portes d'abord : leur rang donne les bits de condition, une liste decalee
+            // fausserait tout.
             JsonArray portes = n.getAsJsonArray("doors");
             if (!memeListe(pvs.doorZones(), portes)) {
                 ecartsNiveau++;
@@ -112,8 +106,7 @@ public final class EdgePvsCheck {
                 }
 
                 String vis = o.get("vis").getAsString();
-                // Gson laisse tomber les champs nuls : un secteur sans porte dans son
-                // voisinage n'a pas de clef "cond" du tout.
+                // Un secteur sans porte dans son voisinage n'a pas de clef "cond".
                 JsonElement condElement = o.get("cond");
                 String cond = (condElement == null || condElement.isJsonNull())
                         ? null : condElement.getAsString();
@@ -121,8 +114,7 @@ public final class EdgePvsCheck {
                     ecartsNiveau += note(ecarts + ecartsNiveau, "%c secteur %d :"
                             + " conditions de portes %s, l'oracle dit %s", lettre, z,
                             pvs.conditional(z) ? "oui" : "non", cond != null ? "oui" : "non");
-                    // On continue quand meme : ce qui compte d'abord est que la VISIBILITE
-                    // soit la meme, et c'est ce desaccord-la qu'il faut voir s'il existe.
+                    // On continue : la visibilite peut etre juste quand meme.
                     cond = null;
                 }
 

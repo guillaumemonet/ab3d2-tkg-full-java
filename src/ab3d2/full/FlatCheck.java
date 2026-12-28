@@ -17,18 +17,12 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Verifie la projection des sols, des plafonds et des plans d'eau, tranche par tranche.
+ * Verifie la projection des sols, des plafonds et des plans d'eau, tranche par tranche : le nombre
+ * de tranches et les sept valeurs de chacune. Les positions dans la texture se comparent avec leur
+ * fraction, qui se reporte d'un pixel au suivant.
  *
- * <p>On compare les SEPT valeurs de chaque tranche, et non seulement ses deux bords : la
- * distance, le rang d'ombrage et les deux accumulateurs de texture en font partie. Les
- * accumulateurs se comparent entiers, en virgule fixe, parce que leur partie fractionnaire se
- * reporte d'un pixel au suivant.
- *
- * <p>Le nombre de tranches compte autant que leur contenu : il dit si le contour a ete trace sur
- * les memes lignes d'ecran, et c'est tout le decoupage vertical qui s'y joue.
- *
- * <p>La teinte d'eau plein ecran se verifie aussi : elle ne s'arme qu'en RENONCANT a dessiner,
- * c'est-a-dire exactement dans les cas qui ne produisent aucune tranche.
+ * <p>La teinte d'eau plein ecran se verifie aussi : elle ne vient que quand il n'y a rien a
+ * dessiner.
  */
 public final class FlatCheck {
 
@@ -165,7 +159,7 @@ public final class FlatCheck {
     private static final String[] CHAMPS =
             {"ligne", "gauche", "droite", "distance", "luminosite", "texture", "pas"};
 
-    /** Les surfaces d'un niveau, retrouvables par leur offset dans le fichier graphe. */
+    /** Les surfaces d'un niveau, par leur position dans le fichier. */
     private static Map<Integer, Level.Flat> index(Level lvl) {
         Map<Integer, Level.Flat> out = new HashMap<>();
         for (Level.Zone z : lvl.zones()) {

@@ -14,24 +14,18 @@ import java.nio.file.Path;
 import java.util.Base64;
 
 /**
- * Verifie le TABLEAU DE BORD, pixel par pixel.
+ * Verifie le tableau de bord, pixel par pixel :
  *
- * <p>Quatre choses y sont eprouvees, et chacune contre les octets que le portage fidele pose
- * vraiment a l'ecran :
+ * <ul>
+ *   <li>la bordure ;</li>
+ *   <li>les cinq jeux de chiffres ;</li>
+ *   <li>le bandeau entier, pour chaque etat des munitions, de l'energie, des armes tenues et de
+ *       l'arme choisie ;</li>
+ *   <li>le reticule et une ligne de texte.</li>
+ * </ul>
  *
- * <ol>
- *   <li>la BORDURE, quatre-vingt-un mille neuf cent vingt octets, depuis ses huit plans de
- *       bits ;</li>
- *   <li>les CINQ JEUX DE CHIFFRES, remis a plat depuis leur entrelacement par dix ;</li>
- *   <li>le BANDEAU en entier — pas seulement les trois rectangles ecrits — pour chaque etat de
- *       munitions, d'energie, d'armes tenues et d'arme choisie ;</li>
- *   <li>le RETICULE et une ligne de TEXTE en police proportionnelle.</li>
- * </ol>
- *
- * <p>Les derniers cas du bandeau sont des cas EN SUITE : l'oracle y a joue un etat avant celui
- * qu'il releve. Le portage, lui, ne connait que l'etat final et redessine tout. Qu'ils passent
- * est la preuve que la paresse du jeu d'origine — ne redessiner un chiffre que s'il a change —
- * ne change rien a ce qu'on voit.
+ * <p>Le jeu ne redessine un chiffre que s'il a change, et ce portage redessine tout. Les derniers
+ * cas du bandeau partent donc d'un autre etat : l'image doit etre la meme.
  */
 public final class HudCheck {
 
@@ -84,9 +78,8 @@ public final class HudCheck {
             if (c.has("prevAmmo")) {
                 suites++;
             }
-            // Le tampon est SEME, et non efface : le bandeau doit poser lui-meme chacune de ses
-            // vingt-quatre lignes, y compris les huit dernieres que l'image de bordure laisse
-            // noires. Un tampon efface ne distinguerait pas « pose du noir » de « ne pose rien ».
+            // Le tampon part d'un damier : sur un fond noir, on ne verrait pas une ligne noire
+            // oubliee.
             semer(ecran);
             boolean[] armes = new boolean[10];
             for (int k = 0; k < 10; k++) {
@@ -177,11 +170,8 @@ public final class HudCheck {
     }
 
     /**
-     * Le damier seme dans le tampon avant chaque appel.
-     *
-     * <p>Aucune de ses valeurs n'est nulle, et c'est tout l'interet : on releve ensuite ce qui
-     * a CHANGE, sur l'ecran entier. Une ecriture hors de l'endroit prevu se verrait, et une
-     * encre nulle posee par erreur aussi — sur un tampon efface, elle passerait inapercue.
+     * Le damier pose avant chaque dessin. Aucune valeur n'y est nulle : une encre nulle posee par
+     * erreur se voit, comme toute ecriture hors de sa place.
      */
     private static void semer(byte[] ecran) {
         for (int i = 0; i < ecran.length; i++) {
@@ -193,7 +183,7 @@ public final class HudCheck {
         return (at * 7 + (at / SPAN) * 13) % 251 + 1;
     }
 
-    /** Tout ce que la routine a ecrit dans l'ecran entier, compare a ce que l'oracle a releve. */
+    /** Tout ce qui a change dans l'ecran, compare au releve. */
     private static int compareEcrits(String quoi, byte[] ecran, JsonObject c) {
         JsonArray attendu = c.getAsJsonArray("written");
         StringBuilder mien = new StringBuilder();

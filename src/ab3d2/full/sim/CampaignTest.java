@@ -4,31 +4,21 @@ import ab3d2.full.Data;
 import ab3d2.full.level.Level;
 
 /**
- * LA PARTIE, eprouvee : la sortie, la mort, et ce qu'on emporte.
- *
- * <p>Il n'y a pas d'oracle a confronter ici — rien de tout cela ne calcule quoi que ce soit, ce
- * sont des REGLES. Ce harnais les verifie donc contre l'assembleur lui-meme, regle par regle,
- * et chacune porte la ligne qui la justifie.
- *
- * <h2>Les quatre regles</h2>
+ * Verifie les regles de la partie :
  *
  * <ol>
- *   <li><b>La sortie prend neuf images, pas une.</b> Le secteur ajoute deux par image, la
- *       presentation en retire un : le solde est de +1, et il faut atteindre neuf. Huit images
- *       passees dans la zone suffisent donc tout juste.</li>
- *   <li><b>Ressortir re-materialise.</b> Hors de la zone, plus personne n'ajoute et la
- *       presentation continue de retirer : le compte redescend a zero tout seul.</li>
- *   <li><b>Mourir ne fait pas avancer le compteur.</b> {@code endlevel} regarde la sante et
- *       elle seule ; a zero, on recommence le meme niveau.</li>
- *   <li><b>Ce qu'on ramasse dans un niveau qu'on ne finit pas est perdu.</b> L'inventaire de la
- *       partie n'est mis a jour que si {@code Game_FinishedLevel_b} est pose.</li>
+ *   <li>la sortie prend neuf images : le secteur de sortie ajoute deux par image, la presentation
+ *       en retire un ;</li>
+ *   <li>quitter le secteur avant la fin annule la sortie, peu a peu ;</li>
+ *   <li>mourir fait recommencer le meme niveau ;</li>
+ *   <li>ce qu'on ramasse dans un niveau qu'on ne finit pas est perdu.</li>
  * </ol>
  *
  * <pre>gradle -p full campaignTest</pre>
  */
 public final class CampaignTest {
 
-    /** Le solde par image dans la zone de sortie : +2 du secteur, -1 de la presentation. */
+    /** Le compte a atteindre pour sortir. */
     private static final int SEUIL = 9;
 
     private static int echecs;
@@ -59,7 +49,7 @@ public final class CampaignTest {
             w.player.zone = sortie;                    // on se tient dans la zone
             pied(w);
             images++;
-            w.shimmerStep();                           // Vid_Present : -1
+            w.shimmerStep();
         }
         verifier("la sortie prend huit images", images == 8, "il en a fallu " + images);
         verifier("le compte atteint le seuil", w.teleportFrame >= SEUIL - 1,
@@ -95,7 +85,7 @@ public final class CampaignTest {
         Campaign c = new Campaign(Data.database());
         World w = c.begin();
         verifier("on commence au niveau A", c.letter() == 'a', "niveau " + c.letter());
-        w.objects.inventory.consumables[0] = 0;        // move.w #0,Plr1_Health_w
+        w.objects.inventory.consumables[0] = 0;
         pied(w);
         verifier("la sante nulle acheve le niveau", w.finished, "le niveau continue");
         Campaign.Outcome r = c.endLevel();
@@ -169,11 +159,7 @@ public final class CampaignTest {
                 bonnes + " sur " + Campaign.LEVELS);
     }
 
-    /**
-     * Le pied de {@code game_main_loop} seul : ni joueur, ni monstres, ni portes. On ne veut
-     * que la regle de sortie, et la faire tourner avec toute la simulation la noierait dans
-     * cent autres choses.
-     */
+    /** La regle de sortie seule, sans joueur, ni monstres, ni portes. */
     private static void pied(World w) {
         w.frame(new World.Input());
     }

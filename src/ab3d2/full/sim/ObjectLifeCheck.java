@@ -70,14 +70,14 @@ public final class ObjectLifeCheck {
         ObjectRuntime objets = new ObjectRuntime(lvl, data, glf);
         // Une partie neuve pour les deux premieres series, un inventaire plein pour la troisieme.
         objets.inventory.defaultGame(glf);
-        JsonObject d0 = n.getAsJsonObject("startInventory");
-        var c0 = d0.getAsJsonArray("consumables");
-        for (int i = 0; i < c0.size(); i++) {
-            objets.inventory.consumables[i] = c0.get(i).getAsInt();
+        JsonObject depart = n.getAsJsonObject("startInventory");
+        var consommables = depart.getAsJsonArray("consumables");
+        for (int i = 0; i < consommables.size(); i++) {
+            objets.inventory.consumables[i] = consommables.get(i).getAsInt();
         }
-        var i0 = d0.getAsJsonArray("items");
-        for (int i = 0; i < i0.size(); i++) {
-            objets.inventory.items[i] = i0.get(i).getAsInt();
+        var objetsTenus = depart.getAsJsonArray("items");
+        for (int i = 0; i < objetsTenus.size(); i++) {
+            objets.inventory.items[i] = objetsTenus.get(i).getAsInt();
         }
 
         // Le releve pose le joueur a chaque image : hors de toute zone dans la premiere serie, sur

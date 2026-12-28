@@ -16,21 +16,15 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Verifie le TRI DES CHOSES : lesquelles dessiner dans ce secteur, et dans quel ordre.
+ * Verifie le tri des choses : lesquelles dessiner dans un secteur, et dans quel ordre. La table
+ * entiere se compare, cases vides comprises.
  *
- * <p>On confronte la TABLE ENTIERE, cases vides comprises — quatre-vingts profondeurs et
- * quatre-vingts rangs. Se contenter des cases servies laisserait passer tout ce qui se joue au
- * bout : le glissement d'un cran, la chose la plus proche qui tombe, la coupure a la premiere
- * profondeur negative.
+ * <p>Les secteurs et les etages viennent du releve : le jeu en tient pour le dessin une copie qu'il
+ * ne rafraichit qu'une image sur cinq.
  *
- * <p>Les secteurs de DESSIN et les octets d'etage viennent de l'oracle, qui les a releves tels
- * que le jeu les avait. Ce ne sont pas ceux du fichier : le jeu en tient une copie qu'il ne
- * rafraichit qu'une image sur cinq, et c'est elle qui decide.
- *
- * <p>Un cas par niveau entasse toutes les choses dans un seul secteur, pour atteindre le
- * debordement de la table — que les seize niveaux publies n'atteignent jamais. Un autre reduit
- * la fenetre a un pixel : la routine sort alors AVANT d'avoir vide la table, et on verifie les
- * deux choses a la fois, qu'elle ne dessine rien et qu'elle ne touche a rien.
+ * <p>Un cas par niveau entasse toutes les choses dans un seul secteur, pour faire deborder la
+ * table. Un autre reduit la fenetre a un pixel : rien ne doit se dessiner, et la table doit rester
+ * intacte.
  */
 public final class SpriteOrderCheck {
 
@@ -63,8 +57,7 @@ public final class SpriteOrderCheck {
         char courant = 0;
         int ecartsNiveau = 0;
 
-        // La table telle que le cas precedent l'a laissee : c'est elle qu'une fenetre vide doit
-        // laisser intacte.
+        // La table du cas precedent, qu'une fenetre vide doit laisser intacte.
         int[] avantDepth = new int[Sprites.SLOTS];
         int[] avantWhich = new int[Sprites.SLOTS];
 

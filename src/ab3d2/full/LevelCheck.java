@@ -15,14 +15,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Verifie que la lecture directe des fichiers de niveau donne le meme resultat que le portage.
- *
- * <p>Le corpus de reference est celui qu'extrait le remake, lui-meme produit en lisant la
- * memoire du portage apres chargement. Si la lecture SANS memoire plate retrouve les memes
- * compteurs et les memes valeurs, c'est que la conversion est juste — pas qu'elle est jolie.
- *
- * <p>La comparaison est volontairement severe : chaque entite est confrontee champ par champ,
- * dans l'ordre. Un decalage d'un seul enregistrement ferait tout tomber.
+ * Verifie la lecture des niveaux : chaque entite, arete, secteur, mur et surface, champ par champ
+ * et dans l'ordre. La reference vient de l'extraction du remake.
  */
 public final class LevelCheck {
 
@@ -84,7 +78,7 @@ public final class LevelCheck {
         }
     }
 
-    /** Ce que la reference rend differemment du fichier, sans que ce soit une erreur de lecture. */
+    /** Les ecarts dus a la reference, et non a la lecture. */
     private static final List<String> remarques = new ArrayList<>();
 
     private static List<String> compare(Level lvl, Path json) throws IOException {
@@ -128,7 +122,7 @@ public final class LevelCheck {
             if (e.has("angle")) {
                 eq(pb, "entite " + i + " angle", a.angle(), e.get("angle").getAsInt());
             }
-            // La reference ne releve l'etat de depart que pour les monstres.
+            // La reference ne donne l'etat de depart que des monstres.
             if (e.has("hitPoints")) {
                 eq(pb, "entite " + i + " vie", a.hitPoints(), e.get("hitPoints").getAsInt());
                 eq(pb, "entite " + i + " equipe", a.team(), e.get("team").getAsInt());
@@ -147,8 +141,8 @@ public final class LevelCheck {
         // --- les aretes : la table globale ---
         JsonArray eds = o.getAsJsonArray("edges");
         if (eds != null) {
-            // Le nombre ne peut PAS etre compare : la reference lit au-dela de la table (voir
-            // LevelReader). On confronte donc ce qui existe des deux cotes, et on signale.
+            // Le nombre ne se compare pas : la reference lit au-dela de la table. On compare ce
+            // qui existe des deux cotes, et on le signale.
             if (lvl.edges().size() != eds.size()) {
                 remarques.add(String.format(
                         "%c : %d aretes lues, la reference en annonce %d -- elle lit au-dela"
@@ -207,8 +201,8 @@ public final class LevelCheck {
                         JsonObject v = pv.get(k).getAsJsonObject();
                         eq(pb, q + " visible " + k, a.visible().get(k).zone(),
                                 v.get("zone").getAsInt());
-                        // La reference garde le rang du groupe, en mots ; nous gardons le
-                        // groupe lui-meme, qui porte ce rang.
+                        // La reference garde le rang du groupe, et nous le groupe, qui porte ce
+                        // rang.
                         Level.Clip g = a.visible().get(k).clip();
                         eq(pb, q + " decoupe " + k, g == null ? -1 : g.wordIndex(),
                                 v.get("clip").getAsInt());
@@ -283,16 +277,8 @@ public final class LevelCheck {
         if (msg != null) {
             for (int i = 0; i < Math.min(lvl.messages().size(), msg.size()); i++) {
                 String attendu = msg.get(i).isJsonNull() ? "" : msg.get(i).getAsString();
-                // Les messages ne comptent PAS comme un ecart, parce que c'est la reference qui
-                // s'ecarte du fichier et non l'inverse -- verifie sur les octets bruts :
-                //   - le niveau A porte bien « They leadto the rest » SANS espace, et les mots
-                //     y sont coupes en plein milieu toutes les 40 colonnes (« reco|gnize »),
-                //     donc le bloc est une chaine continue que l'afficheur replie, pas quatre
-                //     lignes ;
-                //   - le message 3 du niveau E fait exactement 160 caracteres et finit par un
-                //     point, que la reference n'a plus.
-                // La reference porte donc du texte DEJA replie puis recolle, qui gagne des
-                // espaces aux limites de colonne et perd parfois son dernier caractere.
+                // Les messages ne comptent pas comme un ecart : la reference les a deja replies a
+                // la largeur de l'ecran, ce qui ajoute des espaces et perd parfois un caractere.
                 if (!sansEspaces(lvl.messages().get(i)).equals(sansEspaces(attendu))) {
                     remarques.add(String.format(
                             "%c message %d : le fichier dit \"%s\", la reference \"%s\"",
@@ -341,7 +327,9 @@ public final class LevelCheck {
         }
     }
 
-    /** Le plus grand indice d'arete qu'un secteur designe : la table doit aller au moins la. */
+    /**
+     * Le plus grand rang d'arete qu'un secteur designe : la table doit aller au moins jusque-la.
+     */
     private static int maxEdgeUtilisee(Level lvl) {
         int mx = -1;
         for (Level.Zone z : lvl.zones()) {
@@ -352,7 +340,7 @@ public final class LevelCheck {
         return mx;
     }
 
-    /** Texte prive de tous ses espaces : on compare les mots, pas la mise en page. */
+    /** Le texte sans ses espaces : on compare les mots, pas la mise en page. */
     private static String sansEspaces(String s) {
         return s.replaceAll("\s+", "");
     }
@@ -370,11 +358,7 @@ public final class LevelCheck {
     }
 
     /**
-     * Les murs, confrontes un a un dans l'ordre ou le programme d'habillage les dessine.
-     *
-     * <p>La reference les a releves en parcourant les secteurs puis, pour chacun, l'etage bas
-     * avant l'etage haut. On refait le meme parcours, et {@code gfxOfs} sert de garde-fou : si
-     * un seul enregistrement etait mal dimensionne, tous les offsets suivants glisseraient.
+     * Les murs, dans l'ordre ou l'habillage les dessine : par secteur, l'etage bas avant le haut.
      */
     private static void verifieMurs(List<String> pb, Level lvl, JsonArray ref) {
         if (ref == null) {
@@ -400,8 +384,7 @@ public final class LevelCheck {
             eq(pb, q + " offset", w.offset(), r.get("gfxOfs").getAsInt());
             eq(pb, q + " etage haut", hauts.get(i) ? 1 : 0,
                     r.get("upper").getAsBoolean() ? 1 : 0);
-            // La reference ramene a -1 les murs absents de la carte, la ou le moteur se
-            // contente de voir l'octet haut negatif et de ne rien tracer.
+            // La reference met -1 pour tous les murs absents de la carte.
             eq(pb, q + " emplacement carte", w.onMap() ? w.mapSlot() : -1,
                     r.get("mapSlot").getAsInt());
             eq(pb, q + " porte sur la carte", w.onMap() && w.mapDoor() ? 1 : 0,
@@ -448,10 +431,8 @@ public final class LevelCheck {
             eq(pb, q + " hauteur", fl.y(), r.get("y").getAsInt());
             eq(pb, q + " tuile", fl.tileIndex(), r.get("tile").getAsInt());
             JsonArray pts = r.getAsJsonArray("points");
-            // La reference s'arrete un point trop tot : elle prend le compteur pour le nombre
-            // de sommets alors que la boucle de rendu en parcourt un de plus. Sa propre liste
-            // de points de bord la dement -- le secteur 0 du niveau A y porte [3,2,4,5] tandis
-            // que sa surface n'a que [3,2,4]. On compte donc l'ecart comme une remarque.
+            // La reference oublie le dernier point du contour. On compte cet ecart comme une
+            // remarque.
             if (fl.corners().size() != pts.size()) {
                 manquants++;
             }
@@ -486,7 +467,7 @@ public final class LevelCheck {
         return out;
     }
 
-    /** Une table de routage, octet par octet. */
+    /** Une table de chemins. */
     private static void tableRoutage(List<String> pb, String quoi, int[] notre, JsonArray ref) {
         if (ref == null) {
             return;

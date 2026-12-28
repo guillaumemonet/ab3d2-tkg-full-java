@@ -9,14 +9,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 /**
- * UNE IMAGE DU MENU, prise apres un nombre d'images donne.
- *
- * <p>Le menu ne se regarde pas en une image : son feu met une seconde a s'etablir, son texte
- * n'arrive qu'a la trente-cinquieme et son fondu en prend seize. Une capture a l'image zero ne
- * montre rien du tout, ce qui ne veut pas dire que le menu est casse.
+ * Une image du menu, prise apres un nombre d'images donne. Il en faut quelques-unes : le feu met
+ * une seconde a s'etablir, et le texte n'arrive qu'a la trente-cinquieme.
  *
  * <pre>
- * gradle -p full menuShot                      # soixante images
+ * gradle -p full menuShot                        # soixante images
  * gradle -p full menuShot -Pframes=200 -Pdown=3  # apres trois crans vers le bas
  * </pre>
  */

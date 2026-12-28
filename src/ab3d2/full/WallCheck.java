@@ -17,15 +17,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Verifie la projection verticale des murs contre le portage, bande par bande.
- *
- * <p>On compare les SIX valeurs de chaque bande — abscisse, texture, distance, haut, bas,
- * luminosite — et non seulement le haut et le bas. Les accumulateurs sont compares entiers, en
- * virgule fixe : la partie fractionnaire se reporte d'une colonne a la suivante, et une erreur
- * d'un bit a gauche de l'ecran se voit a droite.
- *
- * <p>Le nombre de bandes compte autant que leur contenu : il dit si le mur a ete coupe le meme
- * nombre de fois, et c'est tout le reglage de finesse qui s'y joue.
+ * Verifie la projection des murs, bande par bande : leur nombre et les six valeurs de chacune.
+ * Elles se comparent avec leur fraction, qui se reporte d'une colonne a la suivante.
  */
 public final class WallCheck {
 
@@ -75,7 +68,7 @@ public final class WallCheck {
             int angle = c.get("angle").getAsInt();
             int centreY = c.get("centreY").getAsInt();
             boolean fin = c.get("goodRender").getAsBoolean();
-            // La hauteur de l'oeil est rangee au 256e, comme le haut et le bas des pans.
+            // La hauteur de l'oeil a huit bits de fraction, comme le haut et le bas des pans.
             int playerY = c.get("y").getAsInt() << 8;
 
             view.screen(true);
@@ -101,9 +94,8 @@ public final class WallCheck {
                 bandes += oracle.size();
 
                 if (mur.outOfTable() > 0) {
-                    // Un morceau plus large que la table d'iterations : l'original y lit ce qui
-                    // suit en memoire, et ce qui suit n'est pas la meme chose ici que sur
-                    // l'Amiga. On ne compare pas ce pan, on le COMPTE. Voir Wall.beyond.
+                    // Un morceau plus large que la table du jeu, qui lit alors ce qui suit : on ne
+                    // le compare pas, on le compte. Voir Wall.beyond.
                     horsTable++;
                     System.out.printf("    %c secteur %d angle %4d %s, pan %d :"
                             + " %d morceau(x) plus large(s) que la table, %d bandes contre %d%n",
@@ -151,7 +143,7 @@ public final class WallCheck {
     private static final String[] CHAMPS =
             {"abscisse", "texture", "distance", "haut", "bas", "luminosite"};
 
-    /** Les pans d'un niveau, retrouvables par leur offset dans le fichier graphe. */
+    /** Les pans d'un niveau, par leur position dans le fichier. */
     private static Map<Integer, Level.Wall> index(Level lvl) {
         Map<Integer, Level.Wall> out = new HashMap<>();
         for (Level.Zone z : lvl.zones()) {

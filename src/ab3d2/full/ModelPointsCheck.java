@@ -21,26 +21,17 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Verifie les POINTS D'UN MODELE : la grille d'eclairage, la rotation, la projection, et la
- * luminosite de chaque point.
- *
- * <p>Quatre choses confrontees d'un bloc, parce qu'une seule routine les produit. Pour chaque
- * modele releve : les deux cent cinquante-six octets de la grille, puis six valeurs par point —
- * l'abscisse et la hauteur en mots doubles, la profondeur, la colonne et la ligne a l'ecran, et
- * la luminosite.
- *
- * <p>Un modele que l'original n'a PAS dessine ne porte pas de points, et son absence est
- * eprouvee comme le reste : il faut que nous le declinions aussi, et pour la meme raison.
- *
- * <h2>Ce qui est ecarte, et par qui</h2>
- *
- * <p>Comme pour les anneaux, la decision d'ecarter un cas est prise ICI, en refaisant le
- * parcours des points de bord, et jamais d'apres ce que la routine eprouvee a compte.
+ * Verifie les points d'un modele : la grille d'eclairage, puis six valeurs par point (position
+ * tournee, position a l'ecran, luminosite), et enfin l'ordre des parties. Un modele que le jeu ne
+ * dessine pas doit etre ecarte ici aussi.
  */
 public final class ModelPointsCheck {
 
-    /** Les deux cent cinquante-six octets de la grille. */
+    /** La taille de la grille d'eclairage. */
     private static final int GRILLE = 256;
+
+    /** Le jeu ne sait pas designer une arete au-dela de ce rang. */
+    private static final int ARETES = 2048;
 
     private ModelPointsCheck() {
     }
@@ -128,9 +119,9 @@ public final class ModelPointsCheck {
                 int depth = view.rotZ(point);
                 int centreY = c.get("centreY").getAsInt();
                 if (depth == 0 && e == lvl.weaponEntity()) {
-                    // L'arme en main : elle n'est pas derriere l'oeil, elle y est COLLEE.
-                    depth = 1;                         // move.w #1,d1
-                    centreY = Screen.FULL_HEIGHT / 2;  // move.w #FS_HEIGHT/2,draw_PolygonCentreY_w
+                    // L'arme en main n'est pas derriere l'oeil, elle y est collee.
+                    depth = 1;
+                    centreY = Screen.FULL_HEIGHT / 2;
                     armes++;
                 }
                 if (depth <= 0) {
@@ -267,7 +258,7 @@ public final class ModelPointsCheck {
         }
     }
 
-    /** Rejoue la semaille d'eclairage de l'oracle. */
+    /** Rejoue l'eclairage qui precede le releve. */
     private static Lights eclaire(Level lvl, int zone, JsonObject c) {
         Lights lights = new Lights(lvl, Data.sinCos());
         for (int n = 0; n < c.get("frames").getAsInt(); n++) {
@@ -290,18 +281,16 @@ public final class ModelPointsCheck {
     }
 
     /**
-     * Vrai si la boussole de ce secteur lirait hors des tables du jeu.
-     *
-     * <p>Copie deliberee de {@code BrightRingsCheck} : la decision d'ecarter ne doit rien
-     * devoir au code qu'on eprouve.
+     * Vrai si l'eclairage de ce secteur sort des tables du jeu, qui lirait alors n'importe quoi. Le
+     * parcours est refait ici expres : la decision d'ecarter un cas ne doit rien devoir au code
+     * verifie.
      */
     private static boolean horsDesTables(Level lvl, int zone) {
         if (horsDuSecteur(lvl, zone)) {
             return true;
         }
         for (int e : lvl.zones().get(zone).outline()) {
-            int off = (short) (e << 4);
-            if ((off >> 4) != e || e >= lvl.edges().size()) {
+            if (e >= ARETES || e >= lvl.edges().size()) {
                 return true;
             }
             int join = lvl.edges().get(e).joinZone();
