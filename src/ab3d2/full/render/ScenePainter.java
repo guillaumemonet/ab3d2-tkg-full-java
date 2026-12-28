@@ -1,7 +1,5 @@
 package ab3d2.full.render;
 
-import static ab3d2.full.M68k.s16;
-
 import ab3d2.full.SinCos;
 import ab3d2.full.defs.Database;
 import ab3d2.full.level.FloorTexture;
@@ -13,6 +11,7 @@ import ab3d2.full.level.VectorModel;
 import ab3d2.full.level.WaterFrames;
 import ab3d2.full.level.WallTexture;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -23,24 +22,12 @@ import java.util.function.IntFunction;
  * Le peintre : il execute ce que {@link Scene} decide.
  *
  * <p>{@link Scene} marche les secteurs, resserre les fenetres et ordonne les commandes, mais
- * ne touche pas un pixel. Celui-ci ne decide rien et les dessine tous. C'est la premiere fois
- * que le rendu de ce portage tourne en entier plutot que morceau par morceau.
+ * ne touche pas un pixel. Celui-ci ne decide rien et les dessine tous.
  *
- * <h2>Les trois facons d'etre une chose</h2>
- *
- * <p>{@link Appearance} dit laquelle, et le peintre en sert deux. Un SPRITE passe par
- * {@link Bitmap} puis {@link BitmapPaint}, dans sa boucle simple ou dans son melange additif.
- * Un MIROITEMENT passe par {@link Glare} puis {@link GlarePaint} — routine a part, table a
- * part. Un MODELE en trois dimensions n'a pas de voie ici : il est compte et passe.
- *
- * <h2>Ce qu'il ne dessine pas encore</h2>
- *
- * <p>Les modeles vectoriels, donc — et c'est la moitie de ce que le jeu montre. L'image
- * ECLAIREE non plus, dont la palette se construit a chaque image d'apres l'eclairage
- * directionnel.
- *
- * <p>Les murs se peignent tous par la voie SIMPLE. Le degrade de Gouraud attend les lumieres
- * dynamiques, et le jeu lui-meme retombe sur la voie simple quand les quatre coins s'accordent.
+ * <p>{@link Appearance} dit de quelle facon une chose se dessine. Un SPRITE passe par
+ * {@link Bitmap} puis {@link BitmapPaint}, dans sa boucle simple, dans son melange additif ou
+ * avec une palette eclairee. Un MIROITEMENT passe par {@link Glare} puis {@link GlarePaint}. Un
+ * MODELE en relief passe par {@link ModelPoints} et sa suite.
  */
 public final class ScenePainter implements Scene.Painter {
 
@@ -80,16 +67,14 @@ public final class ScenePainter implements Scene.Painter {
     private int weapon = -1;
 
     /**
-     * {@code Draw_ForceSimpleWalls_b} : le reglage joueur « eclairage simple ». Il force la voie
-     * SIMPLE pour tous les pans, et MOYENNE les deux luminosites de chaque bout. Il vient de
-     * {@code Prefs_SimpleLighting_b}, nul au depart.
+     * Le reglage joueur « eclairage simple » : il force la voie SIMPLE pour tous les pans, et
+     * MOYENNE les deux luminosites de chaque bout.
      */
     public boolean forceSimpleWalls;
 
     /**
-     * {@code draw_GouraudFlatsSelected_b} : le reglage joueur pour les SOLS. Il vaut  au
-     * demarrage ({@code Hires:1933}), donc le degrade est la facon NORMALE de peindre un sol ;
-     * l'eau, elle, l'eteint toujours.
+     * Le reglage joueur pour les SOLS. Le degrade est la facon NORMALE de peindre un sol ; l'eau,
+     * elle, ne le prend jamais.
      */
     public boolean gouraudFlats = true;
 
@@ -101,7 +86,7 @@ public final class ScenePainter implements Scene.Painter {
     private int playerY;
     private int centreY;
 
-    /** draw_WallYOffset_w : le calage vertical de la texture des murs. */
+    /** Le calage vertical de la texture des murs. */
     private int wallYOffset;
 
     /**
@@ -116,6 +101,7 @@ public final class ScenePainter implements Scene.Painter {
     public void deform(Deform d) {
         this.deform = d == null ? Deform.NONE : d;
     }
+
     private int angle;
 
     private int wallsDrawn;
@@ -134,17 +120,13 @@ public final class ScenePainter implements Scene.Painter {
     private int flatSpans;
 
     /**
-     * DIAG — les tranches de sol de l'image en cours, pour se comparer au portage.
+     * DIAG — les tranches de sol de l'image en cours.
      *
      * <p>Neuf nombres par tranche, dans l'ordre : la ligne, le bord gauche, la largeur, la
      * luminosite de depart, son pas, la tuile, la rangee d'ombrage du rendu plat, puis les
      * deux accumulateurs de texture — ou on lit, et de combien on avance.
-     *
-     * <p>C'est, aux noms pres, ce que {@code GourFloorPixels} releve de l'autre cote : la
-     * tache {@code shot -Pgourspans} et {@code levelTest -PgourSpans} s'impriment pareil, et
-     * se comparent ligne a ligne.
      */
-    public final java.util.List<int[]> diagSpans = new java.util.ArrayList<>();
+    public final List<int[]> diagSpans = new ArrayList<>();
 
     /** Arme {@link #diagSpans} et {@link #diagFlatList}. */
     public boolean diagFlats;
@@ -159,13 +141,13 @@ public final class ScenePainter implements Scene.Painter {
      * <p>C'est ce qui dit, quand une surface manque a l'image, si elle a ete ECARTEE ou si
      * elle a bien ete balayee sans rien produire.
      */
-    public final java.util.List<int[]> diagFlatList = new java.util.ArrayList<>();
+    public final List<int[]> diagFlatList = new ArrayList<>();
 
     /**
      * DIAG — une ligne par PAN : {@code offset, secteur, premiere colonne, derniere,
      * deforme, haut, bas, origine de texture, degrade}.
      */
-    public final java.util.List<int[]> diagWalls = new java.util.ArrayList<>();
+    public final List<int[]> diagWalls = new ArrayList<>();
 
     /**
      * @param screen le tampon ou tout se depose
@@ -284,15 +266,9 @@ public final class ScenePainter implements Scene.Painter {
     public void eye(int playerX, int playerZ, int playerY, int angle, SinCos sinCos,
             int wobbleX, int wobbleZ) {
         this.playerY = playerY;
-        // draw_WallYOffset_w (DrawDisplay, hires.s) : le calage VERTICAL de la texture des
-        // murs sur la hauteur d oeil.
-        //
-        //   move.l Plr_YOff_l,d0 ; asr.l #8,d0 ; add.w #224,d0 ; and.w #255,d0
-        //
-        // Sans lui, la geometrie du mur reste en place mais son habillage GLISSE dessus des
-        // que le joueur monte ou descend : les murs ont l air de suivre le personnage. Le
-        // deux cent vingt-quatre est un  moins trente-deux  module deux cent cinquante-six,
-        // qui recale l origine de la texture sur le haut du pan.
+        // Le calage VERTICAL de la texture des murs sur la hauteur d'oeil. Sans lui, la geometrie
+        // du mur reste en place mais son habillage GLISSE dessus des que le joueur monte ou
+        // descend. Le deux cent vingt-quatre est un moins trente-deux modulo 256.
         this.wallYOffset = ((playerY >> 8) + 224) & 255;
         this.angle = angle;
         this.centreY = view.height() / 2;
@@ -308,11 +284,8 @@ public final class ScenePainter implements Scene.Painter {
     /**
      * Le FOND de ciel, pose avant tout le reste.
      *
-     * <p>Il ne vient pas de la boucle des secteurs : la commande de ciel du flux d'habillage
-     * existe, mais sur les quarante et un mille commandes relevees aux seize niveaux, elle
-     * n'est JAMAIS emise. Le jeu dessine son ciel ailleurs — a l'endroit ou il installe le
-     * secteur du joueur, d'apres l'octet que ce secteur porte. C'est donc le secteur ou l'on
-     * SE TIENT qui decide s'il y a un ciel, pas celui qu'on regarde.
+     * <p>C'est le secteur ou l'on SE TIENT qui decide s'il y a un ciel, pas celui qu'on regarde.
+     * La commande de ciel du flux d'habillage existe, mais aucun des seize niveaux ne l'emet.
      *
      * @param zone le secteur du joueur
      */
@@ -356,7 +329,8 @@ public final class ScenePainter implements Scene.Painter {
     /** Combien de pans, de surfaces, de plans d'eau et de ciels ont ete peints. */
     public String tally() {
         return wallsDrawn + " pans (" + wallStrips + " colonnes), "
-                + flatsDrawn + " surfaces (" + flatSpans + " tranches), " + watersDrawn + " plans d'eau, " + skiesDrawn + " ciels, " + thingsDrawn + " choses, "
+                + flatsDrawn + " surfaces (" + flatSpans + " tranches), " + watersDrawn
+                + " plans d'eau, " + skiesDrawn + " ciels, " + thingsDrawn + " choses, "
                 + glaresDrawn + " miroitements, " + modelsDrawn + " modeles ("
                 + modelFacesDrawn + " faces), " + litDrawn + " eclairees ("
                 + thingsSkipped + " passees, " + gourWallsDrawn + " pans en degrade), "
@@ -380,24 +354,21 @@ public final class ScenePainter implements Scene.Painter {
         int gaucheHaut = Scene.wallBright(lights, pass, w, true, false);
         int droiteHaut = Scene.wallBright(lights, pass, w, true, true);
 
-        // .check_corners de 1996 (source_4000/hireswall.s:2688-2693, exe $421d0a-$421d2c) : le
-        // pan se peint en degrade des que le haut et le bas different, a l'un ou l'autre bout
-        // (Rebuilt attendait un ecart de plus de deux). Le reglage « eclairage simple »
-        // court-circuite le tri et MOYENNE les deux luminosites de chaque bout.
         if (System.getProperty("ab3d2.wallBrightLog") != null) {
             System.out.printf("[murB] zone=%d offset=%d tex=%d bl=%d br=%d tl=%d tr=%d%n",
                     pass.zone(), w.offset(), w.texture(),
-                    s16(gauche - 300) * 2, s16(droite - 300) * 2,
-                    s16(gaucheHaut - 300) * 2, s16(droiteHaut - 300) * 2);
+                    (gauche - 300) * 2, (droite - 300) * 2,
+                    (gaucheHaut - 300) * 2, (droiteHaut - 300) * 2);
         }
+        // Le pan se peint en degrade des que le haut et le bas different, a l'un ou l'autre bout
+        // (exe $421d0a-$421d2c). Le reglage « eclairage simple » MOYENNE les deux.
         boolean simple;
         if (forceSimpleWalls) {
-            gauche = s16(s16(gauche + gaucheHaut) >> 1);     // add.w ; asr.w #1
-            droite = s16(s16(droite + droiteHaut) >> 1);
+            gauche = (gauche + gaucheHaut) >> 1;
+            droite = (droite + droiteHaut) >> 1;
             simple = true;
         } else {
-            // cmp.w rightwallbright,d0 ; bne gottagour ; cmp.w leftwallbright,d0 ; bne gottagour
-            simple = s16(droiteHaut) == s16(droite) && s16(gaucheHaut) == s16(gauche);
+            simple = droiteHaut == droite && gaucheHaut == gauche;
         }
 
         if (!simple) {
@@ -432,11 +403,8 @@ public final class ScenePainter implements Scene.Painter {
         wall.draw(view, w, playerY, centreY, pass.leftClip(), pass.rightClip(), gauche, droite,
                 true);
         if (wall.outOfTable() > 0) {
-            // La table des pas ne couvre que 512 largeurs. Au-dela, l'original lit APRES elle —
-            // ce qu'il y trouve n'est pas reproductible, mais il DESSINE. Ne rien dessiner
-            // serait pire que tout : colle contre un mur, chacun de ses pans depasse la table,
-            // et l'ecran devient NOIR. On peint donc l'extension que Wall.beyond calcule, et on
-            // se contente de compter les cas.
+            // La table des pas ne couvre que 512 largeurs, et colle contre un mur chacun de ses
+            // pans la depasse. On peint l'extension que Wall.beyond calcule, et on compte.
             offTable++;
         }
         wallPaint.wall(w, peau, wallYOffset);
@@ -482,10 +450,6 @@ public final class ScenePainter implements Scene.Painter {
             if (eau) {
                 flatPaint.paintWater(span, flat.above());
             } else if (gouraudFlats) {
-                // draw_zone_graph.s:421 : move.b draw_GouraudFlatsSelected_b,draw_UseGouraudFlats_b
-                // pour un sol ou un plafond, et clr.b pour l'eau. La boucle texel est la meme
-                // des deux cotes ; ce qui change est D'OU vient la rangee d'ombrage — d'un
-                // pointeur fixe, ou de la luminosite qui avance a chaque pixel.
                 flatPaint.paintGouraud(span);
             } else {
                 flatPaint.paint(span);
@@ -515,7 +479,7 @@ public final class ScenePainter implements Scene.Painter {
             thingsSkipped++;
             return;
         }
-        // draw_TopY_3D_l / draw_BottomY_3D_l : le moment de la commande decide de quelle
+        // Le moment de la commande decide de quelle
         // tranche du secteur les choses ont le droit d'occuper.
         bitmap.view(view.fullScreen(), view.centreX(), centreY, playerY,
                 pass.objectsTop(o.moment()), pass.objectsBottom(o.moment()),
@@ -529,7 +493,6 @@ public final class ScenePainter implements Scene.Painter {
             int rang = sprites.at(i);
             Bitmap.Thing quoi = apparences.get(rang);
             if (quoi.halfWidth() == Appearance.VECTOR_MARK) {
-                // cmp.b #$ff,6(a0) : la marque du relief.
                 model(pass, rang, quoi);
                 continue;
             }
@@ -537,7 +500,6 @@ public final class ScenePainter implements Scene.Painter {
                 thingsSkipped++;                       // rien a montrer
                 continue;
             }
-            // tst.l ObjT_YPos_l(a0) ; blt draw_bitmap_glare : le signe du rang de feuille.
             if (quoi.glare()) {
                 glare.clearOffTable();
                 Glare.Placed lueur = glare.place(quoi, objectView);
@@ -564,13 +526,12 @@ public final class ScenePainter implements Scene.Painter {
                 continue;
             }
             if (pose.light()) {
-                // tst.b draw_LightIt_b ; bne draw_bitmap_lighted
                 if (litPalette == null || rings == null) {
                     thingsSkipped++;                   // l'eclairage n'a pas ete fourni
                     continue;
                 }
                 ObjectView.Thing ou = choses.get(rang);
-                // draw_ResetAngleBrights, et non draw_CalcBrightRings : voir BrightRings.
+                // Un sprite ne prend que le secteur ou il se tient : voir BrightRings.
                 rings.clearOffTable();
                 rings.reset(pass.zone(), ou.upper() != 0, ou.x(), ou.z());
                 litPalette.build(rings.rings(), angle, pose.flip(), pose.bright(),
@@ -589,7 +550,7 @@ public final class ScenePainter implements Scene.Painter {
     }
 
     /**
-     * Dessine un modele en relief (objdrawhires.s:1684, {@code draw_PolygonModel}).
+     * Dessine un modele en relief.
      *
      * <p>Toute la chaine en une page : les anneaux d'eclairage du secteur, la grille seize par
      * seize qui en decoule, la rotation et la projection des points, le tri des parties en
@@ -608,11 +569,11 @@ public final class ScenePainter implements Scene.Painter {
         ObjectView.Thing ou = choses.get(rang);
         int depth = objectView.rotZ(ou.point());
         int milieu = centreY;
-        if (depth == 0 && rang == weapon) {            // cmp.l #DRAW_VECTOR_NEAR_PLANE,a3
-            depth = 1;                                 // move.w #1,d1
-            milieu = Screen.FULL_HEIGHT / 2;           // move.w #FS_HEIGHT/2,...
+        if (depth == 0 && rang == weapon) {
+            depth = 1;
+            milieu = Screen.FULL_HEIGHT / 2;
         }
-        if (depth <= 0) {                              // blt polybehind
+        if (depth <= 0) {
             thingsSkipped++;
             return;
         }
@@ -622,12 +583,12 @@ public final class ScenePainter implements Scene.Painter {
             return;
         }
         rings.clearOffTable();
-        rings.calc(pass.zone(), ou.upper() != 0, ou.x(), ou.z());  // draw_CalcBrightRings
-        modelPoints.buildGrid(rings);                  // MYacross
+        rings.calc(pass.zone(), ou.upper() != 0, ou.x(), ou.z());
+        modelPoints.buildGrid(rings);
         if (!modelPoints.project(modele, quoi.frame(), objectAngles[rang], angle,
                 objectView.worldX(ou.point()), depth, quoi.height(), playerY,
                 view.centreX(), milieu)) {
-            thingsSkipped++;                           // no_more_parts : un point trop loin
+            thingsSkipped++;                           // un point trop loin
             return;
         }
         modelParts.clearOverflow();
@@ -645,7 +606,7 @@ public final class ScenePainter implements Scene.Painter {
                 });
         int[] faceAngles = modele.frames().get(quoi.frame()).angles();
         int topClip = 0;
-        int botClip = view.height();                   // draw_TopClip_w / draw_BottomClip_w
+        int botClip = view.height();
         for (int pi = 0; pi < modelParts.count(); pi++) {
             List<VectorModel.Face> faces = parDeplacement.get(modelParts.where(pi));
             if (faces == null) {

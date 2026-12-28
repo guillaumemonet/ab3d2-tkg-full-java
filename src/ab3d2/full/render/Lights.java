@@ -2,14 +2,10 @@ package ab3d2.full.render;
 
 import ab3d2.full.SinCos;
 import ab3d2.full.level.Level;
-import ab3d2.full.sim.DynLight;
+import ab3d2.full.sim.ZoneLight;
 
+import java.util.Arrays;
 import java.util.List;
-
-import static ab3d2.full.M68k.asrw;
-import static ab3d2.full.M68k.muls;
-import static ab3d2.full.M68k.s16;
-import static ab3d2.full.M68k.setw;
 
 /**
  * L'ECLAIRAGE : combien de lumiere arrive en chaque point du decor.
@@ -46,25 +42,20 @@ import static ab3d2.full.M68k.setw;
  * l'ecart de hauteur. Une torche ajoute un CONE : on tourne l'ecart dans son repere, et plus le
  * point s'ecarte de l'axe du regard, plus sa distance effective grandit.
  *
- * <p>Deux bizarreries du code d'origine sont reproduites telles quelles.
+ * <p>Deux bizarreries du jeu sont gardees.
  *
  * <ul>
- *   <li>Quand les dix points de bord d'un secteur sont tous consommes — c'est-a-dire quand la
- *       liste ne s'est pas terminee d'elle-meme — la variante a cone retombe dans la boucle
- *       ORDINAIRE : les secteurs suivants sont alors eclaires tout autour, sans cone.</li>
- *   <li>Quand un point tombe derriere la torche, le compte des points restants est repris par
- *       un registre qui porte alors un ECART DE PROFONDEUR. Le compte peut devenir enorme, et
- *       la lumiere deborde sur les points de bord — et sur les luminosites — des secteurs
- *       suivants. Les tables sont mises a plat pour que ce debordement retombe juste.</li>
+ *   <li>Quand les dix points de bord d'un secteur sont tous consommes, une torche perd son cone :
+ *       les secteurs suivants sont alors eclaires tout autour.</li>
+ *   <li>Quand un point tombe derriere la torche, il ne compte pas dans les dix : la lumiere
+ *       deborde sur les points de bord — et sur les luminosites — des secteurs suivants. Les
+ *       tables sont a plat pour que ce debordement retombe juste.</li>
  * </ul>
  *
- * <p>Ne sont pas portes l'assombrissement ({@code darken_points}) ni l'eclair
- * ({@code Flash}) : tous deux indexent la table par la liste de points PROPRE au secteur, a
- * raison de deux mots par point, alors que la table en compte quatre par point de BORD. Ils
- * ecrivent donc en dehors des emplacements du secteur qu'ils pretendent eclairer, et rien dans
- * la simulation portee ne les appelle.
+ * <p>Ne sont pas portes l'assombrissement ni l'eclair ({@code Flash}) : rien dans la simulation
+ * ne les appelle.
  */
-public final class Lights implements ab3d2.full.sim.ZoneLight {
+public final class Lights implements ZoneLight {
 
     /** Combien de points de bord par secteur, et combien de valeurs par point. */
     public static final int POINTS = 10;
@@ -126,10 +117,8 @@ public final class Lights implements ab3d2.full.sim.ZoneLight {
     /**
      * Les hauteurs de CETTE image.
      *
-     * <p>{@code anim_BrightenPoints} lit {@code ZoneT_Floor_l(a0)} et {@code ZoneT_Roof_l(a0)}
-     * du secteur COURANT (newanims.s:160 et 186) : un ascenseur monte, et la lumiere d'un tir
-     * ne porte plus sur le meme sol. Par defaut ce sont celles du fichier, ce qui est
-     * exactement ce qu'un harnais sans simulation doit voir ; le jeu, lui, pose les siennes.
+     * <p>Un ascenseur monte, et la lumiere d'un tir ne porte plus sur le meme sol. Par defaut ce
+     * sont celles du fichier ; le jeu pose les siennes.
      */
     private Heights hauteurs;
 
@@ -180,12 +169,10 @@ public final class Lights implements ab3d2.full.sim.ZoneLight {
     }
 
     /**
-     * Combien de fois une lumiere mobile a debordé des tables.
+     * Combien de fois une lumiere mobile a deborde des tables.
      *
-     * <p>Le debordement d'un secteur sur le suivant est reproduit — les tables sont mises a
-     * plat pour cela. Mais le debordement du DERNIER secteur ne tombe nulle part : sur l'Amiga
-     * il atteindrait ce que l'assembleur avait range la, et ce n'est pas ce qu'il y a ici. On
-     * renonce et on compte.
+     * <p>Seul le debordement du DERNIER secteur compte ici : il ne tombe nulle part, et on
+     * renonce.
      */
     public int offTable() {
         return offTable;
@@ -221,9 +208,6 @@ public final class Lights implements ab3d2.full.sim.ZoneLight {
      *
      * <p>Les autres gardent ce qu'ils avaient : c'est voulu, et c'est pourquoi la table n'est
      * jamais entierement vraie — seulement vraie la ou l'on regarde.
-     *
-     * <p>Les secteurs sont parcourus DEUX fois, les luminosites de secteur d'abord et celles de
-     * points ensuite, parce que le code d'origine le fait ainsi.
      */
     public void frame(int zone) {
         if (zone >= 0 && zone < level.zones().size()) {
@@ -231,15 +215,14 @@ public final class Lights implements ab3d2.full.sim.ZoneLight {
         }
     }
 
-    /** computeZoneBrightness, le secteur deja trouve. */
+    /** Le meme recalcul, le secteur deja trouve. */
     public void frame(Level.Zone from) {
         for (Level.Visible v : from.visible()) {
-            Level.Zone z = level.zones().get(v.zone());
-            zoneBright[v.zone() * 2] = zoneValue(z.brightness());
-            zoneBright[v.zone() * 2 + 1] = zoneValue(z.upperBrightness());
-        }
-        for (Level.Visible v : from.visible()) {
-            int at = v.zone() * POINTS * SLOTS;
+            int id = v.zone();
+            Level.Zone zone = level.zones().get(id);
+            zoneBright[id * 2] = zoneValue(zone.brightness());
+            zoneBright[id * 2 + 1] = zoneValue(zone.upperBrightness());
+            int at = id * POINTS * SLOTS;
             for (int i = 0; i < POINTS * SLOTS; i++) {
                 pointBright[at + i] = pointValue(rawBright[at + i]);
             }
@@ -251,21 +234,12 @@ public final class Lights implements ab3d2.full.sim.ZoneLight {
      *
      * <p>Une valeur NEGATIVE est une luminosite fixe et s'en tient la. Une valeur positive dont
      * l'octet fort n'est pas nul nomme une sequence, qui remplace la valeur toute entiere — pas
-     * de melange ici, contrairement aux points.
+     * de melange ici, contrairement aux points. Aucun secteur du jeu n'en nomme.
      */
     private int zoneValue(int brightness) {
-        int v = s16(brightness);
-        if (v >= 0) {
-            int which = (v & 0xFFFF) >>> 8;
-            // Aucun secteur du jeu ne nomme de sequence : ce chemin est porte mais jamais pris,
-            // sur les cinq mille cent trente-six secteurs du corpus.
-            if ((byte) which != 0) {
-                v = flickerAt(which - 1);
-            }
-        }
-        // Arrondi de 1996 (source_4000/hires.s, exe $4027f4) : muls #32,d2 ; divs #20,d2, le
-        // quotient tronque vers zero. Rebuilt : muls #410 ; asr.l #8, vers moins l'infini.
-        return s16(muls(v, 32) / 20);
+        int sequence = brightness >> 8;
+        int v = sequence > 0 ? flickerAt(sequence - 1) : brightness;
+        return (short) (v * 32 / 20);                  // exe $4027f4
     }
 
     /**
@@ -277,22 +251,18 @@ public final class Lights implements ab3d2.full.sim.ZoneLight {
      * reboucler s'il deborde.
      */
     private int pointValue(int raw) {
-        int v = raw;
-        if ((byte) v >= 0) {
-            int high = (v & 0xFFFF) >>> 8;
-            if ((byte) high != 0) {
-                int weight = (high >>> 4) + 1;
-                int fixed = (byte) v;
-                int blend = asrw(muls(s16(flickerAt((high & 0xF) - 1) - fixed), weight), 4);
-                v = setw(v, fixed + s16(blend));
-            }
+        int v = (byte) raw;
+        int animation = (raw >> 8) & 0xFF;
+        if (v >= 0 && animation != 0) {
+            int weight = (animation >> 4) + 1;
+            int gap = flickerAt((animation & 0xF) - 1) - v;
+            v = (byte) (v + (gap * weight >> 4));
         }
-        v = (byte) v;
-        v = muls(v, 31) / 20;                          // muls #31,d2 ; divs #20,d2 (exe $402876 ; Rebuilt : #397 ; asr.l #8)
-        if (s16(v) < 0) {
-            v = s16(v - 600);
+        v = v * 31 / 20;                               // exe $402876
+        if (v < 0) {
+            v -= 600;
         }
-        return s16(v + BRIGHTEST);
+        return v + BRIGHTEST;
     }
 
     /** Ce que vaut une sequence, zero pour celles qui n'existent pas. */
@@ -304,7 +274,7 @@ public final class Lights implements ab3d2.full.sim.ZoneLight {
 
     @Override
     public void brighten(int bright, int x, int z, int zone, int brightY) {
-        if (!enabled || s16(bright) > 0) {
+        if (!enabled || (short) bright > 0) {
             return;                                    // positif = un assombrissement, non porte
         }
         walk(bright, x, z, zone, brightY, -1);
@@ -321,68 +291,52 @@ public final class Lights implements ab3d2.full.sim.ZoneLight {
     /**
      * Parcourt les secteurs potentiellement visibles et eclaire leurs points de bord.
      *
-     * <p>{@code angle} vaut {@code -1} pour une lumiere qui eclaire tout autour d'elle. La
-     * boucle suit celle du code d'origine jusque dans sa facon de perdre le cone : voir la
-     * description de la classe.
+     * <p>{@code angle} vaut {@code -1} pour une lumiere qui eclaire tout autour d'elle. Voir la
+     * description de la classe pour la facon dont une torche perd son cone.
      */
     private void walk(int bright, int x, int z, int zone, int brightY, int angle) {
         if (zone < 0 || zone >= level.zones().size()) {
             offTable++;
             return;
         }
-        List<Level.Visible> seen = level.zones().get(zone).visible();
         boolean cone = angle >= 0;
-        for (int n = 0; n < seen.size(); n++) {
-            Level.Zone here = level.zones().get(seen.get(n).zone());
-            int at = seen.get(n).zone() * POINTS;
-            int slot = seen.get(n).zone() * POINTS * SLOTS;
-            int left = POINTS - 1;
-            while (true) {
-                if (at < 0 || at >= border.length || slot < 0 || slot + SLOTS > pointBright.length) {
+        int sin = sinCos.sin(angle);
+        int cos = sinCos.cos(angle);
+        for (Level.Visible visible : level.zones().get(zone).visible()) {
+            Level.Zone here = level.zones().get(visible.zone());
+            int left = POINTS;
+            for (int at = visible.zone() * POINTS; left > 0; at++) {
+                if (at >= border.length) {
                     offTable++;
                     return;
                 }
-                int point = s16(border[at++]);
-                if (point < 0) {
+                if (border[at] < 0) {
                     break;                             // la liste du secteur s'arrete la
                 }
-                Level.Point p = level.points().get(point);
-                int dx = s16(p.x() - x);
-                int dz = s16(p.z() - z);
-                int near = s16((dx <= 0 ? -dx : dx) + (dz <= 0 ? -dz : dz));
+                Level.Point p = level.points().get(border[at]);
+                int dx = (short) (p.x() - x);
+                int dz = (short) (p.z() - z);
+                int near = (short) (Math.abs(dx) + Math.abs(dz));
                 if (cone) {
-                    int ahead = muls(sinCos.cos(angle), dz) + muls(sinCos.sin(angle), dx);
-                    // Un point exactement de cote compte comme DERRIERE. Le corpus y passe
-                    // quarante-huit fois, et dans aucune la distinction ne change une valeur :
-                    // le cone y est si ouvert que la lumiere ne porte plus.
+                    int ahead = cos * dz + sin * dx;
                     if (ahead <= 0) {
-                        // Le point est derriere la torche : rien ne s'eclaire, et le compte des
-                        // points restants n'avance pas. Ce qu'on decremente est le registre qui
-                        // portait l'ecart de PROFONDEUR, et il vient d'etre reecrit : la boucle
-                        // ne s'arrete donc que si cet ecart est nul.
-                        slot += SLOTS;
-                        if (s16(dz - 1) == -1) {
+                        // Le point est derriere la torche, ou exactement de cote : rien ne
+                        // s'eclaire, et il ne compte pas. La boucle ne s'arrete que si l'ecart
+                        // de profondeur est nul.
+                        if (dz == 0) {
                             break;
                         }
                         continue;
                     }
-                    int away = 30 * 65536 - ahead;
-                    if (away < 0) {
-                        away = 0;
-                    }
-                    int aside = muls(dz, sinCos.sin(angle)) - muls(dx, sinCos.cos(angle));
-                    if (aside <= 0) {
-                        aside = -aside;
-                    }
-                    near = s16(near + (((aside + away) << 2) >>> 16));
+                    int away = Math.max(0, 30 * 65536 - ahead);
+                    int aside = Math.abs(dz * sin - dx * cos);
+                    near = (short) (near + (((aside + away) << 2) >>> 16));
                 }
-                apply(here, slot, bright, near, brightY);
-                slot += SLOTS;
-                left = s16(left - 1);
-                if (left == -1) {
-                    cone = false;                      // dix points eclaires : le cone est perdu
-                    break;
-                }
+                apply(here, at * SLOTS, bright, near, brightY);
+                left--;
+            }
+            if (left == 0) {
+                cone = false;                          // dix points eclaires : le cone est perdu
             }
         }
     }
@@ -396,15 +350,15 @@ public final class Lights implements ab3d2.full.sim.ZoneLight {
      */
     private void apply(Level.Zone here, int slot, int bright, int near, int brightY) {
         int id = here.id();
-        int sol = hauteurs.floor(id);                  // ZoneT_Floor_l(a0) : la hauteur COURANTE
-        int toit = hauteurs.ceiling(id);               // ZoneT_Roof_l(a0)
+        int sol = hauteurs.floor(id);
+        int toit = hauteurs.ceiling(id);
         int solHaut = hauteurs.upperFloor(id);
         int toitHaut = hauteurs.upperCeiling(id);
-        if (!(brightY > sol) && !(brightY < toit)) {
+        if (brightY <= sol && brightY >= toit) {
             one(slot + ROOF, toit, true, bright, near, brightY);
             one(slot + FLOOR, sol, false, bright, near, brightY);
         }
-        if (!(brightY > solHaut) && !(brightY < toitHaut)) {
+        if (brightY <= solHaut && brightY >= toitHaut) {
             one(slot + UPPER_FLOOR, solHaut, false, bright, near, brightY);
             one(slot + UPPER_ROOF, toitHaut, true, bright, near, brightY);
         }
@@ -427,19 +381,11 @@ public final class Lights implements ab3d2.full.sim.ZoneLight {
         } else if (gap < 0) {
             return;                                    // la source est sous ce sol
         }
-        int v = s16(asrw(setw(0, s16(near + (gap >> 7))), 5) + bright);
+        int v = (short) (((short) (near + (gap >> 7)) >> 5) + bright);
         if (v >= 0) {
             return;                                    // trop loin pour que cela se voie
         }
-        int was = s16(pointBright[slot]);
-        if (was < 0) {
-            pointBright[slot] = s16(-was);
-        }
-        v = s16(v + pointBright[slot]);
-        if (v < BRIGHTEST) {
-            v = BRIGHTEST;
-        }
-        pointBright[slot] = v;
+        pointBright[slot] = Math.max(BRIGHTEST, v + Math.abs(pointBright[slot]));
     }
 
     private static int[] ramp(int from, int to) {
@@ -454,7 +400,7 @@ public final class Lights implements ab3d2.full.sim.ZoneLight {
 
     private static int[] same(int n, int v) {
         int[] out = new int[n];
-        java.util.Arrays.fill(out, v);
+        Arrays.fill(out, v);
         return out;
     }
 

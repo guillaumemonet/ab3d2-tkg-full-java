@@ -5,9 +5,6 @@ import ab3d2.full.level.Level;
 import java.util.Arrays;
 import java.util.List;
 
-import static ab3d2.full.M68k.muls;
-import static ab3d2.full.M68k.s16;
-
 /**
  * Dans quel ordre dessiner les secteurs visibles.
  *
@@ -19,18 +16,15 @@ import static ab3d2.full.M68k.s16;
  * une arete ; savoir lequel est devant revient a savoir de quel cote de cette arete se tient le
  * joueur, ce qu'un produit en croix donne. On part de l'ordre ou le niveau donne les secteurs,
  * et l'on deplace dans une liste doublement chainee ceux qui sont mal places, en remontant la
- * liste du plus pres vers le plus loin. Au plus cent passes : le code d'origine ne s'autorise
- * pas davantage, et c'est une limite, pas une garantie de convergence.
+ * liste depuis sa derniere entree. Au plus cent et une passes : c'est une limite, pas une
+ * garantie de convergence.
  *
- * <p>L'ordre ne depend QUE de la position du joueur, jamais de son angle : tourner la tete ne
- * change pas ce qui est devant quoi. Rebuilt en profitait pour ne retrier que si le joueur
- * avait quitte le carre de seize unites ou il se tenait ; l'exe de 1996 ({@code OrderZones},
- * exe $408e3a) trie a CHAQUE image, et c'est ce qu'on fait.
+ * <p>L'ordre ne depend QUE de la position du joueur, jamais de son angle. Comme en 1996
+ * ({@code OrderZones}, exe $408e3a), on trie a CHAQUE image.
  */
 public final class ZoneOrder {
 
-
-    /** Le nombre de passes qu'on s'autorise avant d'arreter de reordonner. */
+    /** Le rang de la derniere passe qu'on s'autorise avant d'arreter de reordonner. */
     private static final int MAX_PASSES = 100;
 
     // La liste chainee. Une case par ENTREE ; la case 0 est une sentinelle qui ferme la liste.
@@ -80,10 +74,6 @@ public final class ZoneOrder {
     /**
      * Trie les secteurs visibles depuis celui ou se tient le joueur.
      *
-     * <p>A chaque image, comme l'exe de 1996 (exe $408e3a) : le cache de Rebuilt (position
-     * masquee par {@code Zone_MovementMask_l}, {@code rts} si inchangee) gardait l'ordre de
-     * l'ancienne liste tant que le joueur restait dans le meme carre de seize unites.
-     *
      * @param from le secteur ou se tient le joueur : c'est SA liste de secteurs visibles qu'on
      *             trie
      */
@@ -126,15 +116,11 @@ public final class ZoneOrder {
         // On remonte la liste depuis la DERNIERE entree, en reclassant chacune par rapport a
         // ses voisines. Les liens changeant sous nos pas, le parcours lui-meme est mouvant.
         int at = n;
-        for (int pass = 0; pass <= MAX_PASSES; pass++) {
+        for (int pass = 0; pass <= MAX_PASSES && prev[at] >= 0; pass++) {
             int here = at;
-            int before = prev[here];
-            if (before < 0) {
-                break;
-            }
-            at = before;
-            int z = zoneOf[here];
-            mask[z] = insert(level, here, z, mask[z], playerX, playerZ);
+            at = prev[here];
+            int zone = zoneOf[here];
+            mask[zone] = insert(level, here, zone, mask[zone], playerX, playerZ);
         }
 
         // On aplatit la chaine, du plus pres au plus loin.
@@ -152,43 +138,36 @@ public final class ZoneOrder {
      * premier dit que l'arete compte, et les deux suivants gardent ce qui a deja ete tranche,
      * pour ne pas refaire le produit en croix a chaque passe.
      */
-    private int insert(Level level, int here, int z, int bits, int playerX, int playerZ) {
-        Level.Zone src = level.zones().get(z);
-        int bit = 0;
-        for (int edgeIndex : src.edgeList()) {
+    private int insert(Level level, int here, int zone, int bits, int playerX, int playerZ) {
+        int counts = 0;
+        for (int edgeIndex : level.zones().get(zone).edgeList()) {
             if (edgeIndex < 0) {
                 break;
             }
-            Level.Edge e = level.edges().get(edgeIndex);
-            int join = e.joinZone();
-            if (join < 0 || (bits & (1 << (bit & 31))) == 0) {
-                bit = s16(bit + 3);                    // l'arete ferme le decor, ou ne compte pas
-                continue;
-            }
-            bit = s16(bit + 1);
+            // Le decalage reboucle sur trente-deux : au-dela de dix aretes, les bits se partagent.
+            int countsBit = 1 << counts;
+            int decidedBit = 1 << (counts + 1);
+            int inFrontBit = 1 << (counts + 2);
+            counts += 3;
 
-            if ((bits & (1 << (bit & 31))) == 0) {
-                // Rien n'a encore ete tranche pour cette arete : de quel cote est le joueur ?
-                bits |= 1 << (bit & 31);
-                int dx = s16(s16(playerX) - e.x());
-                int dz = s16(s16(playerZ) - e.z());
-                int cross = muls(dx, e.dz()) - muls(dz, e.dx());
-                bit = s16(bit + 1);
-                if (cross <= 0) {
-                    bit = s16(bit + 1);                // la voisine est derriere : rien a faire
-                    continue;
-                }
-                bits |= 1 << (bit & 31);               // on retient qu'elle est devant
-            } else {
-                bit = s16(bit + 1);
-                if ((bits & (1 << (bit & 31))) == 0) {
-                    bit = s16(bit + 1);                // deja tranche : elle reste derriere
+            Level.Edge edge = level.edges().get(edgeIndex);
+            if (edge.joinZone() < 0 || (bits & countsBit) == 0) {
+                continue;                              // l'arete ferme le decor, ou ne compte pas
+            }
+            if ((bits & decidedBit) == 0) {
+                // De quel cote de l'arete est le joueur ?
+                bits |= decidedBit;
+                int dx = (short) (playerX - edge.x());
+                int dz = (short) (playerZ - edge.z());
+                if (dx * edge.dz() - dz * edge.dx() > 0) {
+                    bits |= inFrontBit;
+                } else {
                     continue;
                 }
             }
-
-            moveBefore(here, join);
-            bit = s16(bit + 1);
+            if ((bits & inFrontBit) != 0) {
+                moveBefore(here, edge.joinZone());
+            }
         }
         return bits;
     }
@@ -201,38 +180,27 @@ public final class ZoneOrder {
      * on detache le secteur courant et on le raccroche juste avant elle.
      */
     private void moveBefore(int here, int target) {
-        int scan = prev[here];
-        int offender = -1;
-        while (scan >= 0) {
-            if (zoneOf[scan] == target) {
-                offender = scan;
-                break;
-            }
-            scan = prev[scan];
-            if (scan < 0) {
-                break;
-            }
+        int offender = prev[here];
+        while (offender >= 0 && zoneOf[offender] != target) {
+            offender = prev[offender];
         }
         if (offender < 0) {
             return;
         }
 
-        // On detache le courant. Le code d'origine le retrouve par le suivant de son
-        // precedent plutot que par lui-meme ; on garde cette tournure.
-        int behind = prev[here];
-        int self = next[behind];
-        int ahead = next[here];
-        if (ahead >= 0) {
-            prev[ahead] = behind;
+        // On detache le courant.
+        int before = prev[here];
+        int after = next[here];
+        next[before] = after;
+        if (after >= 0) {
+            prev[after] = before;
         }
-        next[behind] = ahead;
 
         // On le raccroche juste avant la fautive.
         int beforeOffender = prev[offender];
-        int atOffender = next[beforeOffender];
-        prev[self] = beforeOffender;
-        next[self] = atOffender;
-        prev[atOffender] = self;
-        next[beforeOffender] = self;
+        prev[here] = beforeOffender;
+        next[here] = offender;
+        next[beforeOffender] = here;
+        prev[offender] = here;
     }
 }

@@ -1,15 +1,11 @@
 package ab3d2.full.render;
 
+import ab3d2.full.Fixed;
 import ab3d2.full.SinCos;
 import ab3d2.full.level.Level;
 
 import java.util.Arrays;
-
-import static ab3d2.full.M68k.asrw;
-import static ab3d2.full.M68k.divs;
-import static ab3d2.full.M68k.muls;
-import static ab3d2.full.M68k.s16;
-import static ab3d2.full.M68k.setw;
+import java.util.List;
 
 /**
  * D'ou vient la lumiere : seize directions, quatre anneaux.
@@ -47,31 +43,6 @@ import static ab3d2.full.M68k.setw;
  *
  * <p>Le resultat tient dans les deux premiers rangs, en octets SIGNES : plus la valeur est
  * basse, plus ce cote-la est clair.
- *
- * <h2>Ce que l'epreuve ne separe pas</h2>
- *
- * <p>Quarante-et-une mutations, trente-sept mordent. Les quatre qui survivent tiennent toutes a
- * la meme mesure : cette echelle est MINUSCULE. Sur les quatre-vingt-quinze mille quatre cents
- * luminosites de points des seize niveaux, l'octet brut va de moins vingt a dix-huit, si bien
- * qu'une fois mise a l'echelle et les trois cents otes, la valeur ne depasse jamais
- * vingt-sept — trente-et-un en comptant ce que le clignotement y ajoute. Ce que
- * {@link #shade} en tire tient dans [0, 46], et quarante-huit — le mur plein — se tient juste
- * au-dessus de ce plafond.
- *
- * <p>D'ou quatre choses qu'on ne peut pas montrer : le plancher a zero (la valeur n'est jamais
- * negative : zero cas), la moitie prise sur l'octet plutot que sur le mot (rien ne depasse cent
- * vingt-sept), les octets de l'anneau lus signes plutot que non signes (rien n'atteint cent
- * vingt-huit), et la soustraction finale comparee en mot plutot qu'en octet (elle reste dans
- * [-46, 24]). Les quatre sont portees comme l'original les ecrit, et mesurees plutot
- * qu'excusees.
- *
- * <h2>Ce qui n'est pas porte</h2>
- *
- * <p>{@code HeadTowardsAng} est, dans le jeu, une routine de DEPLACEMENT dont on ne reprend ici
- * que l'angle. Elle bouge aussi le point vise et pose trois autres resultats globaux ; aucun
- * n'est relu sur ce chemin, puisque le point vise est reecrit a chaque tour de boucle. Sa
- * racine carree est recopiee plutot que partagee avec {@code sim.Aliens} : ce sont deux ports
- * de la meme routine, pas un appel de l'un a l'autre.
  */
 public final class BrightRings {
 
@@ -80,6 +51,11 @@ public final class BrightRings {
 
     /** Combien d'anneaux : sol et plafond du secteur, puis sol et plafond des voisins. */
     public static final int RINGS = 4;
+
+    /**
+     * Le jeu ne sait designer que ce nombre d'aretes en parcourant le contour d'un secteur.
+     */
+    private static final int MAX_EDGES = 2048;
 
     /** Le rang du sol, celui du plafond. */
     public static final int FLOOR = 0;
@@ -91,14 +67,11 @@ public final class BrightRings {
     /** Ce qu'inscrit un mur plein : le noir de cette echelle. */
     private static final int SOLID = 48;
 
-    /** Le masque d'un tour complet, en octets. */
-    private static final int TURN = 8191;
-
     /** Dix points de bord par secteur, quatre luminosites chacun. */
     private static final int POINTS = Lights.POINTS;
     private static final int SLOTS = Lights.SLOTS;
 
-    /** Seize sur N, multiplie par mille six cent trente-huit : le pas d'une interpolation. */
+    /** 16384 divise par N : le pas d'une interpolation, sans division. */
     private static final int[] ONE_OVER_N = new int[RING + 1];
 
     static {
@@ -120,11 +93,11 @@ public final class BrightRings {
     /**
      * Le dernier angle trouve.
      *
-     * <p>Il PERSISTE d'un point a l'autre et d'un appel a l'autre, parce que c'est une variable
-     * globale du jeu : un point de bord qui tombe exactement sur l'objet ne calcule aucun angle
-     * et laisse ecrire sa luminosite dans le rang du point PRECEDENT.
+     * <p>Il PERSISTE d'un point a l'autre et d'un appel a l'autre : un point de bord qui tombe
+     * exactement sur l'objet ne calcule aucun angle et laisse ecrire sa luminosite dans le rang
+     * du point PRECEDENT.
      */
-    private int angRet;
+    private int lastAngle;
 
     private int offTable;
     private int emptyRings;
@@ -136,7 +109,7 @@ public final class BrightRings {
         this.sinCos = sinCos;
         border = new int[POINTS * level.zones().size()];
         for (Level.Zone z : level.zones()) {
-            java.util.List<Integer> pts = z.borderPoints();
+            List<Integer> pts = z.borderPoints();
             for (int i = 0; i < pts.size(); i++) {
                 border[z.id() * POINTS + i] = pts.get(i);
             }
@@ -165,9 +138,7 @@ public final class BrightRings {
     /**
      * Combien d'anneaux entierement vides ont ete rencontres.
      *
-     * <p>L'original boucle alors sans fin, faute de borner sa recherche du premier rang rempli.
-     * Un anneau vide n'a rien a interpoler : on sort. C'est la meme garde que porte le portage
-     * fidele.
+     * <p>Le jeu boucle alors sans fin. Un anneau vide n'a rien a interpoler : on sort.
      */
     public int emptyRings() {
         return emptyRings;
@@ -192,15 +163,9 @@ public final class BrightRings {
     /**
      * Efface les quatre anneaux, et n'eclaire que le secteur ou l'objet se tient.
      *
-     * <p>Port de {@code draw_ResetAngleBrights} (1383). Les quatre anneaux partent a
-     * {@code $80}, la marque du RIEN — pas une luminosite nulle, une absence —, puis le
-     * secteur courant seul y pose ses points.
-     *
-     * <p>Ce n'est pas une etape de {@link #calc} qu'on aurait extraite par commodite : les
-     * SPRITES ECLAIRES s'arretent ici. Ils ne voient ni les secteurs voisins, ni les murs
-     * pleins, ni le lissage, ni la fusion des quatre anneaux en deux. Leur eclairage est donc
-     * bien plus pauvre que celui des modeles en relief, et c'est l'original qui le veut :
-     * {@code draw_bitmap_lighted} appelle cette routine-ci, pas {@code draw_CalcBrightRings}.
+     * <p>Les SPRITES ECLAIRES s'arretent ici : ils ne voient ni les secteurs voisins, ni les murs
+     * pleins, ni le lissage, ni la fusion des quatre anneaux en deux. Leur eclairage est donc bien
+     * plus pauvre que celui des modeles en relief, et c'est le jeu qui le veut.
      *
      * @param zone  le secteur ou l'objet est dessine
      * @param upper vrai s'il est a l'etage haut
@@ -208,8 +173,8 @@ public final class BrightRings {
      * @param z     sa position
      */
     public void reset(int zone, boolean upper, int x, int z) {
-        Arrays.fill(ring, EMPTY);                      // 16 × move.l #$80808080,(a2)+
-        zoneRing(zone, upper, x, z, 0);                // bsr draw_CalcBrightsInZone
+        Arrays.fill(ring, EMPTY);
+        zoneRing(zone, upper, x, z, 0);
     }
 
     /**
@@ -221,36 +186,29 @@ public final class BrightRings {
      * @param z     sa position
      */
     public void calc(int zone, boolean upper, int x, int z) {
-        reset(zone, upper, x, z);                      // bsr draw_ResetAngleBrights
-        int at = 2 * RING;                             // move.l #draw_AngleBrights_vl+32,a2
+        reset(zone, upper, x, z);
+        int neighbours = 2 * RING;
 
-        // ---- draw_CalcBrightRings (1415), .do_all_walls ----
         for (int e : level.zones().get(zone).outline()) {
-            int off = s16(setw(0, e << 4));            // asl.w #4,d0 ; lea (a1,d0.w),a3
-            int idx = off >> 4;
-            if (idx != e || idx >= level.edges().size()) {
+            if (e >= MAX_EDGES || e >= level.edges().size()) {
                 offTable++;
                 continue;
             }
-            Level.Edge edge = level.edges().get(idx);
-            if (edge.joinZone() >= 0) {                // blt.s .solid_wall
-                zoneRing(edge.joinZone(), upper, x, z, at);
-                continue;                              // bra .do_all_walls
+            Level.Edge edge = level.edges().get(e);
+            if (edge.joinZone() >= 0) {
+                zoneRing(edge.joinZone(), upper, x, z, neighbours);
+                continue;
             }
-            // .solid_wall : le point vise est le milieu du mur tourne d'un quart de tour.
-            int newX = s16(s16(x) - edge.dz());        // move.w oldx,newx ; sub.w d2,newx
-            int newZ = s16(s16(z) + edge.dx());        // move.w oldz,newz ; add.w d1,newz
-            head(x, z, newX, newZ);                    // jsr HeadTowardsAng
-            int dir = direction();
-            ring[at + dir] = SOLID;                    // move.b #48,(a2,d1.w)
-            ring[at + RING + dir] = SOLID;             // move.b #48,16(a2,d1.w)
+            // Un mur plein : on regarde perpendiculairement a lui.
+            lookAt(x, z, x - edge.dz(), z + edge.dx());
+            int direction = direction();
+            ring[neighbours + direction] = SOLID;
+            ring[neighbours + RING + direction] = SOLID;
         }
 
-        // .no_more_walls
-        tween(0);                                      // 4 × bsr draw_TweenBrights
-        tween(RING);
-        tween(2 * RING);
-        tween(3 * RING);
+        for (int ringNo = 0; ringNo < RINGS; ringNo++) {
+            tween(ringNo * RING);
+        }
         sum();
     }
 
@@ -258,236 +216,153 @@ public final class BrightRings {
      * La part d'un secteur : chacun de ses points de bord ecrit sa luminosite dans la direction
      * ou on le voit.
      *
-     * <p>Port de {@code draw_CalcBrightsInZone} (1592). Les deux tables — les numeros de points
-     * et les luminosites — sont parcourues A PLAT : un secteur dont la liste n'a pas de fin
-     * continue dans le suivant, et c'est le jeu qui le veut ainsi.
+     * <p>Les deux tables — les numeros de points et les luminosites — sont parcourues A PLAT : un
+     * secteur dont la liste n'a pas de fin continue dans le suivant, comme dans le jeu.
      */
     private void zoneRing(int zone, boolean upper, int x, int z, int at) {
-        int bo = zone * POINTS;                        // add.l d1,a1   (d1 = zone*20 octets)
-        int bp = zone * POINTS * SLOTS;                // lea (a0,d1.l*4),a0
-        if (upper) {                                   // tst.b draw_InUpperZone_b
-            bp += 2;                                   // adda.w #4,a0
-        }
         int[] brights = lights.pointBrights();
-        while (true) {                                 // .do_point_bright
-            if (bo >= border.length) {
+        int floorSlot = upper ? Lights.UPPER_FLOOR : Lights.FLOOR;
+        for (int i = zone * POINTS; ; i++) {
+            if (i >= border.length) {
                 offTable++;
                 return;
             }
-            int p = border[bo++];                      // move.w (a1)+,d0
-            if (p < 0) {                               // blt .done_point_bright
+            int point = border[i];
+            if (point < 0) {
                 return;
             }
-            if (p >= level.points().size() || bp + 1 >= brights.length) {
+            if (point >= level.points().size()) {
                 offTable++;
-                bp += SLOTS;
                 continue;
             }
-            Level.Point pt = level.points().get(p);
-            head(x, z, pt.x(), pt.z());                // jsr HeadTowardsAng
-            int dir = direction();
-            ring[at + dir] = (byte) shade(brights[bp]);        // move.b d0,(a2,d1.w)
-            ring[at + RING + dir] = (byte) shade(brights[bp + 1]); // move.b d0,16(a2,d1.w)
-            bp += SLOTS;                               // adda.w #8,a0
+            int bright = i * SLOTS + floorSlot;
+            Level.Point p = level.points().get(point);
+            lookAt(x, z, p.x(), p.z());
+            int direction = direction();
+            ring[at + direction] = shade(brights[bright]);
+            ring[at + RING + direction] = shade(brights[bright + 1]);
         }
     }
 
     /**
      * Ce qu'une luminosite de point vaut dans un anneau.
      *
-     * <p>Une valeur NEGATIVE est d'abord repliee — c'est la part que l'eclairage mobile a
-     * poussee au-dela de sa butee. Puis trois cents sont otes, le plancher est a zero, et le
-     * tout est augmente de MOITIE : une demi-fois plus pour que l'ecart entre deux cotes d'un
-     * objet se voie.
+     * <p>Une valeur NEGATIVE est d'abord repliee — c'est la part que l'eclairage a poussee
+     * au-dela de sa butee. Puis trois cents sont otes, le plancher est a zero, et le tout est
+     * augmente de MOITIE pour que l'ecart entre deux cotes d'un objet se voie.
      */
-    private static int shade(int raw) {
-        int d0 = s16(setw(0, raw));                    // move.w (a0),d0
-        if (d0 < 0) {                                  // bge.s .okpos
-            d0 = s16(d0 + 332);                        // add.w #332,d0
-            d0 = asrw(setw(0, d0), 2);                 // asr.w #2,d0
-            d0 = s16(-d0);                             // neg.w d0
-            d0 = s16(d0 + 332);                        // add.w #332,d0
+    private static byte shade(int raw) {
+        int bright = (short) raw;
+        if (bright < 0) {
+            bright = 332 - ((bright + 332) >> 2);
         }
-        // .okpos
-        d0 = s16(d0 - 300);                            // sub.w #300,d0
-        if (d0 < 0) {                                  // bge.s .okpos3
-            d0 = 0;                                    // move.w #0,d0
-        }
-        // .okpos3 — la suite ne travaille plus qu'en OCTETS.
-        int lo = (byte) d0;                            // move.b d0,d2
-        int d2 = (byte) (lo >> 1);                     // asr.b #1,d2
-        return (byte) (lo + d2);                       // add.b d2,d0
+        int dark = (byte) Math.max(0, bright - 300);
+        return (byte) (dark + (dark >> 1));
     }
 
-    /** L'angle courant, ramene a l'un des seize rangs. */
+    /** Le dernier angle trouve, ramene a l'un des seize rangs. */
     private int direction() {
-        int d1 = s16(-s16(angRet));                    // move.w AngRet,d1 ; neg.w d1
-        d1 = d1 & TURN;                                // AMOD_I d1
-        d1 = asrw(setw(0, d1), 8);                     // asr.w #8,d1
-        return asrw(setw(0, d1), 1);                   // asr.w #1,d1
+        return (-lastAngle & 8191) >> 9;
     }
 
     /**
      * Bouche les trous d'un anneau, en rond.
      *
-     * <p>Port de {@code draw_TweenBrights} (1521). Le pas se calcule en virgule fixe sur
-     * seize bits, avec la table des inverses : pas de division.
+     * <p>Le pas se calcule en virgule fixe, avec la table des inverses.
      */
     private void tween(int at) {
-        int d0 = 0;                                    // moveq #0,d0
-        while (ring[at + (d0 & 0xFFFF)] == EMPTY) {    // .backinto
-            d0 = setw(d0, d0 + 1);                     // addq #1,d0
-            if ((d0 & 0xFFFF) >= RING) {
-                // L'original ne borne pas cette recherche : un anneau entierement vide le fait
-                // tourner sans fin. Rien a interpoler, on sort.
-                emptyRings++;
-                return;
-            }
+        int first = 0;
+        while (first < RING && ring[at + first] == EMPTY) {
+            first++;
         }
-        // .okbr
-        int d7 = d0 & 0xFF;                            // move.b d0,d7  (depart)
-        int d1 = d0 & 0xFF;                            // move.b d0,d1  (precedent)
-        while (true) {
-            do {                                       // .findnext
-                d0 = setw(d0, d0 + 1);                 // addq #1,d0
-                d0 = setw(d0, d0 & 15);                // and.w #15,d0
-            } while (ring[at + (d0 & 0xFFFF)] == EMPTY);
-            int d2 = ring[at + (d1 & 0xFFFF)] & 0xFF;  // move.b (a0,d1.w),d2
-            int d3 = ring[at + (d0 & 0xFFFF)] & 0xFF;  // move.b (a0,d0.w),d3
-            d3 = setw(d3, d3 - d2);                    // sub.w d2,d3 (le HAUT reste nul)
-            int d4 = s16(s16(d0) - s16(d1));           // move.w d0,d4 ; sub.w d1,d4
-            if (d4 <= 0) {                             // bgt.s .okpos
-                d4 = s16(d4 + RING);                   // add.w #16,d4
-            }
-            // .okpos
-            d2 = (d2 >>> 16) | (d2 << 16);             // swap d2
-            d3 = (d3 >>> 16) | (d3 << 16);             // swap d3
-            if (d3 != 0) {                             // beq .skip_zero_dividend
-                int gap = d4 & 0xFFFF;                 // move.w d4,-2(sp)
-                d4 = s16(ONE_OVER_N[gap]);             // move.w OneOverN_vw(pc,d4.w*2),d4 ; ext.l
-                d3 = d3 >> 7;                          // asr.l #7,d3
-                d3 = d3 * d4;                          // muls.l d4,d3
-                d3 = d3 >> 7;                          // asr.l #7,d3
-                d4 = setw(d4, gap);                    // move.w -2(sp),d4
-            }
-            // .skip_zero_dividend
-            d4 = setw(d4, d4 - 1);                     // subq #1,d4
-            while (true) {                             // .put_in_tween_loop
-                int whole = (d2 >>> 16) | (d2 << 16);  // swap d2
-                ring[at + (d1 & 0xFFFF)] = (byte) whole; // move.b d2,(a0,d1.w)
-                d2 = d2 + d3;                          // swap d2 ; add.l d3,d2
-                d1 = setw(d1, d1 + 1);                 // addq #1,d1
-                d1 = setw(d1, d1 & 15);                // and.w #15,d1
-                d4 = setw(d4, d4 - 1);
-                if (s16(d4) == -1) {                   // dbra d4,.put_in_tween_loop
-                    break;
-                }
-            }
-            if ((d0 & 0xFF) == d7) {                   // cmp.b d0,d7 ; beq.s .done_all
-                return;
-            }
-            d1 = setw(d1, d0);                         // move.w d0,d1
+        if (first == RING) {
+            emptyRings++;
+            return;
         }
+
+        int from = first;
+        do {
+            int to = from;
+            int gap = 0;
+            do {
+                to = (to + 1) % RING;
+                gap++;
+            } while (ring[at + to] == EMPTY);
+
+            int start = ring[at + from] & 0xFF;
+            int end = ring[at + to] & 0xFF;
+            int value = start << 16;
+            int step = ((((end - start) << 16) >> 7) * ONE_OVER_N[gap]) >> 7;
+            for (int i = 0; i < gap; i++) {
+                ring[at + (from + i) % RING] = (byte) (value >> 16);
+                value += step;
+            }
+            from = to;
+        } while (from != first);
     }
 
     /**
      * Les deux rangs des voisins sont retranches des deux premiers.
      *
-     * <p>Port de {@code .sum_brights_loop} (1485). Tout s'y fait en OCTETS, y compris la
-     * comparaison : c'est pourquoi une valeur qui deborde revient par l'autre bout.
+     * <p>Tout s'y fait sur un OCTET, y compris la comparaison : une valeur qui deborde revient
+     * par l'autre bout.
      */
     private void sum() {
-        for (int i = 0; i < RING; i++) {               // move.b #15,d0 ; dbra
-            int d3 = ring[2 * RING + i] & 0xFF;        // move.b 32(a0),d3
-            int d4 = ring[3 * RING + i] & 0xFF;        // move.b 48(a0),d4
-            d3 = s16(s16(-d3) + SOLID);                // neg.w d3 ; add.w #48,d3
-            d4 = s16(s16(-d4) + SOLID);                // neg.w d4 ; add.w #48,d4
-            d4 = asrw(setw(0, d4), 1);                 // asr.w #1,d4
-            d3 = asrw(setw(0, d3), 1);                 // asr.w #1,d3
-            int d4b = (byte) (d4 - (ring[RING + i] & 0xFF)); // move.b 16(a0),d5 ; sub.b d5,d4
-            if (d4b > 0) {                             // ble.s .ok2
-                d4b = 0;                               // moveq #0,d4
-            }
-            // .ok2
-            int d3b = (byte) (d3 - (ring[i] & 0xFF));  // move.b (a0),d5 ; sub.b d5,d3
-            if (d3b > 0) {                             // ble.s .ok1
-                d3b = 0;                               // moveq #0,d3
-            }
-            // .ok1
-            ring[RING + i] = (byte) -d4b;              // neg.b d4 ; move.b d4,16(a0)
-            ring[i] = (byte) -d3b;                     // neg.b d3 ; move.b d3,(a0)+
+        for (int i = 0; i < RING; i++) {
+            subtract(i, 2 * RING + i);
+            subtract(RING + i, 3 * RING + i);
         }
     }
 
+    private void subtract(int at, int neighbour) {
+        int hidden = (SOLID - (ring[neighbour] & 0xFF)) >> 1;
+        ring[at] = (byte) -Math.min(0, (byte) (hidden - ring[at]));
+    }
+
     /**
-     * L'angle sous lequel on voit un point, par {@code HeadTowardsAng} (objectmove.s:1024).
-     *
-     * <p>La portee valant zero et la distance au moins un, le jeu passe toujours par la branche
-     * qui AVANCE vers le point — ce qui ne change que le point vise, reecrit au tour suivant.
-     * On n'en garde donc que l'angle.
+     * Trouve l'angle sous lequel on voit un point, par dichotomie sur la table de sinus.
      *
      * <p>Si le point est exactement sur l'objet, aucun angle n'est calcule et le precedent
-     * reste : c'est une variable globale, pas une valeur de retour.
+     * reste.
      */
-    private void head(int oldX, int oldZ, int newX, int newZ) {
-        int xdiff = s16(s16(newX) - s16(oldX));        // sub.w oldx,d1 ; move.w d1,xdiff
-        int zdiff = s16(s16(newZ) - s16(oldZ));        // sub.w oldz,d2 ; move.w d2,zdiff
-        int d2 = muls(zdiff, zdiff) + muls(xdiff, xdiff); // muls d1,d1 ; muls d2,d2 ; add.l d1,d2
-        int d0 = 0;                                    // move.w #0,d0
-        if (d2 != 0) {                                 // seq GotThere ; beq .nochange
-            d0 = sqrt(d2);
-        }
-        if (s16(d0) == 0) {                            // tst.w d0 ; beq.s nocossin
+    private void lookAt(int fromX, int fromZ, int toX, int toZ) {
+        int dx = (short) (toX - fromX);
+        int dz = (short) (toZ - fromZ);
+        int distance = sqrt(dx * dx + dz * dz);
+        if (distance == 0) {
             stale++;
             return;
         }
-        d0 = s16(d0 + 1);                              // add.w #1,d0
-        int sinRet = s16(divs((xdiff << 16) >> 1, d0)); // swap ; clr.w ; asr.l #1 ; divs d0,d1
-        int cosRet = s16(divs((zdiff << 16) >> 1, d0));
-        int d2a = 0;                                   // move.w #0,d2
-        int d6 = SinCos.COSINE_OFFSET;                 // move.w #COSINE_OFS,d6
-        for (int d5 = 3; d5 >= 0; d5--) {              // findanglop (dbra d5)
-            int d3 = sinCos.value(d2a * 2);            // move.w (a2,d2.w*2),d3
-            int d4 = sinCos.value(d2a * 2 + SinCos.COSINE_OFFSET); // move.w (a3,d2.w*2),d4
-            d4 = muls(d4, sinRet);                     // muls d0,d4
-            d3 = muls(d3, cosRet);                     // muls d1,d3
-            if (d4 - d3 >= 0) {                        // sub.l d3,d4 ; blt.s subang
-                d2a = s16(d2a + d6);                   // add.w d6,d2
-                d2a = s16(d2a + d6);                   // add.w d6,d2
-            }
-            // subang
-            d2a = s16(d2a - d6);                       // sub.w d6,d2
-            d2a = d2a & 4095;                          // and.w #4095,d2
-            d6 = asrw(setw(0, d6), 1);                 // asr.w #1,d6
+        int divisor = (short) (distance + 1);
+        int sin = (short) Fixed.div(dx << 15, divisor);
+        int cos = (short) Fixed.div(dz << 15, divisor);
+
+        // L'angle se compte ici sur un tour de 4096, et le pas se divise par deux a chaque fois.
+        int angle = 0;
+        for (int step = 2048; step >= 256; step /= 2) {
+            int side = sinCos.cos(angle * 2) * sin - sinCos.sin(angle * 2) * cos;
+            angle = (side >= 0 ? angle + step : angle - step) & 4095;
         }
-        angRet = s16(d2a + d2a);                       // add.w d2,d2 ; move.w d2,AngRet
+        lastAngle = angle * 2;
     }
 
     /**
-     * La racine carree entiere du jeu : trois pas de Newton depuis la puissance de deux la plus
-     * proche. Jumelle de celle de {@code sim.Aliens}, portee de la meme routine.
+     * La racine carree entiere du jeu : trois pas de Newton depuis une puissance de deux voisine.
+     *
+     * <p>La racine tient sur seize bits signes.
      */
-    private static int sqrt(int d2) {
-        if (d2 == 0) {
+    private static int sqrt(int square) {
+        if (square == 0) {
             return 0;
         }
-        int d0 = 31;                                   // move.w #31,d0
-        while (d0 >= 0 && (d2 & (1 << d0)) == 0) {     // .findhigh : btst d0,d2 ; dbra
-            d0--;
-        }
-        d0 = d0 >> 1;                                  // asr.w #1,d0
-        d0 = 1 << d0;                                  // bset d0,d3
+        int highestBit = 31 - Integer.numberOfLeadingZeros(square);
+        int root = (short) (1 << (highestBit >> 1));
         for (int i = 0; i < 3; i++) {
-            int d1 = s16(d0);
-            d1 = muls(d1, d1);                         // muls d1,d1
-            d1 -= d2;                                  // sub.l d2,d1
-            d1 >>= 1;                                  // asr.l #1,d1
-            d1 = divs(d1, d0);                         // divs d0,d1
-            d0 = s16(d0 - d1);                         // sub.w d1,d0
-            if (s16(d0) <= 0) {                        // bgt .stillnot0
-                d0 = 1;                                // move.w #1,d0
+            root = (short) (root - Fixed.div((root * root - square) >> 1, root));
+            if (root <= 0) {
+                root = 1;
             }
         }
-        return s16(d0);
+        return root;
     }
 }

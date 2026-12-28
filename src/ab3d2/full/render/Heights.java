@@ -11,10 +11,6 @@ import ab3d2.full.level.Level;
  * fichier — il lirait le niveau tel qu'il etait au chargement, et une porte grande ouverte
  * resterait peinte fermee.
  *
- * <p>C'est exactement ce que faisait le portage : {@code Scene} prenait ses hauteurs dans
- * {@link Level.Zone}, et la simulation les posait de son cote sans que personne les relise.
- * Les deux moities du jeu bougeaient le meme decor chacune pour soi.
- *
  * <p>Un harnais qui ne fait pas tourner la simulation prend {@link #of(Level)} : les hauteurs
  * du fichier, figees, ce qui est precisement ce que le jeu montre a la premiere image.
  */

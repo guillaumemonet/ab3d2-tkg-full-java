@@ -2,8 +2,6 @@ package ab3d2.full.render;
 
 import ab3d2.full.level.Level;
 
-import static ab3d2.full.M68k.s16;
-
 /**
  * La fenetre d'ecran dans laquelle un secteur a le droit de se dessiner.
  *
@@ -27,13 +25,10 @@ import static ab3d2.full.M68k.s16;
  * </ul>
  *
  * <p>Et le sens du resserrement n'est pas symetrique : la borne droite retenue est decalee d'un
- * pixel vers la droite, la gauche non. Cette asymetrie d'un pixel vient du code d'origine, ou
- * la borne gauche est incluse et la droite exclue.
+ * pixel vers la droite, la gauche non, parce que la borne gauche est incluse et la droite exclue.
  *
- * <p>La fenetre de depart est un PARAMETRE, et non zero-a-la-largeur : le jeu la resserre
- * d'abord par les aretes reellement dans le champ de vision, un calcul qui lui est propre. Tant
- * qu'il n'est pas porte, on part de la vue entiere, ce qui donne une fenetre plus large — jamais
- * plus etroite — que celle du jeu.
+ * <p>La fenetre de depart est un PARAMETRE, et non zero-a-la-largeur : {@link VisibleEdges} la
+ * resserre d'abord par les ouvertures reellement dans le champ de vision.
  */
 public final class ZoneClip {
 
@@ -82,41 +77,31 @@ public final class ZoneClip {
         }
     }
 
-    /**
-     * Un candidat a la borne GAUCHE.
-     *
-     * <p>Sa profondeur est jugee sur SEIZE bits : le code d'origine ne teste que le mot bas du
-     * resultat de la transformation. Un sommet assez lointain — de l'ordre de quarante-six mille
-     * unites en vue encadree — deborderait de ce mot et passerait pour etre derriere la camera.
-     * Aucun des seize niveaux n'est assez grand pour qu'on l'observe ; on garde la troncature
-     * parce qu'elle est dans le code, pas parce qu'elle se voit.
-     */
+    /** Un candidat a la borne GAUCHE. Sa profondeur est jugee sur SEIZE bits, comme en 1996. */
     private void setLeft(Level level, View view, int point) {
-        if (s16(view.rotZ(point)) <= 0) {               // tst.w 6(a2,d0*8) ; ble
+        if ((short) view.rotZ(point) <= 0) {
             return;
         }
-        int x = view.screenX(point);                    // move.w (a1,d0*2),d1
+        int x = view.screenX(point);
         int neighbour = level.links().get(point).left();
-        if (view.screenX(neighbour) > x) {              // cmp.w d1,d2 ; bgt
-            return;                                     // la paroi ne continue pas a gauche
+        if (view.screenX(neighbour) > x) {
+            return;                                    // la paroi ne continue pas a gauche
         }
-        if (x > left) {                                 // cmp.w Draw_LeftClip_w,d1 ; ble
-            left = x;
-        }
+        left = Math.max(left, x);
     }
 
     /** Un candidat a la borne DROITE. La borne retenue est celle du sommet, decalee d'un. */
     private void setRight(Level level, View view, int point) {
-        if (s16(view.rotZ(point)) <= 0) {               // tst.w 6(a2,d0*8) ; ble
+        if ((short) view.rotZ(point) <= 0) {
             return;
         }
-        int x = view.screenX(point);                    // move.w (a1,d0*2),d1
+        int x = view.screenX(point);
         int neighbour = level.links().get(point).right();
-        if (view.screenX(neighbour) < x) {              // cmp.w d1,d2 ; blt
-            return;                                     // la paroi ne continue pas a droite
+        if (view.screenX(neighbour) < x) {
+            return;                                    // la paroi ne continue pas a droite
         }
-        if (x < right) {                                // cmp.w Draw_RightClip_w,d1 ; bge
-            right = x + 1;                              // addq #1,d1
+        if (x < right) {
+            right = x + 1;
         }
     }
 }
