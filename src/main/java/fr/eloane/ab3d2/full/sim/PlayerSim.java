@@ -490,6 +490,46 @@ public final class PlayerSim {
         commit(move.newx, move.newz);
     }
 
+    /** Les places ou se mettre a cote d'un autre, de la meilleure a la moins bonne : ses cotes, derriere, devant. */
+    private static final int[][] SIDES = {{1, 0}, {-1, 0}, {0, -1}, {0, 1}, {1, -1}, {-1, -1}, {1, 1}, {-1, 1}};
+    private static final int[] GAPS = {96, 64, 40};
+
+    /** Se place tout pres d'un autre joueur, dans le meme secteur et sans mur ni obstacle ; au pire, sur lui. */
+    void beside(PlayerSim other) {
+        int x = Fixed.whole(other.xOff);
+        int z = Fixed.whole(other.zOff);
+        int flags = move.wallFlags;
+        move.wallFlags = 0;                            // on essaie : aucune porte ne doit le sentir
+        boolean found = false;
+        for (int gap : GAPS) {
+            for (int[] side : SIDES) {
+                if (!found) {
+                    found = stands(other, x, z, x + side[0] * gap, z + side[1] * gap);
+                }
+            }
+        }
+        if (!found) {
+            join(other, x, z);
+        }
+        move.wallFlags = flags;
+    }
+
+    private boolean stands(PlayerSim other, int x, int z, int toX, int toZ) {
+        join(other, x, z);
+        if (blocked(toX, toZ, x, z, height)) {
+            return false;
+        }
+        walk(x, z, toX, toZ, height);
+        return zone == other.zone && Fixed.whole(xOff) == toX && Fixed.whole(zOff) == toZ;
+    }
+
+    private void join(PlayerSim other, int x, int z) {
+        zone = other.zone;
+        stoodInTop = other.stoodInTop;
+        yOff = snapYOff = snapTYOff = other.yOff;
+        commit(x, z);
+    }
+
     private void commit(int x, int z) {
         xOff = snapXOff = Fixed.withWhole(xOff, x);
         zOff = snapZOff = Fixed.withWhole(zOff, z);

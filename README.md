@@ -141,7 +141,7 @@ The local network takes the place of the serial cable. The first player chooses 
   nearest player, and you cannot shoot each other. The first to reach the exit finishes the level for both; it is
   lost when both are dead.
 
-Both players start with all ten weapons.
+Both players start with all ten weapons, and side by side in `CO-OP`.
 
 1. In the main menu, choose the `1 PLAYER` line: the page `2 PLAYER MASTER` opens. The first player picks the level
    and the mode there, then `PLAY GAME`.

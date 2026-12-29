@@ -15,7 +15,7 @@ import fr.eloane.ab3d2.full.level.Level;
  * <p>Les regles sont celles de 1996 : pas de monstres, les portes ouvertes, toutes les armes, des munitions tirees
  * au hasard. Une mort n'arrete pas la partie : c'est Echap, d'un cote ou de l'autre.
  *
- * <p>Le CO-OP est un ajout. Meme depart, mais les monstres et les serrures sont la, chaque monstre s'en
+ * <p>Le CO-OP est un ajout. Memes armes, mais les deux joueurs partent cote a cote, les monstres et les serrures sont la, chaque monstre s'en
  * prend au joueur vivant le plus proche, et les deux joueurs ne se blessent pas en tirant. Le premier a
  * la sortie finit le niveau pour les deux ; il est perdu quand les deux sont morts. Chaque programme fait
  * vivre les monstres : rien de ce qui les touche ne doit dependre du joueur d'ici.
@@ -85,6 +85,7 @@ public final class Duel {
         world.shots.setPlayers(first.body, this.second.body);
         if (coop) {
             world.aliens.camera = world.player;
+            this.second.body.beside(first.body);
         } else {
             world.objects.messages = null;             // le jeu ne nomme ce qu'on ramasse qu'en solo
             for (Fighter f : new Fighter[] {first, this.second}) {
@@ -237,6 +238,9 @@ public final class Duel {
         int z = whole(p.zOff);
         first.body.control();
         second.body.control();
+        if (coop && world.frame == 0 && first.body.teleported) {
+            second.body.beside(first.body);            // le niveau g part d'un teleporteur : ils arrivent l'un sur l'autre
+        }
         his.stride(whole(p.xOff) - x, whole(p.zOff) - z, frames, steps(his));
         if (coop) {
             fallen(first);

@@ -19,7 +19,7 @@ final class Lobby implements AutoCloseable {
     private static final LanGame DUEL = new LanGame("ab3d2-tkg", 1);
 
     /** Le CO-OP de full n'est pas celui du portage, qui porte la version 1. */
-    private static final LanGame COOP = new LanGame("ab3d2-tkg/coop", 2);
+    private static final LanGame COOP = new LanGame("ab3d2-tkg/coop", 3);
 
     private final boolean second;
     /** La recherche du duel, celle du CO-OP ; le maitre n'en a qu'une, l'autre est null. */

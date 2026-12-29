@@ -144,7 +144,7 @@ Le réseau local remplace le câble série. Le premier joueur choisit le mode, s
   s'en prend au joueur le plus proche, et l'on ne peut pas se tirer dessus. Le premier à la sortie finit le niveau
   pour les deux ; il est perdu quand les deux sont morts.
 
-Chacun commence avec les dix armes.
+Chacun commence avec les dix armes, et les deux joueurs côte à côte en `CO-OP`.
 
 1. Dans le menu principal, choisir la ligne `1 PLAYER` : la page `2 PLAYER MASTER` s'ouvre. Le premier joueur y choisit
    le niveau et le mode, puis `PLAY GAME`.
