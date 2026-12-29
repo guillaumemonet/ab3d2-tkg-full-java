@@ -41,6 +41,8 @@ public class Gunfire {
     /** L'adversaire d'une partie a deux, ou null, et vrai si celui qui tire est le second joueur. */
     private final PlayerSim rival;
     private final boolean second;
+    /** L'autre joueur est un allie : on ne le blesse pas. */
+    private final boolean coop;
     /** L'adversaire est en vue. */
     boolean rivalInSight;
 
@@ -58,13 +60,14 @@ public class Gunfire {
     private int rise;
 
     public Gunfire(Shots shots) {
-        this(shots, null, false);
+        this(shots, null, false, false);
     }
 
-    Gunfire(Shots shots, PlayerSim rival, boolean second) {
+    Gunfire(Shots shots, PlayerSim rival, boolean second, boolean coop) {
         this.shots = shots;
         this.rival = rival;
         this.second = second;
+        this.coop = coop;
     }
 
     /** A la fin de l'image : retient l'axe dans lequel on visera a la suivante. */
@@ -153,25 +156,26 @@ public class Gunfire {
         }
         for (Object o : shots.inOrder) {
             if (o instanceof Aliens.Alien a) {
-                if (a.seePlayer && a.zone >= 0 && a.hitPoints != 0) {
-                    consider(player, a.x, a.z, new Target(a, a.x, a.z, a.height, a.zone));
+                if ((a.seePlayer || coop) && a.zone >= 0 && a.hitPoints != 0) {
+                    consider(player, a.x, a.z, new Target(a, a.x, a.z, a.height, a.zone), a.upperZone);
                 }
-            } else if (!second) {                      // le jeu ne montre les choses qu'au premier joueur
+            } else if (!second || coop) {                      // le jeu ne montre les choses qu'au premier joueur
                 ObjectRuntime.Thing t = (ObjectRuntime.Thing) o;
-                if (t.seesPlayer && t.zone >= 0 && t.hitPoints != 0) {
+                if ((t.seesPlayer || coop) && t.zone >= 0 && t.hitPoints != 0) {
                     consider(player, t.entity.x(), t.entity.z(),
-                            new Target(t, t.entity.x(), t.entity.z(), t.height, t.zone));
+                            new Target(t, t.entity.x(), t.entity.z(), t.height, t.zone),
+                            t.entity.upperZone() != 0);
                 }
             }
         }
         if (rival != null && rivalInSight && rival.alive()) {
             consider(player, rivalX, rivalZ, new Target(rival, Fixed.whole(rival.xOff),
-                    Fixed.whole(rival.zOff), rival.middle(), rival.zone));
+                    Fixed.whole(rival.zOff), rival.middle(), rival.zone), rival.stoodInTop);
         }
     }
 
     /** Retient {@code t}, vu en ({@code x}, {@code z}) a l'image precedente, s'il est le mieux place. */
-    private void consider(PlayerSim player, int x, int z, Target t) {
+    private void consider(PlayerSim player, int x, int z, Target t, boolean top) {
         int sin = shots.sinCos.sin(aimAngle);
         int cos = shots.sinCos.cos(aimAngle);
         int dx = (short) (x - aimX);
@@ -179,11 +183,32 @@ public class Gunfire {
         int ahead = Fixed.whole(dx * sin + dz * cos << 2);
         int aside = (short) Fixed.whole(Math.abs(2 * (dx * cos - dz * sin))) >> 1;
         int dy = ((short) t.height << 7) - player.yOff;
-        if (ahead > 0 && aside <= AIM_WIDTH && Math.abs(dy) / 44 <= ahead && ahead <= depth) {
+        if (ahead > 0 && aside <= AIM_WIDTH && Math.abs(dy) / 44 <= ahead && ahead <= depth
+                && (!coop || sees(player, t, top))) {
             target = t;
             depth = ahead;
             rise = dy;
         }
+    }
+
+    /**
+     * En CO-OP un monstre n'en regarde qu'un, et le jeu ne montre les choses qu'au premier joueur :
+     * chacun regarde donc lui-meme.
+     */
+    private boolean sees(PlayerSim player, Target t, boolean top) {
+        Los los = shots.los;
+        los.viewerX = Fixed.whole(player.xOff);
+        los.viewerZ = Fixed.whole(player.zOff);
+        los.viewerY = player.yOff >> 7;
+        los.viewerZone = player.zone;
+        los.viewerTop = player.stoodInTop;
+        los.targetX = t.x;
+        los.targetZ = t.z;
+        los.targetY = t.height;
+        los.targetZone = t.zone;
+        los.targetTop = top;
+        los.canItBeSeen();
+        return los.canSee;
     }
 
     /** La vitesse verticale d'un projectile : vers la cible, ou selon le regard. */
@@ -217,7 +242,8 @@ public class Gunfire {
     /** Un projectile du joueur, a la bouche de l'arme ; reste a lui donner sa vitesse. */
     protected final void launch(Shots.Shot s, PlayerSim player, Database.BulletDef b, int type) {
         Shots.launch(s, b, type);
-        s.enemyFlags = second ? Shots.FROM_PLAYER2 : Shots.FROM_PLAYER1;
+        s.enemyFlags = coop ? Shots.HITS_ALIENS | Shots.HITS_THINGS
+                : second ? Shots.FROM_PLAYER2 : Shots.FROM_PLAYER1;
         s.x = Fixed.withWhole(s.x, Fixed.whole(player.xOff));
         s.z = Fixed.withWhole(s.z, Fixed.whole(player.zOff));
         s.zone = player.zone;

@@ -68,6 +68,13 @@ public final class MenuDef {
                 b.getShort(12), b.getShort(14), lignes);
     }
 
+    /** Le meme menu, un item de plus. */
+    MenuDef with(int i, String texte) {
+        List<String> plus = new ArrayList<>(lignes);
+        plus.add(i, texte);
+        return new MenuDef(x, y, curX, curY, spread, items + 1, plus);
+    }
+
     /** Les lignes, dans l'ordre. */
     public List<String> lines() {
         return lignes;

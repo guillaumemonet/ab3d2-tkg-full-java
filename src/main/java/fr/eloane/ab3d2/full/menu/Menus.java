@@ -4,6 +4,7 @@ import fr.eloane.ab3d2.full.Data;
 
 /**
  * Les sept menus du jeu, lus dans son executable : textes, places et nombre d'items sont les siens.
+ * Seul le choix du jeu a deux, DEATHMATCH ou CO-OP, est un ajout.
  */
 public final class Menus {
 
@@ -22,8 +23,12 @@ public final class Menus {
     /** Le menu du premier de deux joueurs : le titre mene au menu du second. */
     public static final int MASTER_TITLE = 0;
     public static final int MASTER_LEVEL = 1;
-    public static final int MASTER_PLAY = 2;
-    public static final int MASTER_CONTROLS = 3;
+    public static final int MASTER_MODE = 2;
+    public static final int MASTER_PLAY = 3;
+    public static final int MASTER_CONTROLS = 4;
+
+    static final String DEATHMATCH = "     DEATHMATCH     ";
+    static final String COOP = "       CO-OP        ";
 
     /** Celui du second : le titre ramene au menu principal. */
     public static final int SLAVE_TITLE = 0;
@@ -50,7 +55,7 @@ public final class Menus {
     }
 
     public static MenuDef master() {
-        return read("ecran_maitre");
+        return read("ecran_maitre").with(MASTER_MODE, DEATHMATCH);
     }
 
     public static MenuDef slave() {

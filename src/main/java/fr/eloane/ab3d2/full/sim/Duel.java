@@ -14,6 +14,11 @@ import fr.eloane.ab3d2.full.level.Level;
  *
  * <p>Les regles sont celles de 1996 : pas de monstres, les portes ouvertes, toutes les armes, des munitions tirees
  * au hasard. Une mort n'arrete pas la partie : c'est Echap, d'un cote ou de l'autre.
+ *
+ * <p>Le CO-OP est un ajout. Meme depart, mais les monstres et les serrures sont la, chaque monstre s'en
+ * prend au joueur vivant le plus proche, et les deux joueurs ne se blessent pas en tirant. Le premier a
+ * la sortie finit le niveau pour les deux ; il est perdu quand les deux sont morts. Chaque programme fait
+ * vivre les monstres : rien de ce qui les touche ne doit dependre du joueur d'ici.
  */
 public final class Duel {
 
@@ -28,6 +33,12 @@ public final class Duel {
     /** Combien de messages salue une victoire. */
     private static final int VICTORIES = 9;
     private static final int BITS = 7;
+
+    /** Combien d'images dure la dematerialisation dans la zone de sortie, comme en solo. */
+    private static final int EXIT_IMAGES = 8;
+
+    /** Les deux joueurs ensemble contre les monstres. */
+    public final boolean coop;
 
     public final World world;
     public final Fighter first;
@@ -45,11 +56,21 @@ public final class Duel {
     private boolean paused;
     private boolean over;
 
+    /** La zone de sortie efface peu a peu le joueur ; et comment le niveau en CO-OP s'est fini. */
+    private int leaving;
+    private boolean won;
+    private boolean lost;
+
+    public Duel(Level level, Database glf, boolean second, int seed) {
+        this(level, glf, second, seed, false);
+    }
+
     /**
      * @param second vrai si le joueur d'ici est le second
      * @param seed   le hasard de depart, que donne le premier joueur
      */
-    public Duel(Level level, Database glf, boolean second, int seed) {
+    public Duel(Level level, Database glf, boolean second, int seed, boolean coop) {
+        this.coop = coop;
         world = new World(level, glf, second);
         mine = new Fighter(world.player, world.objects.inventory, second);
         his = new Fighter(PlayerSim.of(world.lvl, level, Data.sinCos(), !second), new Inventory(), !second);
@@ -57,15 +78,19 @@ public final class Duel {
         this.second = second ? mine : his;
 
         world.rival = his;
-        mine.gunfire = new Gunfire(world.shots, his.body, second);
-        his.gunfire = new Gunfire(world.shots, mine.body, !second);
+        mine.gunfire = new Gunfire(world.shots, his.body, second, coop);
+        his.gunfire = new Gunfire(world.shots, mine.body, !second, coop);
         world.gunfire = mine.gunfire;
         world.arm(his.body, his.inventory);
         world.shots.setPlayers(first.body, this.second.body);
-        world.objects.messages = null;                 // le jeu ne nomme ce qu'on ramasse qu'en solo
-        for (Fighter f : new Fighter[] {first, this.second}) {
-            f.body.collide.passThrough(f.second ? level.playerEntity() + 1 : level.playerEntity(), level,
-                    world.shots);
+        if (coop) {
+            world.aliens.camera = world.player;
+        } else {
+            world.objects.messages = null;             // le jeu ne nomme ce qu'on ramasse qu'en solo
+            for (Fighter f : new Fighter[] {first, this.second}) {
+                f.body.collide.passThrough(f.second ? level.playerEntity() + 1 : level.playerEntity(), level,
+                        world.shots);
+            }
         }
         world.nav.seed(seed);
         equip(glf);
@@ -115,7 +140,9 @@ public final class Duel {
 
     /** Ce que l'autre programme doit savoir de cette image ; rien ne bouge ensuite avant {@link #frame}. */
     public int[] words() {
-        salute();
+        if (!coop) {
+            salute();
+        }
         frames = Math.min(frames, MOST_FRAMES);
         mine.gun = world.gun;
         paused |= pauseKey;
@@ -130,7 +157,7 @@ public final class Duel {
             p.snapYOff,
             p.height,
             p.angPos << 16 | p.bobble & 0xFFFF,
-            time << 16 | octet(mine.tap) << 8,
+            time << 16 | octet(mine.tap) << 8 | (coop ? p.damageTaken & 0xFF : 0),
             luck << 16 | octet(p.low()) << 8 | mine.gun,
             octet(mine.fire) << 24 | octet(quitKey) << 16 | octet(pauseKey),
             mine.inventory.health() & 0xFFFF,
@@ -148,8 +175,12 @@ public final class Duel {
         }
         saluted = true;
         world.messages.push(Data.screenText("victoire", world.nav.rand() % VICTORIES));
-        PlayerSim p = his.body;
-        world.shots.explodeIntoBits(look(his).splatType() & 0xFF, BITS, whole(p.xOff), whole(p.zOff),
+        burst(his);
+    }
+
+    private void burst(Fighter f) {
+        PlayerSim p = f.body;
+        world.shots.explodeIntoBits(look(f).splatType() & 0xFF, BITS, whole(p.xOff), whole(p.zOff),
                 p.middle(), p.zone, p.stoodInTop, p.impactX, p.impactZ);
     }
 
@@ -185,6 +216,9 @@ public final class Duel {
         his.gun = words[7] & 0xFF;
         his.fire = words[8] >>> 24 != 0;
         his.inventory.consumables[Inventory.HEALTH] = (short) words[9];
+        if (coop) {
+            p.damageTaken = words[6] & 0xFF;           // une chute ne se compte que chez celui qui tombe
+        }
         over |= (words[8] >> 16 & 0xFF) != 0;
         paused |= (words[8] & 0xFF) != 0;
         if (mine.second) {
@@ -195,8 +229,48 @@ public final class Duel {
             first.body.floorDamage();
             second.body.floorDamage();
         }
+        if (coop) {
+            first.body.beginFrame(frames);             // les monstres visent ou le joueur va
+            second.body.beginFrame(frames);
+        }
+        int x = whole(p.xOff);
+        int z = whole(p.zOff);
         first.body.control();
         second.body.control();
+        his.stride(whole(p.xOff) - x, whole(p.zOff) - z, frames, steps(his));
+        if (coop) {
+            fallen(first);
+            fallen(second);
+            end();
+        }
+    }
+
+    /** Un mort en CO-OP eclate au meme instant des deux cotes : les morceaux prennent la place de tirs. */
+    private void fallen(Fighter f) {
+        if (f.standing && !f.alive()) {
+            f.standing = false;
+            burst(f);
+        }
+    }
+
+    private void end() {
+        int exit = world.level.exitZone();
+        boolean out = first.standing && first.body.zone == exit || second.standing && second.body.zone == exit;
+        leaving = out ? leaving + 1 : Math.max(0, leaving - 1);
+        if (leaving > 0) {
+            world.teleportFrame = leaving + 1;         // l'affichage en retire un
+        }
+        won = leaving >= EXIT_IMAGES;
+        lost = !first.standing && !second.standing;
+    }
+
+    /** Le niveau en CO-OP est fini : la sortie est atteinte, ou les deux joueurs sont morts. */
+    public boolean finished() {
+        return won || lost;
+    }
+
+    public boolean won() {
+        return won;
     }
 
     /** Le reste de l'image : les coups, les tirs, les choses, les portes. */
@@ -206,8 +280,11 @@ public final class Duel {
         boolean inSight = sight();
         hurt(mine);
         hurt(his);
-        his.animStep = nextStep(his);
-        world.fight(this, frames, inSight);
+        if (coop) {
+            world.together(this, frames);
+        } else {
+            world.fight(this, frames, inSight);
+        }
         frames = 0;
         mine.tap = false;
     }
@@ -237,10 +314,13 @@ public final class Duel {
         }
     }
 
-    private int nextStep(Fighter f) {
-        var frames = look(f).anims().get(0);
-        int next = f.animStep + 1;
-        return next >= frames.size() || frames.get(next).isEnd() ? 0 : next;
+    private int steps(Fighter f) {
+        var steps = look(f).anims().get(0);
+        int n = 0;
+        while (n < steps.size() && !steps.get(n).isEnd()) {
+            n++;
+        }
+        return n;
     }
 
     /** Un des deux joueurs demande la pause ; chacun la quitte de son cote, puis l'on s'attend. */

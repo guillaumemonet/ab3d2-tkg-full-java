@@ -449,16 +449,39 @@ public final class Aliens {
         a.zone = -1;
     }
 
-    /** Une image : on reveille, on anime, puis chaque monstre reveille pense. */
-    public void run(PlayerSim player) {
-        wakeUp(player);
+    /** Le joueur dont on montre la vue, ou {@code null} pour celui que chaque monstre poursuit. */
+    PlayerSim camera;
+
+    /**
+     * Une image : on reveille, on anime, puis chaque monstre reveille pense.
+     *
+     * @param players ceux qu'il peut poursuivre : il s'en prend au plus proche
+     */
+    public void run(PlayerSim... players) {
+        wakeUp(players[0]);
         exitFirst = exitFirstIn;
         advanceAnims();
         for (Alien a : list) {
             if (a.alive && a.zone >= 0) {
-                think(a, player);
+                think(a, nearest(a, players));
             }
         }
+    }
+
+    private static PlayerSim nearest(Alien a, PlayerSim[] players) {
+        PlayerSim best = players[0];
+        for (PlayerSim p : players) {
+            if (distance(a, p) < distance(a, best)) {
+                best = p;
+            }
+        }
+        return best;
+    }
+
+    private static long distance(Alien a, PlayerSim p) {
+        long dx = a.x - (p.xOff >> 16);
+        long dz = a.z - (p.zOff >> 16);
+        return dx * dx + dz * dz;
     }
 
     /**
@@ -582,7 +605,7 @@ public final class Aliens {
     private void animate(Alien a, PlayerSim p) {
         int option = a.wsView;
         if (option == 0 && vecObj != VECTOR && p != null) {
-            option = viewSeenBy(a, p) * 2;
+            option = viewSeenBy(a, camera != null ? camera : p) * 2;
         }
         int image = (a.wsSpecial & 0x80) == 0 ? a.wsSpecial : a.timer2;
         a.wsSpecial = NO_FORCED_FRAME;
@@ -1619,7 +1642,8 @@ public final class Aliens {
             return thing.zone;
         }
         if (alienAtRank[rank + 1] != null) {
-            return alienAtRank[rank + 1].auxZone;
+            // Un accessoire depend de la vue : en CO-OP, chaque programme montre la sienne.
+            return camera != null ? -1 : alienAtRank[rank + 1].auxZone;
         }
         int slot = Shots.poolSlot(data, rank);
         if (slot >= 0 && shots != null) {

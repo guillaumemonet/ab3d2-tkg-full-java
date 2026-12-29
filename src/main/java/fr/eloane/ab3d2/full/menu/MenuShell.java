@@ -44,6 +44,9 @@ public final class MenuShell {
     /** Le niveau que le premier de deux joueurs propose. */
     private int masterLevel;
 
+    /** Il propose le CO-OP plutot que le duel de 1996. */
+    private boolean coop;
+
     private Outcome outcome = Outcome.NONE;
 
     /** Le tampon d'ecran : un octet par pixel, chaque octet un rang de la palette du menu. */
@@ -137,6 +140,16 @@ public final class MenuShell {
     /** Le niveau que le maitre propose. */
     public int masterLevel() {
         return masterLevel;
+    }
+
+    /** Vrai s'il propose le CO-OP. */
+    public boolean coop() {
+        return coop;
+    }
+
+    /** Un niveau gagne en CO-OP : le maitre propose le suivant. */
+    public void nextLevel(int won) {
+        masterLevel = (won + 1) % Campaign.LEVELS;
     }
 
     /** Montre un texte seul dans le feu, jusqu'a une touche. */
@@ -284,14 +297,35 @@ public final class MenuShell {
         switch (item) {
             case Menus.MASTER_TITLE -> openPage(Page.SLAVE);
             case Menus.MASTER_LEVEL -> {
-                masterLevel = masterLevel + 1 < campaign.level() ? masterLevel + 1 : 0;
-                menu.def().line(Menus.MASTER_LEVEL, levelName(masterLevel));
-                menu.redraw();
-                menu.resume();
+                masterLevel = masterLevel + 1 < masterLevels() ? masterLevel + 1 : 0;
+                redrawMaster();
+            }
+            case Menus.MASTER_MODE -> {
+                coop = !coop;
+                if (masterLevel >= masterLevels()) {
+                    masterLevel = 0;
+                }
+                redrawMaster();
             }
             case Menus.MASTER_CONTROLS -> openKeys();
             default -> await(Outcome.MASTER);
         }
+    }
+
+    /** En duel, les niveaux deja atteints en solo ; en CO-OP, tous. */
+    private int masterLevels() {
+        return coop ? Campaign.LEVELS : campaign.level();
+    }
+
+    private void redrawMaster() {
+        masterLines(menu.def());
+        menu.redraw();
+        menu.resume();
+    }
+
+    private void masterLines(MenuDef d) {
+        d.line(Menus.MASTER_LEVEL, levelName(masterLevel));
+        d.line(Menus.MASTER_MODE, coop ? Menus.COOP : Menus.DEATHMATCH);
     }
 
     private void slaveMenu(int item) {
@@ -365,7 +399,7 @@ public final class MenuShell {
         if (p == Page.MAIN) {
             d.line(Menus.MAIN_LEVEL_LINE, levelName(campaign.level()));
         } else if (p == Page.MASTER) {
-            d.line(Menus.MASTER_LEVEL, levelName(masterLevel));
+            masterLines(d);
         }
         page = p;
         menu.open(d);

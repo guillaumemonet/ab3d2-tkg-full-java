@@ -213,17 +213,7 @@ public final class World {
 
     /** La suite d'une image a deux, les joueurs deplaces : ni monstres ni sortie. */
     void fight(Duel duel, int frames, boolean inSight) {
-        PlayerSim one = duel.first.body;
-        PlayerSim two = duel.second.body;
-        anims.playerZone = one.zone;
-        anims.playerSpaceTap = duel.first.tap;
-        anims.secondZone = two.zone;
-        anims.secondSpaceTap = duel.second.tap;
-        anims.hearSecond = duel.mine == duel.second;
-        anims.tempFrames = frames;
-        anims.ambience();
-
-        shots.tempFrames = frames;
+        hear(duel, frames);
         shoot(duel.first, inSight);
         shoot(duel.second, inSight);
         objects.run(duel.first, duel.second);
@@ -231,6 +221,48 @@ public final class World {
         aliens.vanish(objects.seen(), objects);
         shots.update();
         anims.doorsAndLifts();
+        settle(duel);
+    }
+
+    /** La meme en CO-OP : les monstres et les serrures, dans l'ordre du jeu en solo. */
+    void together(Duel duel, int frames) {
+        PlayerSim one = duel.first.body;
+        PlayerSim two = duel.second.body;
+        one.noiseVol = 0;
+        two.noiseVol = 0;
+        hear(duel, frames);
+        shoot(duel.first, false);
+        shoot(duel.second, false);
+        int locks = objects.run(duel.first, duel.second);
+        shots.update();
+        aliens.tempFrames = frames;
+        if (!duel.second.standing) {
+            aliens.run(one);
+        } else if (!duel.first.standing) {
+            aliens.run(two);
+        } else {
+            aliens.run(one, two);
+        }
+        lock(locks | aliens.doorLocks());
+        anims.doorsAndLifts();
+        settle(duel);
+        aliens.seen = objects.seen();
+    }
+
+    private void hear(Duel duel, int frames) {
+        anims.playerZone = duel.first.body.zone;
+        anims.playerSpaceTap = duel.first.tap;
+        anims.secondZone = duel.second.body.zone;
+        anims.secondSpaceTap = duel.second.tap;
+        anims.hearSecond = duel.mine == duel.second;
+        anims.tempFrames = frames;
+        anims.ambience();
+        shots.tempFrames = frames;
+    }
+
+    private void settle(Duel duel) {
+        PlayerSim one = duel.first.body;
+        PlayerSim two = duel.second.body;
         one.floorSpd = anims.playerFloorSpd;
         two.floorSpd = anims.secondFloorSpd;
         if (light != null) {

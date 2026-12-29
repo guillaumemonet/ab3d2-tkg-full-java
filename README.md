@@ -134,11 +134,19 @@ and the texts of the level. **F5** goes back through the previous ones.
 
 ### Two players
 
-The 1996 duel: no monsters, all ten weapons for both players. The local network takes the place of the serial cable.
+The local network takes the place of the serial cable. The first player chooses the mode, on the third line of the page:
+
+- `DEATHMATCH`, the 1996 duel: one player against the other, no monsters;
+- `CO-OP`, an addition: both players against the monsters, on any of the sixteen levels. Each monster goes for the
+  nearest player, and you cannot shoot each other. The first to reach the exit finishes the level for both; it is
+  lost when both are dead.
+
+Both players start with all ten weapons.
 
 1. In the main menu, choose the `1 PLAYER` line: the page `2 PLAYER MASTER` opens. The first player picks the level
-   there, then `PLAY GAME`.
+   and the mode there, then `PLAY GAME`.
 2. The second player goes one page further, by choosing the title line: `2 PLAYER SLAVE`, then `PLAY GAME`.
+   There is no mode to choose there.
 
 The two games find each other; Esc gives up waiting. `P` pauses for both players, and each must press it again to
 resume. Esc ends the match for both. If the network blocks the search, give the first player's

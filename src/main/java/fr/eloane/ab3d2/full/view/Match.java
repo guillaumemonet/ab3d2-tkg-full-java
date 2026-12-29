@@ -36,10 +36,10 @@ final class Match implements AutoCloseable {
     private boolean sent;
     private boolean resuming;
 
-    Match(SerialLink link, boolean second, int level, int seed) {
+    Match(SerialLink link, boolean second, int level, int seed, boolean coop) {
         this.link = link;
         this.letter = (char) ('a' + level);
-        this.duel = new Duel(Data.level(letter), Data.database(), second, seed);
+        this.duel = new Duel(Data.level(letter), Data.database(), second, seed, coop);
     }
 
     /** Un cinquantieme de seconde de plus. */
@@ -72,7 +72,7 @@ final class Match implements AutoCloseable {
                 duel.resume();
             }
             if (!sent) {
-                if (waiting.isEmpty() || paused() || over()) {
+                if (waiting.isEmpty() || paused() || over() || duel.finished()) {
                     return played;
                 }
                 waiting.forEach(duel::tick);

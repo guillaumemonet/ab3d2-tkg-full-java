@@ -137,11 +137,19 @@ textes du niveau. **F5** remonte dans les précédents.
 
 ### À deux
 
-Le duel de 1996 : pas de monstres, les dix armes pour chacun. Le réseau local remplace le câble série.
+Le réseau local remplace le câble série. Le premier joueur choisit le mode, sur la troisième ligne de la page :
+
+- `DEATHMATCH`, le duel de 1996 : un joueur contre l'autre, sans monstres ;
+- `CO-OP`, un ajout : les deux joueurs contre les monstres, sur n'importe lequel des seize niveaux. Chaque monstre
+  s'en prend au joueur le plus proche, et l'on ne peut pas se tirer dessus. Le premier à la sortie finit le niveau
+  pour les deux ; il est perdu quand les deux sont morts.
+
+Chacun commence avec les dix armes.
 
 1. Dans le menu principal, choisir la ligne `1 PLAYER` : la page `2 PLAYER MASTER` s'ouvre. Le premier joueur y choisit
-   le niveau, puis `PLAY GAME`.
+   le niveau et le mode, puis `PLAY GAME`.
 2. Le second va une page plus loin, en choisissant la ligne de titre : `2 PLAYER SLAVE`, puis `PLAY GAME`.
+   Il n'a pas de mode à choisir.
 
 Les deux jeux se trouvent tout seuls ; Échap interrompt l'attente. `P` met en pause pour les deux, et chacun doit
 appuyer à nouveau pour reprendre. Échap termine la partie des deux côtés. Si le réseau empêche la recherche, donner

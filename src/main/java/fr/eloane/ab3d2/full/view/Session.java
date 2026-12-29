@@ -221,6 +221,8 @@ public final class Session {
             show(lookBehind, true);
             if (match.over()) {
                 phase = Phase.OVER;
+            } else if (match.duel.finished()) {
+                end(match.duel.won() ? Campaign.Outcome.WON : Campaign.Outcome.LOST);
             } else if (match.paused()) {
                 pause = Pause.ENTERING;
             }
@@ -349,11 +351,24 @@ public final class Session {
         world.frame(o.play);
         show(o.lookBehind, dessiner);
         if (world.finished) {
-            outcome = campaign.endLevel();
-            viewer.endMusic(outcome == Campaign.Outcome.WON
-                    ? Data.wellDone() : Data.gameOver());
-            phase = Phase.ENDING;
+            end(campaign.endLevel());
         }
+    }
+
+    private void end(Campaign.Outcome how) {
+        outcome = how;
+        viewer.endMusic(how == Campaign.Outcome.WON ? Data.wellDone() : Data.gameOver());
+        phase = Phase.ENDING;
+    }
+
+    /** Vrai apres le seizieme niveau, seul ou a deux. */
+    private boolean last() {
+        return match == null ? campaign.level() == Campaign.LEVELS : wonTogether() == Campaign.LEVELS - 1;
+    }
+
+    /** Le rang du niveau gagne en CO-OP, ou -1. */
+    int wonTogether() {
+        return match != null && outcome == Campaign.Outcome.WON ? match.letter - 'a' : -1;
     }
 
     /** Ce que l'image donne a lire, a voir et a entendre. */
@@ -390,7 +405,7 @@ public final class Session {
     private void finir() {
         if (viewer.endMusicFrame()) {
             // Le seizieme niveau gagne ($40c416) : l'epilogue.
-            if (outcome == Campaign.Outcome.WON && campaign.level() == Campaign.LEVELS) {
+            if (outcome == Campaign.Outcome.WON && last()) {
                 epilogue = new Epilogue();
                 viewer.epilogueMusic();
                 phase = Phase.EPILOGUE;

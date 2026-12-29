@@ -221,12 +221,16 @@ public final class Shell {
                 campaign.wrapIfFinished();
             }
             LinkException.Reason lost = session.lost();
+            int won = session.wonTogether();
             crosshair = session.viewer().crosshairColour;
             fullView = session.viewer().view().fullScreen();
             session.closeSound();
             session = null;
             mode = Mode.MENU;
             menu.reopen();
+            if (won >= 0) {
+                menu.nextLevel(won);
+            }
             if (lost != null) {
                 menu.notice(reason(lost));
             }
@@ -250,7 +254,7 @@ public final class Shell {
         try {
             if (lobby == null) {
                 hold = master ? radio.get() : null;
-                lobby = master ? Lobby.host(menu.masterLevel()) : Lobby.join();
+                lobby = master ? Lobby.host(menu.masterLevel(), menu.coop()) : Lobby.join();
             }
             match = lobby.poll();
         } catch (LinkException e) {
@@ -261,6 +265,9 @@ public final class Shell {
         if (match != null) {
             leaveLobby();
             enter(new Session(match, speaker));
+        } else if (lobby.incompatible()) {
+            leaveLobby();
+            menu.notice(reason(LinkException.Reason.INCOMPATIBLE));
         }
     }
 
