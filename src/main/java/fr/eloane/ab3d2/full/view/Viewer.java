@@ -22,8 +22,10 @@ import fr.eloane.ab3d2.full.render.VisibleEdges;
 import fr.eloane.ab3d2.full.render.Water;
 import fr.eloane.ab3d2.full.render.ZoneOrder;
 import fr.eloane.ab3d2.full.sim.Aliens;
+import fr.eloane.ab3d2.full.sim.Fighter;
 import fr.eloane.ab3d2.full.sim.LevelSim;
 import fr.eloane.ab3d2.full.sim.ObjectRuntime;
+import fr.eloane.ab3d2.full.sim.PlayerSim;
 import fr.eloane.ab3d2.full.sim.SfxQueue;
 import fr.eloane.ab3d2.full.sim.World;
 import fr.eloane.ab3d2.full.sound.GameSound;
@@ -426,6 +428,9 @@ public final class Viewer {
         peintre.deform(portes);
         peintre.eye(x, z, eye, angle, Data.sinCos(),
                 world.player.wobbleX, world.player.wobbleZ, world.player.lookOffset);
+        if (world.rival != null && !world.rival.second) {
+            peintre.lightAngle(world.rival.body.angPos);
+        }
         things(world);
         objectView.update(choses, lvl.objectPoints(), x, z, angle, roulis, view.fullScreen());
 
@@ -548,6 +553,22 @@ public final class Viewer {
         return board;
     }
 
+    /** L'autre joueur, dessine comme un monstre, vu de face, de dos ou de cote. */
+    private void rival(World world, Fighter rival, Level.Entity ent, Database glf) {
+        PlayerSim body = rival.body;
+        Database.AlienDef look = glf.alien(rival.second ? glf.player2Graphic() : glf.player1Graphic());
+        boolean model = look.gfxType() == 1;
+        int option = model ? 0 : 2 * Aliens.viewSeenBy(Data.sinCos(), body.angPos, world.player.angPos);
+        Database.AlienFrame step = look.anims().get(option).get(rival.animStep);
+        Appearance seen = Appearance.ofAlien(step.gfx(), Math.abs(step.frame()) - 1, step.frame() <= 0,
+                step.word2(), look.gfxType() & 0xFF);
+        choses.add(new ObjectView.Thing(body.xOff >> 16, body.zOff >> 16, body.zone, body.zone,
+                body.stoodInTop ? 0xFF : 0, false, ent.point()));
+        apparences.add(new Bitmap.Thing(ent.point(), lights.zoneBright(body.zone, body.stoodInTop),
+                body.middle(), seen.halfWidth(), seen.halfDepth(), seen.sheet(), seen.flags(),
+                seen.frame(), 0, 0));
+    }
+
     /** Remplit les deux listes que le peintre lit, une entree par entite du niveau. */
     private void things(World world) {
         parEntite.clear();
@@ -596,7 +617,7 @@ public final class Viewer {
                     orientations[rang] = arme.angle;
                     choses.add(new ObjectView.Thing(arme.x >> 16, arme.z >> 16, arme.zone,
                             arme.zone, arme.upper ? 0xFF : 0, false, ent.point()));
-                    apparences.add(new Bitmap.Thing(ent.point(), 0, arme.height,
+                    apparences.add(new Bitmap.Thing(ent.point(), ent.brightness(), arme.height,
                             vu.halfWidth(), vu.halfDepth(), vu.sheet(), vu.flags(), vu.frame(),
                             0, 0));
                     armeVue = true;
@@ -621,10 +642,17 @@ public final class Viewer {
                         b.upperZone ? 0xFF : 0, false, ent.point()));
                 // Un halo donne sa taille, negative, a la place du rang de feuille.
                 int feuille = b.glareSize != 0 ? b.glareSize & 0xFFFF : b.sheet & 0xFF;
-                apparences.add(new Bitmap.Thing(ent.point(), b.brightness, b.heightWord,
+                apparences.add(new Bitmap.Thing(ent.point(), ent.brightness(), b.heightWord,
                         (b.size >>> 8) & 0xFF, b.size & 0xFF, feuille,
                         b.additive ? 6 : 0, b.frame & 0xFF, 0, 0));
                 tirs++;
+                continue;
+            }
+
+            Fighter rival = world.rival;
+            if (rival != null && rival.alive() && rang == lvl.playerEntity() + (rival.second ? 1 : 0)) {
+                rival(world, rival, ent, glf);
+                orientations[rang] = rival.body.angPos;
                 continue;
             }
 
@@ -660,7 +688,7 @@ public final class Viewer {
                         quel.gfxType());
                 choses.add(new ObjectView.Thing(porteur.x, porteur.z, porteur.zone,
                         porteur.zone, porteur.upperZone ? 0xFF : 0, true, ent.point()));
-                apparences.add(new Bitmap.Thing(ent.point(), 0, porteur.height,
+                apparences.add(new Bitmap.Thing(ent.point(), ent.brightness(), porteur.height,
                         vu.halfWidth(), vu.halfDepth(), vu.sheet(), vu.flags(), vu.frame(),
                         porteur.auxX, porteur.auxY));
                 accroches++;
@@ -691,7 +719,7 @@ public final class Viewer {
             }
             apparences.add(vu == null
                     ? new Bitmap.Thing(ent.point(), 0, 0, 0, 0, 0, 0, 0, 0, 0)
-                    : new Bitmap.Thing(ent.point(), 0, h, vu.halfWidth(), vu.halfDepth(),
+                    : new Bitmap.Thing(ent.point(), ent.brightness(), h, vu.halfWidth(), vu.halfDepth(),
                             vu.sheet(), vu.flags(), vu.frame(), 0, 0));
         }
     }

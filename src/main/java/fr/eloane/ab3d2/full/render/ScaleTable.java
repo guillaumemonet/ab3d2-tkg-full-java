@@ -46,19 +46,31 @@ public final class ScaleTable {
 
     public ScaleTable() {
         for (int i = 0; i < SIZE; i++) {
-            int ratio = RATIO / (i + 1);
-            step[i] = (int) (STEP / ratio);
-            start[i] = (((ratio >> 1) - HALF_SCREEN) * step[i]) >> 6;
+            step[i] = stepOf(i);
+            start[i] = startOf(i);
         }
+    }
+
+    private static int stepOf(int i) {
+        return (int) (STEP / (RATIO / (i + 1)));
+    }
+
+    private static int startOf(int i) {
+        return (((RATIO / (i + 1) >> 1) - HALF_SCREEN) * stepOf(i)) >> 6;
     }
 
     /** Le pas de texture de l'entree {@code i}, en virgule fixe a seize bits. */
     public int step(int i) {
-        return step[i];
+        return i < SIZE ? step[i] : stepOf(i);
     }
 
-    /** Le decalage de depart de l'entree {@code i}. */
+    /**
+     * Le decalage de depart de l'entree {@code i}.
+     *
+     * <p>Un mur lointain en demande une au-dela de la table. Le jeu de 1996 lit alors ce qui la
+     * suit, ses tampons de travail, et peint quand meme : ici la formule se prolonge.
+     */
     public int start(int i) {
-        return start[i];
+        return i < SIZE ? start[i] : startOf(i);
     }
 }

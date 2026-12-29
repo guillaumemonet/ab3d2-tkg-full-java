@@ -43,10 +43,13 @@ public final class PlayerSim {
     private final LevelSim lvl;
     private final Move move;
     private final SinCos sinCos;
+    private final boolean second;
 
     // --- la position arretee, et l'intention ---
     public int xOff, zOff;
     public int snapXOff, snapZOff;
+    /** Ou il voulait aller a cette image, avant que les murs ne l'arretent. */
+    int wantedX, wantedZ;
     /** La hauteur de l'oeil, balancement du pas compris ; puis sans lui ; puis celle du sol. */
     public int yOff;
     public int snapYOff;
@@ -120,11 +123,18 @@ public final class PlayerSim {
     public boolean duckTap;
 
     public PlayerSim(LevelSim lvl, Level data, SinCos sinCos) {
-        this(lvl, data.start1(), sinCos, 0b100000000);
+        this(lvl, data.start1(), sinCos, 0b100000000, false);
+    }
+
+    /** L'un des deux joueurs, la ou le niveau le fait partir. */
+    static PlayerSim of(LevelSim lvl, Level data, SinCos sinCos, boolean second) {
+        return second ? new PlayerSim(lvl, data.start2(), sinCos, 0b100000000000, true)
+                : new PlayerSim(lvl, data, sinCos);
     }
 
     /** @param wallFlags le bit que ce joueur pose sur les aretes qu'il touche */
-    private PlayerSim(LevelSim lvl, Level.Start start, SinCos sinCos, int wallFlags) {
+    private PlayerSim(LevelSim lvl, Level.Start start, SinCos sinCos, int wallFlags, boolean second) {
+        this.second = second;
         this.lvl = lvl;
         this.sinCos = sinCos;
         this.move = new Move(lvl);
@@ -149,9 +159,14 @@ public final class PlayerSim {
         lastZ = z;
     }
 
-    /** Le milieu du corps, en unites entieres : c'est la que les tirs le touchent. */
-    int middle() {
-        return (short) (yOff + (height >> 1) >> 7);
+    /** Le milieu du corps, sans le balancement du pas : c'est la que les tirs le touchent. */
+    public int middle() {
+        return (short) (snapYOff + (height >> 1) >> 7);
+    }
+
+    /** Vrai s'il est encore la pour prendre un coup. */
+    boolean alive() {
+        return inventory == null || inventory.health() > 0;
     }
 
     // ------------------------------------------------------------------ les commandes
@@ -208,7 +223,7 @@ public final class PlayerSim {
         height += Integer.signum(target - height) * 1024;
     }
 
-    private boolean low() {
+    boolean low() {
         return ducked || squished;
     }
 
@@ -258,6 +273,29 @@ public final class PlayerSim {
                 angSpd += push;
             }
             angSpd = Math.max(-max, Math.min(max, angSpd));
+        }
+        look(2 * angSpd);
+    }
+
+    /**
+     * Un mort dans une partie a deux : il tombe, glisse encore un peu, et regarde le sol, a genoux.
+     */
+    void deadControl() {
+        addToBobble = 0;
+        height = PLR_CROUCH_HEIGHT;
+        lookOffset = -maxLook;                         // sur le dos, les yeux au plafond
+        fall();
+        if (decelerate) {
+            xSpdVal += friction(xSpdVal);
+            zSpdVal += friction(zSpdVal);
+        }
+        snapXOff += xSpdVal;
+        snapZOff += zSpdVal;
+        if (decelerate) {
+            angSpd >>= 2;
+            if (angSpd < 0) {
+                angSpd++;
+            }
         }
         look(2 * angSpd);
     }
@@ -386,6 +424,8 @@ public final class PlayerSim {
         int oldz = Fixed.whole(zOff);
         xOff = snapXOff;
         zOff = snapZOff;
+        wantedX = Fixed.whole(xOff);
+        wantedZ = Fixed.whole(zOff);
         sway();
 
         int bodyHeight = height - bobbleY;
@@ -468,7 +508,8 @@ public final class PlayerSim {
 
     /**
      * Encaisse les degats de l'image : l'elan entre dans les vitesses, un coup lateral secoue la
-     * vue au hasard, et la sante baisse.
+     * vue au hasard, et la sante baisse. Le jeu oublie de lancer le second joueur en l'air, et garde
+     * l'elan de son dernier coup.
      *
      * @return les degats appliques
      */
@@ -480,10 +521,12 @@ public final class PlayerSim {
         int twist = impactX != 0 || impactZ != 0 ? damage : 0;
         xSpdVal += impactX << 16;
         zSpdVal += impactZ << 16;
-        snapYVel += impactY << 8;
-        impactX = 0;
-        impactY = 0;
-        impactZ = 0;
+        if (!second) {
+            snapYVel += impactY << 8;
+            impactX = 0;
+            impactY = 0;
+            impactZ = 0;
+        }
         angSpd = (short) (angSpd + ((short) rand.rand() * twist >> 12));
         inv.consumables[0] = (short) (inv.consumables[0] - damage);
         damageTaken = 0;

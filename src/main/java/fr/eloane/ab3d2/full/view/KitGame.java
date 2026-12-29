@@ -69,6 +69,9 @@ public final class KitGame implements Game {
             neuve = true;
         }
         shell.draw(true);
+        if (tops == 0) {
+            neuve |= shell.idle();
+        }
     }
 
     @Override

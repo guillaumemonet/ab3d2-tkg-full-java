@@ -21,7 +21,7 @@ import java.util.List;
  * <p>Une porte dont la seconde condition est armee ne se referme JAMAIS d'elle-meme — voir
  * {@link #closeMask}.
  *
- * <p>Les bruitages passent par {@link SfxQueue} ; le joueur deux n'existe pas ; les murs que ces
+ * <p>Les bruitages passent par {@link SfxQueue} ; les murs que ces
  * mecanismes deforment sont recalcules au dessin, par {@link #deformBottom},
  * {@link #deformTexture} et {@link #deformSurface}.
  */
@@ -31,8 +31,9 @@ public final class Anims {
     private static final int ARMED = 0x8000;
     /** Le joueur a touche l'arete. */
     private static final int PLAYER = 0x100;
-    /** L'un ou l'autre des deux joueurs. */
-    private static final int ANY_PLAYER = 0x900;
+    /** Le second joueur, et l'un ou l'autre. */
+    private static final int SECOND = 0x800;
+    private static final int ANY_PLAYER = PLAYER | SECOND;
     private static final int ALIEN = 0x200;
     private static final int SHOT = 0x400;
 
@@ -69,6 +70,11 @@ public final class Anims {
     public int playerZone = -1;
     /** Touche action enfoncee a cette image. */
     public boolean playerSpaceTap;
+    /** Les memes pour le second d'une partie a deux ; -1 s'il n'y en a pas. */
+    public int secondZone = -1;
+    public boolean secondSpaceTap;
+    /** Le joueur d'ici est le second : c'est l'ambiance de son secteur qu'on entend. */
+    public boolean hearSecond;
     /** Bit i : la porte i est verrouillee par une cle. */
     public int doorLocks;
     /** Bit i : l'ascenseur i est verrouille. */
@@ -82,6 +88,9 @@ public final class Anims {
     public boolean playerStoodOnLift;
     /** Vitesse du sol mobile sous le joueur, zero s'il n'est sur aucun ascenseur. */
     public int playerFloorSpd;
+    /** Les memes pour le second joueur. */
+    public boolean secondStoodOnLift;
+    public int secondFloorSpd;
     /**
      * Un bit par porte, arme tant qu'elle n'est pas FERMEE, sur seize bits. Le rendu le lit pour
      * savoir si ce qu'une chaine de portes cache est visible ; entrouverte compte comme ouverte.
@@ -247,7 +256,7 @@ public final class Anims {
             return;
         }
         timeToNoise = ((nav.rand() >>> 3) & 127) + 100;
-        LevelSim.Zone zone = zoneOf(playerZone);
+        LevelSim.Zone zone = zoneOf(hearSecond ? secondZone : playerZone);
         if (zone == null) {
             return;
         }
@@ -256,15 +265,19 @@ public final class Anims {
         if ((mask & 0xFFFF) == 0) {
             return;
         }
+        int luck = nav.state();
         int rank = nav.rand() >>> 3;
         do {                                           // le premier permis apres celui tire
             rank = (rank + 1) & 15;
         } while ((mask & (1 << rank)) == 0);
+        int volume = (nav.rand() & 15) + 32;
         if (rank < ambientSfx.length) {
-            // Le VOLUME est le rang du bruit lui-meme, et deux ambiances ne se superposent pas.
             sfx.id = AMBIENT_SFX_ID;
-            sfx.notIfPlaying = true;
-            sfx.here(ambientSfx[rank], rank, 0, 0);
+            sfx.notIfPlaying = true;                   // deux ambiances ne se superposent pas
+            sfx.here(ambientSfx[rank], volume, 0, 0);
+        }
+        if (secondZone >= 0) {
+            nav.seed(luck);                            // l'autre joueur, ailleurs, n'a pas tire les memes des
         }
     }
 
@@ -274,6 +287,7 @@ public final class Anims {
             runDoor(i);
         }
         playerFloorSpd = 0;
+        secondFloorSpd = 0;
         for (int i = 0; i < lifts.size(); i++) {
             runLift(i);
         }
@@ -330,7 +344,7 @@ public final class Anims {
         doorOpenRatio[i] = travel == 0 ? 0f
                 : Math.max(0f, Math.min(1f, (door.bottom() - (float) position) / travel));
 
-        if (door.zone() == playerZone && !open && speed >= 0) {
+        if ((door.zone() == playerZone || door.zone() == secondZone) && !open && speed >= 0) {
             applyToWalls(door, ARMED, doorSpd, i, BACK_UP_SPEED);
         } else if ((doorLocks & (1 << i)) != 0) {
             clearWalls(door);
@@ -347,7 +361,7 @@ public final class Anims {
     /** Qui peut ouvrir cette porte. */
     private int openMask(int openBits) {
         return switch (openBits) {
-            case 0 -> playerSpaceTap ? PLAYER : 0;     // a la main
+            case 0 -> (playerSpaceTap ? PLAYER : 0) | (secondSpaceTap ? SECOND : 0); // a la main
             case 1 -> ANY_PLAYER;
             case 2 -> SHOT;
             case 3 -> ALIEN;
@@ -402,6 +416,10 @@ public final class Anims {
         if (playerStoodOnLift) {
             playerFloorSpd = startSpeed;
         }
+        secondStoodOnLift = lift.zone() == secondZone;
+        if (secondStoodOnLift) {
+            secondFloorSpd = startSpeed;
+        }
 
         if ((liftLocks & (1 << i)) != 0) {
             clearWalls(lift);
@@ -419,8 +437,9 @@ public final class Anims {
     /** Qui peut faire partir l'ascenseur : celui qui se tient dessus n'a pas a toucher un mur. */
     private int liftMask(int bits) {
         return switch (bits) {
-            case 0 -> !playerSpaceTap ? 0 : playerStoodOnLift ? ARMED : PLAYER;
-            case 1 -> playerStoodOnLift ? ARMED : ANY_PLAYER;
+            case 0 -> playerSpaceTap && playerStoodOnLift || secondSpaceTap && secondStoodOnLift ? ARMED
+                    : (playerSpaceTap ? PLAYER : 0) | (secondSpaceTap ? SECOND : 0);
+            case 1 -> playerStoodOnLift || secondStoodOnLift ? ARMED : ANY_PLAYER;
             case 2 -> ARMED;                           // tout seul
             default -> 0;
         };

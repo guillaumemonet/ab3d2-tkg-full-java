@@ -60,6 +60,7 @@ public final class LevelReader {
     private static final int ENT_HEIGHT = 4;
     private static final int ENT_HIT_POINTS = 18;
     private static final int ENT_MODE = 20;
+    private static final int ENT_WORRY = 62;
     private static final int ENT_TEAM = 21;
     private static final int ENT_CONTROL_POINT = 28;
     private static final int ENT_ANGLE = 30;
@@ -604,7 +605,8 @@ public final class LevelReader {
                     f.s16(o + ENT_TARGET_CONTROL_POINT),
                     f.s16(o + ENT_HEIGHT),
                     f.u16(o + ENT_TIMER1),
-                    pointIndex));
+                    pointIndex,
+                    (f.u8(o + ENT_WORRY) & 0x80) != 0));
         }
         return out;
     }

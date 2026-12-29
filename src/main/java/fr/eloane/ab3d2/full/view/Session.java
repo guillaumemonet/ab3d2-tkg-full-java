@@ -10,6 +10,8 @@ import fr.eloane.ab3d2.full.sim.Messages;
 import fr.eloane.ab3d2.full.sim.PlayerSim;
 import fr.eloane.ab3d2.full.sim.World;
 
+import fr.eloane.kit.net.LinkException;
+
 /**
  * UN NIVEAU EN TRAIN D'ETRE JOUE : la simulation, le rendu et le son, et ce qui se passe quand
  * ce niveau s'acheve.
@@ -48,12 +50,18 @@ public final class Session {
 
     private Pause pause = Pause.RUNNING;
 
+    /** Rien de la partie en solo ne change pendant une partie a deux : elle n'est pas la. */
     private final Campaign campaign;
     private final Viewer viewer;
     private final World world;
 
     private Phase phase = Phase.PLAYING;
     private Campaign.Outcome outcome;
+
+    /** La partie a deux, ou null ; ce qui l'a interrompue, et vrai si le joueur a demande a partir. */
+    private Match match;
+    private LinkException.Reason lost;
+    private boolean leaving;
 
     /** L'epilogue, monte quand le niveau P est gagne. */
     private Epilogue epilogue;
@@ -65,9 +73,19 @@ public final class Session {
 
     /** @param sortie ou le son part, ou null pour une partie muette */
     public Session(Campaign campaign, fr.eloane.kit.audio.Speaker sortie) {
+        this(campaign, campaign.begin(), campaign.letter(), sortie);
+    }
+
+    /** Une partie a deux. */
+    Session(Match match, fr.eloane.kit.audio.Speaker sortie) {
+        this(null, match.duel.world, match.letter, sortie);
+        this.match = match;
+    }
+
+    private Session(Campaign campaign, World world, char letter, fr.eloane.kit.audio.Speaker sortie) {
         this.campaign = campaign;
-        this.world = campaign.begin();
-        this.viewer = new Viewer(campaign.letter(), world.level, sortie);
+        this.world = world;
+        this.viewer = new Viewer(letter, world.level, sortie);
         // L'eclairage est le MEME objet des deux cotes : la simulation y ecrit (torches, tirs),
         // le peintre y lit. C'est le seul point ou les deux moities du jeu se touchent.
         world.light = viewer.lights();
@@ -113,6 +131,9 @@ public final class Session {
     }
 
     public void closeSound() {
+        if (match != null) {
+            match.close();
+        }
         viewer.endMusic(null);
         viewer.closeSound();
     }
@@ -136,7 +157,9 @@ public final class Session {
     public void frame(Orders o, boolean dessiner) {
         switch (phase) {
             case PLAYING -> {
-                if (o.back) {
+                if (match != null) {
+                    together(o, dessiner);
+                } else if (o.back) {
                     // Quitter le niveau : ni musique de fin, ni inventaire emporte.
                     phase = Phase.OVER;
                 } else if (!pause(o)) {
@@ -155,6 +178,78 @@ public final class Session {
             default -> { }
         }
     }
+
+    // ------------------------------------------------- a deux
+
+    /** Un top d'une partie a deux : l'image ne se joue qu'avec les mots de l'autre joueur. */
+    private void together(Orders o, boolean last) {
+        if (o.back) {
+            if (leaving || pause != Pause.RUNNING) {
+                phase = Phase.OVER;                    // l'autre ne repond pas : on part sans lui
+                return;
+            }
+            leaving = true;
+            match.duel.quit();
+        }
+        if (pause != Pause.RUNNING) {
+            if (!pause(o)) {
+                linked(match::resume);
+            }
+            return;
+        }
+        viewer.board().tick();
+        settings(o);
+        lookBehind = o.lookBehind;
+        match.tick(o);
+        if (last) {
+            catchUp();
+        }
+    }
+
+    /**
+     * Joue ce que les mots de l'autre joueur permettent ; a appeler aussi quand aucun top n'est du.
+     *
+     * @return vrai si l'ecran a change
+     */
+    boolean catchUp() {
+        if (match == null || phase != Phase.PLAYING || pause != Pause.RUNNING) {
+            return false;
+        }
+        boolean[] played = new boolean[1];
+        linked(() -> played[0] = match.advance());
+        if (played[0]) {
+            show(lookBehind, true);
+            if (match.over()) {
+                phase = Phase.OVER;
+            } else if (match.paused()) {
+                pause = Pause.ENTERING;
+            }
+        }
+        return played[0];
+    }
+
+    private void linked(Runnable action) {
+        try {
+            action.run();
+        } catch (LinkException e) {
+            lost = e.reason();
+            phase = Phase.OVER;
+        }
+    }
+
+    private boolean lookBehind;
+
+    /** Pourquoi la partie a deux s'est interrompue, ou null. */
+    LinkException.Reason lost() {
+        return lost;
+    }
+
+    /** Vrai pour une partie a deux. */
+    boolean two() {
+        return match != null;
+    }
+
+    // ------------------------------------------------- la pause, les reglages
 
     /**
      * La PAUSE : l'image reste, un message le dit, et rien n'avance jusqu'a ce qu'on enfonce puis
@@ -207,6 +302,9 @@ public final class Session {
             viewer.fullView(world, !viewer.view().fullScreen());
         }
         map(o);
+        if (world.health() <= 0) {
+            return;
+        }
         if (o.nextGun) {
             world.nextGun();
             showGunName();
@@ -249,6 +347,18 @@ public final class Session {
         board.tick();
         settings(o);
         world.frame(o.play);
+        show(o.lookBehind, dessiner);
+        if (world.finished) {
+            outcome = campaign.endLevel();
+            viewer.endMusic(outcome == Campaign.Outcome.WON
+                    ? Data.wellDone() : Data.gameOver());
+            phase = Phase.ENDING;
+        }
+    }
+
+    /** Ce que l'image donne a lire, a voir et a entendre. */
+    private void show(boolean behind, boolean dessiner) {
+        MessageBoard board = viewer.board();
         for (Messages.Message m : world.messages.drain()) {
             if (m.isName()) {
                 board.sendName(m.text());
@@ -264,8 +374,8 @@ public final class Session {
             int x = player.xOff >> 16;
             int z = player.zOff >> 16;
             // Regarder derriere soi : un demi-tour, et l'arme ne se voit plus.
-            int angle = o.lookBehind ? player.angPos ^ HALF_TURN : player.angPos;
-            viewer.lookBehind = o.lookBehind;
+            int angle = behind ? player.angPos ^ HALF_TURN : player.angPos;
+            viewer.lookBehind = behind;
             if (dessiner) {
                 viewer.draw(world, x, z, player.zone, angle, player.yOff);
             }
@@ -273,12 +383,6 @@ public final class Session {
             if (dessiner) {
                 viewer.overlay(world, shimmer);
             }
-        }
-        if (world.finished) {
-            outcome = campaign.endLevel();
-            viewer.endMusic(outcome == Campaign.Outcome.WON
-                    ? Data.wellDone() : Data.gameOver());
-            phase = Phase.ENDING;
         }
     }
 

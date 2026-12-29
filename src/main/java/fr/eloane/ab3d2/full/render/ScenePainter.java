@@ -114,6 +114,7 @@ public final class ScenePainter implements Scene.Painter {
     }
 
     private int angle;
+    private int lightAngle;
 
     private int wallsDrawn;
     private int flatsDrawn;
@@ -283,6 +284,7 @@ public final class ScenePainter implements Scene.Painter {
         // descend. Le deux cent vingt-quatre est un moins trente-deux modulo 256.
         this.wallYOffset = ((playerY >> 8) + 224) & 255;
         this.angle = angle;
+        this.lightAngle = angle;
         this.centreY = view.height() / 2 - lookOffset;
         wallPaint.eye(0, view.height(), lookOffset, view.fullScreen());
         gourWallPaint.eye(0, view.height(), lookOffset, view.fullScreen());
@@ -291,6 +293,14 @@ public final class ScenePainter implements Scene.Painter {
         flat.water(true);
         flat.clearWaterTint();
         flat.gouraud(gouraudFlats);
+    }
+
+    /**
+     * D'ou l'on regarde les sprites eclaires, s'il faut autre chose que l'orientation du regard ; a
+     * poser apres {@link #eye}. A deux, le jeu prend toujours celle du premier joueur.
+     */
+    public void lightAngle(int seenFrom) {
+        lightAngle = seenFrom;
     }
 
     /**
@@ -566,7 +576,7 @@ public final class ScenePainter implements Scene.Painter {
                 // Un sprite ne prend que le secteur ou il se tient : voir BrightRings.
                 rings.clearOffTable();
                 rings.reset(pass.zone(), ou.upper() != 0, ou.x(), ou.z());
-                litPalette.build(rings.rings(), angle, pose.flip(), pose.bright(),
+                litPalette.build(rings.rings(), lightAngle, pose.flip(), pose.bright(),
                         pose.lightPal(), feuille);
                 bitmapPaint.paintLit(pose, feuille, litPalette);
                 litDrawn++;

@@ -75,6 +75,8 @@ public final class ObjectRuntime {
         /** La poussee du dernier coup recu. */
         public int impactX;
         public int impactZ;
+        /** Le premier joueur est en vue : il vise les cassables comme les monstres. */
+        boolean seesPlayer;
         /** La chose a ete vue : sans quoi elle ne s'anime pas et ne se ramasse pas. */
         public boolean awake;
         /** Vrai si l'animation a tourne au moins une fois : sinon il n'y a rien a montrer. */
@@ -88,6 +90,7 @@ public final class ObjectRuntime {
             this.shownStep = entity.animStart();
             this.angle = entity.angle();
             this.height = entity.height();
+            this.awake = entity.awake();
         }
 
         /** Vrai si cette chose est un cassable encore debout. */
@@ -101,6 +104,8 @@ public final class ObjectRuntime {
     public SfxQueue sfx;
     /** File de messages (null = muet). */
     public Messages messages;
+    /** La ligne de vue, ou null : rien ne se vise alors. */
+    public Los los;
     private final List<String> levelMessages;
 
     /** Pour chaque secteur, ceux qu'on peut voir depuis lui. */
@@ -165,12 +170,14 @@ public final class ObjectRuntime {
         return collectedThisFrame;
     }
 
-    /** Eveille tout ce qui se trouve dans un secteur visible depuis celui du joueur. */
-    public void markVisible(int playerZone) {
+    /** Eveille tout ce qui se trouve dans un secteur visible depuis celui d'un joueur. */
+    public void markVisible(int... playerZones) {
         Arrays.fill(seen, false);
-        if (playerZone >= 0 && playerZone < visibleFrom.length && visibleFrom[playerZone] != null) {
-            for (int z : visibleFrom[playerZone]) {
-                seen[z] = true;
+        for (int from : playerZones) {
+            if (from >= 0 && from < visibleFrom.length && visibleFrom[from] != null) {
+                for (int z : visibleFrom[from]) {
+                    seen[z] = true;
+                }
             }
         }
         for (Thing t : all) {
@@ -181,6 +188,14 @@ public final class ObjectRuntime {
     /** Les secteurs vus a la fin de l'image precedente. */
     public boolean[] seen() {
         return seen;
+    }
+
+    void remove(int rank) {
+        for (Thing t : all) {
+            if (t.rank == rank) {
+                t.zone = -1;
+            }
+        }
     }
 
     /** Eveille tout, pour les verifications qui n'ont pas de boucle de jeu. */
@@ -197,6 +212,13 @@ public final class ObjectRuntime {
      * @return les portes que ces choses tiennent verrouillees, un bit chacune
      */
     public int run(PlayerSim player, boolean actionTap) {
+        Fighter alone = new Fighter(player, inventory, false);
+        alone.tap = actionTap;
+        return run(alone);
+    }
+
+    /** La meme image pour tous les joueurs, le premier d'abord. */
+    int run(Fighter... players) {
         collectedThisFrame.clear();
         int locks = 0;
         for (Thing t : all) {
@@ -205,9 +227,9 @@ public final class ObjectRuntime {
             }
             Database.ObjectDef def = glf.object(t.entity.def());
             boolean holds = switch (def.behaviour()) {
-                case COLLECTABLE -> collectable(t, def, player);
-                case ACTIVATABLE -> activatable(t, def, player, actionTap);
-                case DESTRUCTIBLE -> destructible(t, def);
+                case COLLECTABLE -> collectable(t, def, players);
+                case ACTIVATABLE -> activatable(t, def, players);
+                case DESTRUCTIBLE -> destructible(t, def, players[0].body);
                 default -> decoration(t, def);
             };
             if (holds) {
@@ -219,14 +241,16 @@ public final class ObjectRuntime {
 
     // Une image de chaque genre de chose. Chacune dit si elle tient encore ses serrures.
 
-    private boolean collectable(Thing t, Database.ObjectDef def, PlayerSim player) {
+    private boolean collectable(Thing t, Database.ObjectDef def, Fighter[] players) {
         if (t.awake) {
-            t.awake = false;
+            t.awake = t.entity.awake();
             animate(t, def, false);
-            if (touches(player, t, def)) {
-                collect(t, def);
-                t.zone = -1;
-                collectedThisFrame.add(t);
+            for (Fighter f : players) {
+                if (touches(f.body, t, def)) {
+                    collect(t, def, f);
+                    t.zone = -1;
+                    collectedThisFrame.add(t);
+                }
             }
         }
         return true;
@@ -234,20 +258,27 @@ public final class ObjectRuntime {
 
     /**
      * Un interrupteur se releve quand son delai expire, s'il en a un, ou quand on le touche de
-     * nouveau.
+     * nouveau. Actionne par le second joueur, il disparait : c'est une faute du jeu.
      */
-    private boolean activatable(Thing t, Database.ObjectDef def, PlayerSim player,
-            boolean actionTap) {
+    private boolean activatable(Thing t, Database.ObjectDef def, Fighter[] players) {
         boolean pressed = t.activated;
         if (!t.awake) {
             return !pressed;
         }
-        t.awake = false;
+        t.awake = t.entity.awake();
         animate(t, def, pressed);
-        boolean touched = actionTap && touches(player, t, def);
+        Fighter by = null;
+        for (Fighter f : players) {
+            if (by == null && f.tap && touches(f.body, t, def)) {
+                by = f;
+            }
+        }
         if (!pressed) {
-            if (touched) {
-                collect(t, def);
+            if (by != null) {
+                collect(t, def, by);
+                if (by.second) {
+                    t.zone = -1;
+                }
                 t.activated = true;
                 t.activeTimer = 0;
                 t.animStep = 0;
@@ -256,7 +287,7 @@ public final class ObjectRuntime {
         }
         t.activeTimer++;
         boolean expired = def.activeTimeout() >= 0 && t.activeTimer >= def.activeTimeout();
-        if (expired || touched) {
+        if (expired || by != null) {
             t.activated = false;
             t.animStep = 0;
         }
@@ -267,7 +298,7 @@ public final class ObjectRuntime {
      * Un cassable intact s'anime comme du decor ; casse, il joue son animation d'activation. Rien ne
      * verrouille cet etat : il revivrait si ses degats redescendaient.
      */
-    private boolean destructible(Thing t, Database.ObjectDef def) {
+    private boolean destructible(Thing t, Database.ObjectDef def, PlayerSim first) {
         boolean whole = t.damageTaken < def.hitPoints();
         if (!whole && t.standing()) {
             String message = messageOf(t);
@@ -278,9 +309,30 @@ public final class ObjectRuntime {
         }
         t.hitPoints = whole ? 1 : 0;
         if (t.awake) {
+            if (whole) {
+                t.seesPlayer = sees(t, first);
+            }
             animate(t, def, !whole);
         }
         return whole;
+    }
+
+    private boolean sees(Thing t, PlayerSim p) {
+        if (los == null) {
+            return false;
+        }
+        los.viewerX = t.entity.x();
+        los.viewerZ = t.entity.z();
+        los.viewerY = t.height;
+        los.viewerZone = t.zone;
+        los.viewerTop = t.entity.upperZone() != 0;
+        los.targetX = Fixed.whole(p.xOff);
+        los.targetZ = Fixed.whole(p.zOff);
+        los.targetY = p.yOff >> 7;
+        los.targetZone = p.zone;
+        los.targetTop = p.stoodInTop;
+        los.canItBeSeen();
+        return los.canSee;
     }
 
     private boolean decoration(Thing t, Database.ObjectDef def) {
@@ -332,8 +384,8 @@ public final class ObjectRuntime {
     }
 
     /** Le joueur prend ce que la chose donne, avec son bruit et son message. */
-    private void collect(Thing t, Database.ObjectDef def) {
-        inventory.add(def.ammoGive(), def.gunGive());
+    private void collect(Thing t, Database.ObjectDef def, Fighter by) {
+        by.inventory.add(def.ammoGive(), def.gunGive());
         if (sfx != null) {
             sfx.id = t.entity.point();
             sfx.notIfPlaying = false;

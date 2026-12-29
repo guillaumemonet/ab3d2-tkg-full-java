@@ -23,9 +23,9 @@ public final class Inventory {
     /** La premiere arme parmi les objets. */
     public static final int WEAPON_START = 2;
 
-    private static final int HEALTH = 0;
+    static final int HEALTH = 0;
     /** La premiere munition parmi les consommables. */
-    private static final int AMMO_START = 2;
+    static final int AMMO_START = 2;
 
     /** Ce qu'une partie neuve donne : sa sante, et des munitions pour la premiere arme. */
     private static final int START_HEALTH = 200;
@@ -72,14 +72,18 @@ public final class Inventory {
 
     /** Une partie neuve : la premiere arme, et vingt coups de son type de projectile. */
     public void defaultGame(Database glf) {
-        Arrays.fill(consumables, 0);
-        Arrays.fill(items, 0);
+        clear();
         consumables[HEALTH] = START_HEALTH;
         items[WEAPON_START] = 0xFF;
         Database.Gun first = glf == null ? null : glf.gun(0);
         if (first != null) {
             setAmmo(first.shoot().bulletType(), START_AMMO);
         }
+    }
+
+    void clear() {
+        Arrays.fill(consumables, 0);
+        Arrays.fill(items, 0);
     }
 
     /** Recopie un inventaire : d'un niveau au suivant, on emporte tout. */

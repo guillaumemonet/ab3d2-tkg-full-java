@@ -71,12 +71,14 @@ dependencies {
     coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs_nio:2.1.5'
     // lanceur commun : logo, recherche des ADF, import (config_adf.json) ;
     // puis l'ecran du jeu : image, rendus, pad tactile habille, manettes, ecran Options
-    implementation 'fr.eloane.kit:kit-launcher-android:1.0.0'
-    implementation 'fr.eloane.kit:kit-display-android:1.0.0'
+    implementation 'fr.eloane.kit:kit-launcher-android:1.1.0'
+    implementation 'fr.eloane.kit:kit-display-android:1.1.0'
     // le son : puce de l'Amiga, lecteur de modules, et la sortie du telephone (AudioTrack)
-    implementation 'fr.eloane.kit:kit-audio-android:1.0.0'
+    implementation 'fr.eloane.kit:kit-audio-android:1.1.0'
     // le depaqueteur StoneCracker de l'executable TKG (boot/ProgramTables)
-    implementation 'fr.eloane.kit:kit-amiga:1.0.0'
+    implementation 'fr.eloane.kit:kit-amiga:1.1.0'
+    // le jeu a deux par le reseau local
+    implementation 'fr.eloane.kit:kit-net-android:1.1.0'
 }
 
 /** Copie config_adf.json (racine du depot) dans les assets, ou le lanceur commun le lit. */

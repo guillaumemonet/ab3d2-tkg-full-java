@@ -182,7 +182,7 @@ public final class WallPaint {
 
         // --- le pas dans la texture, et ou l'on y entre ---
         int startRank = depth * (fullScreen ? 3 : 2);
-        if (depth < 0 || startRank >= ScaleTable.SIZE) {
+        if (depth < 0) {
             offTable++;
             return null;
         }

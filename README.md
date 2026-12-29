@@ -132,6 +132,18 @@ the rendering. A gamepad or a keyboard work too.
 As in 1996, messages are typed on a single line at the very bottom of the picture: the weapon or object you pick up,
 and the texts of the level. **F5** goes back through the previous ones.
 
+### Two players
+
+The 1996 duel: no monsters, all ten weapons for both players. The local network takes the place of the serial cable.
+
+1. In the main menu, choose the `1 PLAYER` line: the page `2 PLAYER MASTER` opens. The first player picks the level
+   there, then `PLAY GAME`.
+2. The second player goes one page further, by choosing the title line: `2 PLAYER SLAVE`, then `PLAY GAME`.
+
+The two games find each other; Esc gives up waiting. `P` pauses for both players, and each must press it again to
+resume. Esc ends the match for both. If the network blocks the search, give the first player's
+address with `./gradlew game -PnetHost=<address>`.
+
 ### Doors
 
 - **automatic doors** open when you walk up to them: all those of levels D, H, L, O and P;
@@ -146,7 +158,7 @@ unlocks when you kill it.
 |---|---|
 | `boot` | the disks, mounted in memory; the tables read from the original program |
 | `level`, `defs` | the levels, textures, palettes and models; the weapons, monsters and objects |
-| `sim` | the simulation: player, enemies, shots, doors, lifts, the game session |
+| `sim` | the simulation: players, enemies, shots, doors, lifts, the game session |
 | `render` | the software drawing: walls, floors, water, sky, sprites, 3D models |
 | `sound` | the mixer and the music, played by the kit |
 | `menu`, `intro` | the menu, its fire and the saves; the 1996 introduction |
@@ -154,7 +166,7 @@ unlocks when you kill it.
 | `src/desktop/java`, `android/` | what is specific to each platform: the window, the touch pad |
 
 [amiga-port-kit](https://github.com/guillaumemonet/amiga-port-kit) provides the disks (IPF and ADF), the start-up
-screen, the display, the inputs, the sound and the saves.
+screen, the display, the inputs, the sound, the saves and the link between two players.
 
 ## Origin of the sources
 
@@ -169,7 +181,7 @@ Rebuilt"), a community version of these sources which declares no licence, then 
 
 ## What is missing
 
-The two-player mode. Linux and macOS versions have not been tested.
+Linux and macOS versions have not been tested, nor has a two-player match on a real Android device.
 
 ## Legal Notice & Game Assets
 

@@ -25,12 +25,14 @@ dependencies {
     // Bibliotheque commune des portages (ports/amiga-port-kit, includeBuild) : lecture des
     // ADF, volume en memoire, ecran de demarrage, import des disquettes ;
     // puis la fenetre du jeu (OpenGL, rendus, plein ecran, manettes, calage sur l'ecran).
-    implementation 'fr.eloane.kit:kit-launcher-desktop:1.0.0'
-    implementation 'fr.eloane.kit:kit-display-desktop:1.0.0'
+    implementation 'fr.eloane.kit:kit-launcher-desktop:1.1.0'
+    implementation 'fr.eloane.kit:kit-display-desktop:1.1.0'
     // le son : puce de l'Amiga, lecteur de modules, et la sortie de l'ordinateur (OpenAL)
-    implementation 'fr.eloane.kit:kit-audio-desktop:1.0.0'
+    implementation 'fr.eloane.kit:kit-audio-desktop:1.1.0'
     // le depaqueteur StoneCracker de l'executable TKG (boot/ProgramTables)
-    implementation 'fr.eloane.kit:kit-amiga:1.0.0'
+    implementation 'fr.eloane.kit:kit-amiga:1.1.0'
+    // le jeu a deux par le reseau local
+    implementation 'fr.eloane.kit:kit-net:1.1.0'
 }
 
 // config_adf.json (racine du depot) : les disquettes attendues, lues par le lanceur du kit
@@ -82,6 +84,8 @@ tasks.register('game', JavaExec) {
     systemProperty 'ab3d2.mute', project.hasProperty('mute') ? 'true' : 'false'
     systemProperty 'ab3d2.adf', adfRoot.absolutePath
     if (project.hasProperty('level')) { systemProperty 'ab3d2.level', project.property('level') }
+    // a deux, si le reseau empeche la recherche : -PnetHost=<adresse du maitre> [-PnetPort=<port>]
+    ['netHost', 'netPort'].findAll { project.hasProperty(it) }.each { systemProperty "ab3d2.$it", project.property(it) }
     // essais de l'image : -Pscreenshot=<png> [-PscreenshotAfter=<images>]
     if (project.hasProperty('screenshot')) { systemProperty 'kit.screenshot', project.property('screenshot') }
     if (project.hasProperty('screenshotAfter')) { systemProperty 'kit.screenshot.after', project.property('screenshotAfter') }

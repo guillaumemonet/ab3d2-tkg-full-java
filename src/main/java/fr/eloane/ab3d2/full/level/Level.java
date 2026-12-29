@@ -113,6 +113,7 @@ public record Level(
      *                   ne pas clignoter ensemble
      * @param point      son rang parmi les entites qui ont un point ; une auxiliaire porte celui de
      *                   l'entite qui la suit
+     * @param awake      vit des le depart et a chaque image, sans attendre qu'on puisse le voir
      */
     public record Entity(
             Kind kind,
@@ -132,7 +133,8 @@ public record Level(
             int targetControlPoint,
             int height,
             int animStart,
-            int point) {
+            int point,
+            boolean awake) {
 
         /** Vrai si l'entite tient la cle d'au moins une porte ou un ascenseur. */
         public boolean holdsKey() {

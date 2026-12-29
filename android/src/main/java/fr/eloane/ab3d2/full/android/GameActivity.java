@@ -25,6 +25,7 @@ import fr.eloane.kit.display.TouchKey;
 import fr.eloane.kit.display.android.GameScreen;
 import fr.eloane.kit.launcher.android.PortDisks;
 import fr.eloane.kit.launcher.android.PortLauncherActivity;
+import fr.eloane.kit.net.android.MulticastHold;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -112,6 +113,7 @@ public final class GameActivity extends Activity {
         }
         Speaker sortie = AndroidAudio.open();
         Shell shell = new Shell(() -> sortie);
+        shell.radio(() -> new MulticastHold(this));     // sinon la radio jette les appels de l'autre joueur
         shell.music(true);
         shell.openSound();
         shell.playIntro();

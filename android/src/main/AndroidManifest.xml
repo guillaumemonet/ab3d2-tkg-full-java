@@ -2,9 +2,10 @@
 <!--
   Alien Breed 3D II : The Killing Grounds — conversion Java, sur Android.
 
-  Aucune permission : les disquettes sont importees par l'utilisateur depuis l'ecran de
-  demarrage commun. Aucune donnee du jeu n'est embarquee dans l'application, et rien n'est
-  envoye nulle part.
+  Rien n'est demande au joueur : il importe ses disquettes depuis l'ecran de demarrage commun, et
+  aucune donnee du jeu n'est embarquee dans l'application. Le module reseau du kit declare
+  l'acces au reseau local, qui ne sert qu'a la partie a deux : les commandes des joueurs passent
+  d'un appareil a l'autre, et rien d'autre n'est envoye nulle part.
 
   L'orientation est fixee au PAYSAGE : l'ecran du jeu fait 320 sur 256, et le tourner en
   portrait ne donnerait qu'une bande au milieu de rien.

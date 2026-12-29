@@ -10,8 +10,8 @@ import fr.eloane.ab3d2.full.sim.Campaign;
  * <p>Chaque ligne choisie mene a une page ou a une action. On ne choisit pas son niveau : la ligne
  * de son nom n'est qu'une etiquette, et la valider lance la partie au niveau le plus avance atteint.
  *
- * <p>Le jeu a deux joueurs n'est pas encore la : ses deux menus s'ouvrent, mais {@code PLAY GAME}
- * n'y repond que par le curseur d'erreur.
+ * <p>A deux, {@code PLAY GAME} ouvre une page d'attente que 1996 n'avait pas : son cable etait deja
+ * branche. Le programme qui conduit la coquille cherche l'autre joueur jusqu'a ce qu'on la quitte.
  */
 public final class MenuShell {
 
@@ -20,11 +20,13 @@ public final class MenuShell {
         /** Rien encore : on est toujours dans le menu. */
         NONE,
         /** {@code PLAY GAME} : lancer la partie au niveau courant. */
-        PLAY
+        PLAY,
+        /** La page d'attente est ouverte : chercher l'autre joueur, comme maitre ou comme esclave. */
+        MASTER, SLAVE
     }
 
     /** Quelle page est ouverte. */
-    private enum Page { CREDITS, MAIN, MASTER, SLAVE, KEYS_ONE, KEYS_TWO, LOAD, SAVE }
+    private enum Page { CREDITS, MAIN, MASTER, SLAVE, KEYS_ONE, KEYS_TWO, LOAD, SAVE, NOTICE }
 
     private final MenuFire fire;
     private final MenuPalette palette;
@@ -86,11 +88,17 @@ public final class MenuShell {
     /** Ce qui suit les credits : au lancement un fondu, ensuite le menu principal. */
     private Runnable afterCredits;
 
-    /** Rouvre le menu principal, au lancement et au retour d'une partie. */
+    /** Rouvre le menu au lancement ou apres une partie : le principal, ou celui du jeu a deux. */
     public void reopen() {
         outcome = Outcome.NONE;
         fire.quench();
-        fadeIn(this::openMain);
+        if (page == Page.NOTICE) {
+            fire.clearText();                          // l'attente d'avant la partie est finie
+            masterLevel = 0;
+            fadeIn(() -> openPage(noticeFrom));
+        } else {
+            fadeIn(this::openMain);
+        }
     }
 
     private void fadeIn(Runnable next) {
@@ -125,6 +133,53 @@ public final class MenuShell {
     public Outcome outcome() {
         return outcome;
     }
+
+    /** Le niveau que le maitre propose. */
+    public int masterLevel() {
+        return masterLevel;
+    }
+
+    /** Montre un texte seul dans le feu, jusqu'a une touche. */
+    public void notice(String text) {
+        outcome = Outcome.NONE;
+        openNotice(text);
+        if (fadeLeft > 0) {
+            afterFade = () -> { };                     // l'image se leve sur ce texte
+        }
+    }
+
+    private void openNotice(String text) {
+        if (page == Page.MASTER || page == Page.SLAVE) {
+            noticeFrom = page;
+        } else if (page != Page.NOTICE) {
+            noticeFrom = Page.MAIN;
+        }
+        page = Page.NOTICE;
+        fire.clearText();
+        fire.print(text, 0, NOTICE_Y);
+    }
+
+    /** L'attente de l'autre joueur, que seule la touche Echap interrompt. */
+    private void await(Outcome role) {
+        openNotice(WAITING);
+        outcome = role;
+    }
+
+    private void noticeFrame(boolean ok, int rawKey) {
+        fire.frame();
+        boolean waiting = outcome != Outcome.NONE;
+        // Une manette n'a pas de touche Echap : son bouton arrive comme une validation sans touche.
+        if (waiting ? rawKey == Keys.ESCAPE || ok && rawKey == Keys.NONE : ok || rawKey != Keys.NONE) {
+            outcome = Outcome.NONE;
+            openPage(noticeFrom);
+        }
+    }
+
+    private static final String WAITING = "  WAITING FOR THE   \n    OTHER PLAYER    ";
+    private static final int NOTICE_Y = 108;
+
+    /** Le menu ou un de ces textes ramene. */
+    private Page noticeFrom = Page.MAIN;
 
     /** La palette du menu : elle n'est pas celle du jeu. */
     public MenuPalette palette() {
@@ -182,6 +237,10 @@ public final class MenuShell {
             }
             return;
         }
+        if (page == Page.NOTICE) {
+            noticeFrame(valider || haut || bas, rawKey);
+            return;
+        }
         menu.frame(haut, bas, valider);
         if (menu.state() == Menu.State.CHOSEN) {
             choisir(menu.chosen());
@@ -231,7 +290,7 @@ public final class MenuShell {
                 menu.resume();
             }
             case Menus.MASTER_CONTROLS -> openKeys();
-            default -> refuse();
+            default -> await(Outcome.MASTER);
         }
     }
 
@@ -239,13 +298,8 @@ public final class MenuShell {
         switch (item) {
             case Menus.SLAVE_TITLE -> openMain();
             case Menus.SLAVE_CONTROLS -> openKeys();
-            default -> refuse();
+            default -> await(Outcome.SLAVE);
         }
-    }
-
-    private void refuse() {
-        menu.wrong();
-        menu.resume();
     }
 
     /** Choisir une action, puis appuyer sur la touche voulue ; la derniere ligne quitte la page. */

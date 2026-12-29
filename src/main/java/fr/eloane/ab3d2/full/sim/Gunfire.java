@@ -7,8 +7,9 @@ import fr.eloane.ab3d2.full.defs.Database;
 /**
  * Le tir du joueur : la cadence, les munitions, la cible et le depart des balles.
  *
- * <p>Le jeu vise pour le joueur : il retient le monstre le plus proche parmi ceux qui sont vivants,
- * en vue et dans l'axe, et regle la hauteur du tir sur lui. Le regard vers le haut ou le bas ne
+ * <p>Le jeu vise pour le joueur : il retient ce qui est le plus proche parmi les monstres vivants, les
+ * choses encore debout et l'autre joueur, en vue et dans l'axe, et regle la hauteur du tir dessus.
+ * L'axe est celui de l'image precedente ({@link #aim}) : le jeu ne le mesure qu'en dessinant. Le regard vers le haut ou le bas ne
  * compte que sans cible, ou pour les balles qui pesent.
  *
  * <p>Les armes instantanees ne tracent pas de rayon vers la cible : chaque plomb la touche au
@@ -37,13 +38,45 @@ public class Gunfire {
     /** Les images restantes avant le prochain tir. */
     public int timeToShoot;
 
+    /** L'adversaire d'une partie a deux, ou null, et vrai si celui qui tire est le second joueur. */
+    private final PlayerSim rival;
+    private final boolean second;
+    /** L'adversaire est en vue. */
+    boolean rivalInSight;
+
+    // --- l'axe du regard a l'image precedente, et ou l'adversaire se tenait ---
+    private boolean aimed;
+    private int aimX, aimZ, aimAngle;
+    private int rivalX, rivalZ;
+
+    /** Ce qui est vise : un monstre, une chose ou un joueur, et ou il se tient. */
+    private record Target(Object what, int x, int z, int height, int zone) { }
+
     // --- la derniere cible cherchee ---
-    private Aliens.Alien target;
+    private Target target;
     private int depth;
     private int rise;
 
     public Gunfire(Shots shots) {
+        this(shots, null, false);
+    }
+
+    Gunfire(Shots shots, PlayerSim rival, boolean second) {
         this.shots = shots;
+        this.rival = rival;
+        this.second = second;
+    }
+
+    /** A la fin de l'image : retient l'axe dans lequel on visera a la suivante. */
+    public void aim(PlayerSim player) {
+        aimed = true;
+        aimX = Fixed.whole(player.xOff);
+        aimZ = Fixed.whole(player.zOff);
+        aimAngle = player.angPos;
+        if (rival != null) {
+            rivalX = Fixed.whole(rival.xOff);
+            rivalZ = Fixed.whole(rival.zOff);
+        }
     }
 
     /**
@@ -110,30 +143,46 @@ public class Gunfire {
         return depth;
     }
 
-    /** Le monstre le plus proche dans l'axe du regard, et pas trop au-dessus ni au-dessous. */
+    /** Le plus proche dans l'axe du regard, et pas trop au-dessus ni au-dessous. */
     private void findTarget(PlayerSim player) {
         target = null;
         depth = FAR;
         rise = 0;
-        if (shots.targets == null) {
+        if (!aimed) {
             return;
         }
-        int sin = shots.sinCos.sin(player.angPos);
-        int cos = shots.sinCos.cos(player.angPos);
-        for (Aliens.Alien a : shots.targets.aliens()) {
-            if (!a.seePlayer || a.zone < 0 || a.hitPoints == 0) {
-                continue;
+        for (Object o : shots.inOrder) {
+            if (o instanceof Aliens.Alien a) {
+                if (a.seePlayer && a.zone >= 0 && a.hitPoints != 0) {
+                    consider(player, a.x, a.z, new Target(a, a.x, a.z, a.height, a.zone));
+                }
+            } else if (!second) {                      // le jeu ne montre les choses qu'au premier joueur
+                ObjectRuntime.Thing t = (ObjectRuntime.Thing) o;
+                if (t.seesPlayer && t.zone >= 0 && t.hitPoints != 0) {
+                    consider(player, t.entity.x(), t.entity.z(),
+                            new Target(t, t.entity.x(), t.entity.z(), t.height, t.zone));
+                }
             }
-            int dx = (short) (a.x - Fixed.whole(player.xOff));
-            int dz = (short) (a.z - Fixed.whole(player.zOff));
-            int ahead = Fixed.whole(dx * sin + dz * cos << 2);
-            int aside = (short) Fixed.whole(Math.abs(2 * (dx * cos - dz * sin))) >> 1;
-            int dy = ((short) a.height << 7) - player.yOff;
-            if (ahead > 0 && aside <= AIM_WIDTH && Math.abs(dy) / 44 <= ahead && ahead <= depth) {
-                target = a;
-                depth = ahead;
-                rise = dy;
-            }
+        }
+        if (rival != null && rivalInSight && rival.alive()) {
+            consider(player, rivalX, rivalZ, new Target(rival, Fixed.whole(rival.xOff),
+                    Fixed.whole(rival.zOff), rival.middle(), rival.zone));
+        }
+    }
+
+    /** Retient {@code t}, vu en ({@code x}, {@code z}) a l'image precedente, s'il est le mieux place. */
+    private void consider(PlayerSim player, int x, int z, Target t) {
+        int sin = shots.sinCos.sin(aimAngle);
+        int cos = shots.sinCos.cos(aimAngle);
+        int dx = (short) (x - aimX);
+        int dz = (short) (z - aimZ);
+        int ahead = Fixed.whole(dx * sin + dz * cos << 2);
+        int aside = (short) Fixed.whole(Math.abs(2 * (dx * cos - dz * sin))) >> 1;
+        int dy = ((short) t.height << 7) - player.yOff;
+        if (ahead > 0 && aside <= AIM_WIDTH && Math.abs(dy) / 44 <= ahead && ahead <= depth) {
+            target = t;
+            depth = ahead;
+            rise = dy;
         }
     }
 
@@ -168,9 +217,9 @@ public class Gunfire {
     /** Un projectile du joueur, a la bouche de l'arme ; reste a lui donner sa vitesse. */
     protected final void launch(Shots.Shot s, PlayerSim player, Database.BulletDef b, int type) {
         Shots.launch(s, b, type);
-        s.enemyFlags = Shots.FROM_PLAYER1;
-        s.x = Fixed.whole(player.xOff) << 16;
-        s.z = Fixed.whole(player.zOff) << 16;
+        s.enemyFlags = second ? Shots.FROM_PLAYER2 : Shots.FROM_PLAYER1;
+        s.x = Fixed.withWhole(s.x, Fixed.whole(player.xOff));
+        s.z = Fixed.withWhole(s.z, Fixed.whole(player.zOff));
         s.zone = player.zone;
         s.upperZone = player.stoodInTop;
         s.height(player.yOff + MUZZLE + LAUNCH);
@@ -197,9 +246,24 @@ public class Gunfire {
             return;
         }
         Shots.mark(s, type, target.x, target.z, (short) target.height << 7, target.zone);
-        shots.targets.hit(target, b.hitDamage() & 0xFF);
-        target.impactX = recoilX(player);
-        target.impactZ = recoilZ(player);
+        s.x = target.what == rival ? rival.xOff : target.x << 16;
+        s.z = target.what == rival ? rival.zOff : target.z << 16;
+        int damage = b.hitDamage() & 0xFF;
+        int pushX = recoilX(player);
+        int pushZ = recoilZ(player);
+        if (target.what instanceof Aliens.Alien a) {
+            shots.targets.hit(a, damage);
+            a.impactX = pushX;
+            a.impactZ = pushZ;
+        } else if (target.what instanceof ObjectRuntime.Thing t) {
+            Shots.damage(t, damage);
+            t.impactX = pushX;
+            t.impactZ = pushZ;
+        } else {
+            rival.damageTaken = rival.damageTaken + damage & 0xFF;
+            rival.impactX = pushX;
+            rival.impactZ = pushZ;
+        }
     }
 
     /** Le recul d'un plomb : une pichenette dans la direction du tir. */

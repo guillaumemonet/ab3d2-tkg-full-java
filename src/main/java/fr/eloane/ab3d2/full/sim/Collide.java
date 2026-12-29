@@ -1,9 +1,11 @@
 package fr.eloane.ab3d2.full.sim;
 
 import fr.eloane.ab3d2.full.defs.Database;
+import fr.eloane.ab3d2.full.level.Level;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.IntSupplier;
 
 /**
  * Ce qui arrete le joueur en dehors des murs : les monstres vivants, le decor solide et les choses
@@ -12,7 +14,8 @@ import java.util.List;
  *
  * <p>ECART VOULU. Le programme de 1996 cherche les obstacles dans le secteur d'une autre entite
  * (l'exe prend le numero de point du joueur pour un rang, $4108b6), si bien que le joueur traverse
- * les monstres. Ici ils l'arretent, et l'on se degage toujours de ce dont on s'eloigne.
+ * les monstres. Ici ils l'arretent, et l'on se degage toujours de ce dont on s'eloigne. Une partie a
+ * deux garde la regle de 1996 ({@link #passThrough}) : les deux programmes doivent dire pareil.
  */
 public final class Collide {
 
@@ -30,6 +33,9 @@ public final class Collide {
     /** Monstres et choses solides. */
     private List<Object> obstacles;
     private Aliens aliens;
+
+    /** Le secteur ou le jeu de 1996 cherche les obstacles d'un joueur, ou null pour le sien. */
+    private IntSupplier borrowedZone;
 
     // --- le deplacement en cours d'examen ---
     private int newx, newz, oldx, oldz;
@@ -55,6 +61,26 @@ public final class Collide {
         }
     }
 
+    /**
+     * La regle de 1996 : le numero de point du joueur est pris pour un rang, et l'on bute dans le
+     * secteur de l'entite qui a ce rang. C'est presque toujours un tir qui n'est pas parti.
+     */
+    void passThrough(int playerRank, Level level, Shots shots) {
+        int rank = level.entities().get(playerRank).point();
+        int slot = Shots.poolSlot(level, rank);
+        borrowedZone = () -> {
+            if (slot >= 0) {
+                return shots.shots().get(slot).zoneIfActive();
+            }
+            for (ObjectRuntime.Thing t : things) {
+                if (t.rank == rank) {
+                    return t.zone;
+                }
+            }
+            return -1;
+        };
+    }
+
     public Aliens aliens() {
         return aliens;
     }
@@ -78,8 +104,12 @@ public final class Collide {
         this.top = (short) (y >> 7);
         this.bottom = (short) (y + height >> 7);
         int storey = upper ? 0xFF : 0;
+        int where = borrowedZone == null ? zone : borrowedZone.getAsInt();
+        if (where < 0) {
+            return false;
+        }
         for (Object o : obstacles) {
-            if (stands(o, zone, storey) && near(o) && approaching(o)) {
+            if (stands(o, where, storey) && near(o) && approaching(o)) {
                 return true;
             }
         }

@@ -31,6 +31,8 @@ public final class Aliens {
     private static final int RESPOND = 1;
     private static final int FOLLOW_UP = 2;
     private static final int HURT = 4;
+    /** Le bit que penser n'efface pas. */
+    private static final int ALWAYS_AWAKE = 0x80;
     private static final int DYING = 5;
 
     // L'animation qu'il joue ({@link Alien#whichAnim}).
@@ -347,6 +349,7 @@ public final class Aliens {
         a.height = o.height();
         a.doorsHeld = o.unlocks();
         a.displayText = o.message();
+        a.worry = o.awake() ? ALWAYS_AWAKE : 0;
         return a;
     }
 
@@ -421,6 +424,30 @@ public final class Aliens {
     }
 
     // ================================================================== image
+
+    /**
+     * Une partie a deux n'a pas de monstres : chacun s'efface des qu'un joueur pourrait le voir.
+     * Ceux qui restent tiennent encore leurs portes et arretent les tirs. Le jeu croit effacer avec
+     * lui son auxiliaire, et emporte ce qui le precede dans la table, quoi que ce soit.
+     */
+    void vanish(boolean[] seen, ObjectRuntime objects) {
+        for (Alien a : list) {
+            if (a.alive && a.zone >= 0 && (a.worry != 0 || seen[a.zone])) {
+                remove(a);
+                Alien before = a.index == 0 ? null : alienAtRank[a.index - 1];
+                if (before != null) {
+                    remove(before);
+                } else {
+                    objects.remove(a.index - 1);
+                }
+            }
+        }
+    }
+
+    private static void remove(Alien a) {
+        a.alive = false;
+        a.zone = -1;
+    }
 
     /** Une image : on reveille, on anime, puis chaque monstre reveille pense. */
     public void run(PlayerSim player) {
@@ -592,7 +619,12 @@ public final class Aliens {
 
     /** Quelle vue du monstre montrer a la camera : 0 face, 1 et 3 profils, 2 dos. */
     private int viewSeenBy(Alien a, PlayerSim p) {
-        int relative = a.angle - p.angPos;
+        return viewSeenBy(sinCos, a.angle, p.angPos);
+    }
+
+    /** La meme, d'une orientation et de celle de la camera. */
+    public static int viewSeenBy(SinCos sinCos, int angle, int camera) {
+        int relative = angle - camera;
         int sin = sinCos.sin(relative);
         int cos = sinCos.cos(relative);
         if (Math.abs(sin) > Math.abs(cos)) {
@@ -638,7 +670,7 @@ public final class Aliens {
         if (a.worry == 0) {
             return;
         }
-        a.worry &= 0x80;
+        a.worry &= ALWAYS_AWAKE;
         def = glf.alien(a.type);
         if (def == null) {
             return;

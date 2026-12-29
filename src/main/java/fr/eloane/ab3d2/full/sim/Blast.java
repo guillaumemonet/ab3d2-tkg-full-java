@@ -33,7 +33,9 @@ final class Blast {
         this.shots = shots;
     }
 
-    void explode(int force, int x, int z, int height, int zone, boolean upper, int bulletType) {
+    /** Le souffle part de ({@code x}, {@code z}), ou le tir arrive ; ses flammes, d'ou il venait. */
+    void explode(int force, int x, int z, int flamesX, int flamesZ, int height, int zone, boolean upper,
+                 int bulletType) {
         this.force = (short) force;
         this.x = x;
         this.z = z;
@@ -41,9 +43,12 @@ final class Blast {
         this.zone = zone;
         this.upper = upper;
         pushAliens();
-        pushPlayer();
+        pushPlayer(shots.player);
+        pushPlayer(shots.second);
         pushShots();
         if (shots.nav != null) {
+            this.x = flamesX;
+            this.z = flamesZ;
             flames(bulletType);
         }
     }
@@ -65,9 +70,8 @@ final class Blast {
         }
     }
 
-    private void pushPlayer() {
-        PlayerSim p = shots.player;
-        if (p == null || p.zone < 0) {
+    private void pushPlayer(PlayerSim p) {
+        if (p == null || p.zone < 0 || !p.alive()) {
             return;
         }
         Push push = at(Fixed.whole(p.snapXOff), Fixed.whole(p.snapZOff), p.middle(), p.zone,
@@ -203,8 +207,8 @@ final class Blast {
         f.height(Math.max(roof, Math.min(floor, move.newy)));
         f.pop();
         f.type = bulletType;
-        f.x = move.newx << 16;
-        f.z = move.newz << 16;
+        f.x = Fixed.withWhole(f.x, move.newx);
+        f.z = Fixed.withWhole(f.z, move.newz);
     }
 
     /** Un ecart au hasard, jamais nul. */

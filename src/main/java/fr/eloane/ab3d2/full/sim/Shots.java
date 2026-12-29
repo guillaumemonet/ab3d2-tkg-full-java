@@ -33,6 +33,7 @@ public final class Shots {
     static final int HITS_PLAYER1 = 1 << 4;
     static final int HITS_PLAYER2 = 1 << 5;
     static final int FROM_PLAYER1 = HITS_ALIENS | HITS_THINGS | HITS_PLAYER2;
+    static final int FROM_PLAYER2 = HITS_ALIENS | HITS_THINGS | HITS_PLAYER1;
     private static final int FROM_ALIEN = HITS_THINGS | HITS_PLAYER1 | HITS_PLAYER2;
 
     /** La demi-hauteur d'un projectile, et sa vitesse de chute la plus grande. */
@@ -49,6 +50,7 @@ public final class Shots {
     /** Un emplacement. */
     public static final class Shot {
         public boolean active;
+        /** Un tir qui part garde les fractions de celui qui occupait sa place. */
         public int x, z;
         /** La hauteur, et la meme en unites entieres pour le dessin. */
         public int accY;
@@ -80,6 +82,11 @@ public final class Shots {
         public int size;
         /** La lumiere emise. */
         public int brightness;
+
+        /** Son secteur, ou -1 s'il est libre. */
+        int zoneIfActive() {
+            return active ? zone : -1;
+        }
 
         int worldX() {
             return Fixed.whole(x);
@@ -118,13 +125,15 @@ public final class Shots {
     /** Les monstres et le joueur, poses par le jeu. */
     Aliens targets;
     PlayerSim player;
-    private ObjectRuntime objects;
+    /** Le second d'une partie a deux, ou null. */
+    PlayerSim second;
+    ObjectRuntime objects;
 
     /**
      * Monstres et choses cassables, dans l'ordre du niveau : c'est la premiere entite rencontree
      * dans cet ordre qui prend le coup.
      */
-    private final List<Object> inOrder = new ArrayList<>();
+    final List<Object> inOrder = new ArrayList<>();
 
     /** File de bruitages, ou null si muet. */
     public SfxQueue sfx;
@@ -213,6 +222,11 @@ public final class Shots {
         this.player = p;
     }
 
+    void setPlayers(PlayerSim first, PlayerSim second) {
+        this.player = first;
+        this.second = second;
+    }
+
     private void rebuildOrder() {
         inOrder.clear();
         if (targets != null) {
@@ -261,14 +275,22 @@ public final class Shots {
 
     /** Les reglages de collision d'un projectile : il n'a pas de largeur et s'arrete au mur. */
     void setupBulletMove() {
+        noWidth();
+        inFlight();
+    }
+
+    private void inFlight() {
         move.exitFirst = true;
         move.wallBounce = false;
-        move.extLen = 0;
-        move.awayFromWall = 0xFF;
         move.wallFlags = 0b0000010000000000;
         move.stepUp = 0;
         move.stepDown = 0x1000000;
         move.thingHeight = RADIUS;
+    }
+
+    private void noWidth() {
+        move.extLen = 0;
+        move.awayFromWall = 0xFF;
     }
 
     /** Prepare un tir instantane : un premier pas, que {@link #castRay} repete jusqu'au mur. */
@@ -309,8 +331,8 @@ public final class Shots {
     /** La marque d'un tir instantane : un projectile qui nait en pleine animation d'impact. */
     static void mark(Shot s, int type, int x, int z, int y, int zone) {
         s.active = true;
-        s.x = x << 16;
-        s.z = z << 16;
+        s.x = Fixed.withWhole(s.x, x);
+        s.z = Fixed.withWhole(s.z, z);
         s.pop();
         s.gravity = 0;
         s.type = type;
@@ -380,8 +402,8 @@ public final class Shots {
 
         launch(s, b, bulletType);
         s.enemyFlags = FROM_ALIEN;
-        s.x = next[0] << 16;
-        s.z = next[1] << 16;
+        s.x = Fixed.withWhole(s.x, next[0]);
+        s.z = Fixed.withWhole(s.z, next[1]);
         s.velX = (short) (next[0] - fromX) << 16;
         s.velZ = (short) (next[1] - fromZ) << 16;
         s.zone = a.zone;
@@ -481,6 +503,9 @@ public final class Shots {
         int nextStep = s.anim * 2 + 1;
         s.anim = nextStep > b.animFrames() ? 0 : nextStep & 0xFF;
 
+        // S'il eclate au sol, il finit son pas avec la largeur et le secteur de sa derniere flamme.
+        noWidth();
+        move.zone = s.zone;
         hitRoofOrFloor(s, b);
 
         int fromX = s.x;
@@ -502,9 +527,8 @@ public final class Shots {
         move.newz = Fixed.whole(toZ);
         move.oldy = fromY;
         move.newy = s.accY - RADIUS / 2;
-        move.zone = s.zone;
         move.stoodInTop = s.upperZone;
-        setupBulletMove();
+        inFlight();
         move.wallBounce = b.bounceHoriz() != 0;
         move.exitFirst = !move.wallBounce;
         move.hitwall = false;
@@ -531,14 +555,17 @@ public final class Shots {
         }
         if (stopped) {
             s.pop();
-            impact(s, b);
+            impact(s, b, move.newx, move.newz);
+            // Son explosion a pu semer des flammes : le tir finit ou la derniere est tombee.
+            toX = Fixed.withWhole(toX, move.newx);
+            toZ = Fixed.withWhole(toZ, move.newz);
         }
         s.zone = move.zone;
         s.x = toX;
         s.z = toZ;
         // Meme arrete par un mur, le tir touche encore ce qu'il a traverse dans l'image.
         if (s.enemyFlags != 0) {
-            hitEnemies(s, Fixed.whole(fromX), Fixed.whole(fromZ));
+            hitEnemies(s, move.oldx, move.oldz);
         }
     }
 
@@ -557,11 +584,13 @@ public final class Shots {
                 }
             } else {
                 s.pop();
+                impact(s, b, s.worldX(), s.worldZ());
             }
         }
         if (floor - s.accY <= RADIUS) {
             if (b.bounceVert() == 0) {
                 s.pop();
+                impact(s, b, s.worldX(), s.worldZ());
             } else if (s.velY >= 0) {
                 s.velY = -(s.velY >> 1);
                 s.accY = floor - RADIUS;
@@ -572,18 +601,16 @@ public final class Shots {
         }
     }
 
-    /**
-     * Reflechit la vitesse sur le mur touche. Le jeu ne calcule que sur les seize bits bas des
-     * vitesses et range le resultat tel quel, sans la partie entiere : un rebond perd presque tout
-     * son elan.
-     */
+    /** Reflechit la vitesse sur le mur touche ; le jeu ne calcule que sur sa partie entiere. */
     private void bounceOffWall(Shot s, Database.BulletDef b) {
-        int across = Fixed.div((short) s.velZ * (short) move.wallXSize
-                - (short) s.velX * (short) move.wallZSize, (short) move.wallLength);
+        int alongX = Fixed.whole(s.velX);
+        int alongZ = Fixed.whole(s.velZ);
+        int across = Fixed.div(alongZ * (short) move.wallXSize - alongX * (short) move.wallZSize,
+                (short) move.wallLength);
         int kickX = Fixed.div((short) (2 * move.wallZSize) * (short) across, (short) move.wallLength);
         int kickZ = Fixed.div((short) (2 * move.wallXSize) * (short) across, (short) move.wallLength);
-        s.velX = (short) (s.velX + kickX);
-        s.velZ = (short) (s.velZ - kickZ);
+        s.velX = Fixed.withWhole(s.velX, alongX + kickX);
+        s.velZ = Fixed.withWhole(s.velZ, alongZ - kickZ);
         if (b.gravity() != 0) {
             s.halveSpeed();
         }
@@ -619,7 +646,7 @@ public final class Shots {
         for (Object target : inOrder) {
             if (!playerDone && rankOf(target) > playerRank) {
                 playerDone = true;
-                if (hitPlayer(s, fromX, fromZ)) {
+                if (hitPlayers(s, fromX, fromZ)) {
                     return;
                 }
             }
@@ -630,8 +657,13 @@ public final class Shots {
             }
         }
         if (!playerDone) {
-            hitPlayer(s, fromX, fromZ);
+            hitPlayers(s, fromX, fromZ);
         }
+    }
+
+    private boolean hitPlayers(Shot s, int fromX, int fromZ) {
+        return hitPlayer(s, player, HITS_PLAYER1, fromX, fromZ)
+                || hitPlayer(s, second, HITS_PLAYER2, fromX, fromZ);
     }
 
     private boolean hitAlien(Shot s, Aliens.Alien a, int fromX, int fromZ) {
@@ -660,8 +692,8 @@ public final class Shots {
         return true;
     }
 
-    private boolean hitPlayer(Shot s, int fromX, int fromZ) {
-        if (player == null || (s.enemyFlags & HITS_PLAYER1) == 0
+    private boolean hitPlayer(Shot s, PlayerSim player, int flag, int fromX, int fromZ) {
+        if (player == null || (s.enemyFlags & flag) == 0 || !player.alive()
                 || player.zone < 0 || player.stoodInTop != s.upperZone
                 || !crosses(s, fromX, fromZ, Fixed.whole(player.snapXOff),
                         Fixed.whole(player.snapZOff), player.middle(), NARROW)) {
@@ -676,7 +708,7 @@ public final class Shots {
 
     private void explode(Shot s) {
         s.pop();
-        impact(s, bullet(s.type));
+        impact(s, bullet(s.type), move.newx, move.newz);
     }
 
     /** Une chose porte son etage sur un octet : ni 0 ni 255, elle n'est d'aucun des deux. */
@@ -751,8 +783,11 @@ public final class Shots {
         return o instanceof Aliens.Alien a ? a.z : ((ObjectRuntime.Thing) o).entity.z();
     }
 
-    /** Le bruit de l'impact, puis le souffle si la balle explose. */
-    private void impact(Shot s, Database.BulletDef b) {
+    /**
+     * Le bruit de l'impact, puis le souffle, parti de ({@code x}, {@code z}), si la balle explose. Au
+     * sol et au plafond, 1996 le faisait partir de la derniere chose deplacee ou dessinee.
+     */
+    private void impact(Shot s, Database.BulletDef b, int x, int z) {
         if (b == null) {
             return;
         }
@@ -761,7 +796,7 @@ public final class Shots {
             sfx.at(b.impactSfx() - 1, 200, s.worldX(), s.worldZ());
         }
         if (b.explosiveForce() != 0) {
-            computeBlast(b.explosiveForce(), s.worldX(), s.worldZ(), s.heightWord,
+            blast.explode(b.explosiveForce(), x, z, s.worldX(), s.worldZ(), s.heightWord,
                     s.zone, s.upperZone, s.type);
         }
     }
@@ -769,7 +804,7 @@ public final class Shots {
     /** Une explosion : voir {@link Blast}. */
     public void computeBlast(int force, int x, int z, int height, int zone, boolean upper,
                              int bulletType) {
-        blast.explode(force, x, z, height, zone, upper, bulletType);
+        blast.explode(force, x, z, x, z, height, zone, upper, bulletType);
     }
 
     // ------------------------------------------------------------------ les morceaux

@@ -135,6 +135,18 @@ et le rendu. Une manette ou un clavier conviennent aussi.
 Comme en 1996, les messages s'écrivent sur une seule ligne, tout en bas de l'image : l'arme ou l'objet ramassé, et les
 textes du niveau. **F5** remonte dans les précédents.
 
+### À deux
+
+Le duel de 1996 : pas de monstres, les dix armes pour chacun. Le réseau local remplace le câble série.
+
+1. Dans le menu principal, choisir la ligne `1 PLAYER` : la page `2 PLAYER MASTER` s'ouvre. Le premier joueur y choisit
+   le niveau, puis `PLAY GAME`.
+2. Le second va une page plus loin, en choisissant la ligne de titre : `2 PLAYER SLAVE`, puis `PLAY GAME`.
+
+Les deux jeux se trouvent tout seuls ; Échap interrompt l'attente. `P` met en pause pour les deux, et chacun doit
+appuyer à nouveau pour reprendre. Échap termine la partie des deux côtés. Si le réseau empêche la recherche, donner
+l'adresse du premier joueur : `./gradlew game -PnetHost=<adresse>`.
+
 ### Les portes
 
 - **les portes automatiques** s'ouvrent quand on s'en approche : toutes celles des niveaux D, H, L, O et P ;
@@ -149,7 +161,7 @@ qui porte la carte, et la porte se déverrouille quand on le tue.
 |---|---|
 | `boot` | les disquettes, montées en mémoire ; les tables lues dans le programme d'origine |
 | `level`, `defs` | les niveaux, textures, palettes et modèles ; les armes, monstres et objets |
-| `sim` | la simulation : joueur, ennemis, tirs, portes, ascenseurs, la partie |
+| `sim` | la simulation : joueurs, ennemis, tirs, portes, ascenseurs, la partie |
 | `render` | le dessin logiciel : murs, sols, eau, ciel, images, modèles 3D |
 | `sound` | le mélange des sons et la musique, joués par le kit |
 | `menu`, `intro` | le menu, son feu et les sauvegardes ; l'introduction de 1996 |
@@ -157,7 +169,7 @@ qui porte la carte, et la porte se déverrouille quand on le tue.
 | `src/desktop/java`, `android/` | ce qui est propre à chaque plateforme : la fenêtre, le pad tactile |
 
 [amiga-port-kit](https://github.com/guillaumemonet/amiga-port-kit) fournit la lecture des disquettes (IPF et ADF),
-l'écran de démarrage, l'affichage, les entrées, le son et les sauvegardes.
+l'écran de démarrage, l'affichage, les entrées, le son, les sauvegardes et la liaison entre deux joueurs.
 
 ## Origine des sources
 
@@ -172,7 +184,7 @@ programme de 1996. Le code source d'origine n'est pas inclus dans ce dépôt.
 
 ## Ce qui manque
 
-Le mode deux joueurs. Les versions Linux et macOS n'ont pas été essayées.
+Les versions Linux et macOS n'ont pas été essayées, ni la partie à deux sur un vrai appareil Android.
 
 ## Mentions légales et données du jeu
 

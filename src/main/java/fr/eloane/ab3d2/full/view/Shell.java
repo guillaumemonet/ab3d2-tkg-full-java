@@ -11,6 +11,8 @@ import fr.eloane.ab3d2.full.sim.World;
 import fr.eloane.kit.audio.ProTracker;
 import fr.eloane.kit.audio.Speaker;
 
+import fr.eloane.kit.net.LinkException;
+
 import java.util.function.Supplier;
 
 /**
@@ -193,8 +195,10 @@ public final class Shell {
         }
         if (mode == Mode.MENU) {
             menu.frame(o.up, o.down, o.ok, o.rawKey);
-            if (menu.outcome() == MenuShell.Outcome.PLAY) {
-                lancer();
+            switch (menu.outcome()) {
+                case PLAY -> lancer();
+                case MASTER, SLAVE -> meet(menu.outcome() == MenuShell.Outcome.MASTER);
+                default -> leaveLobby();
             }
             return;
         }
@@ -211,15 +215,81 @@ public final class Shell {
         if (session.done()) {
             // L'inventaire n'est emporte que si le niveau a ete fini, puis le seizieme ramene au
             // premier, et l'on revient au menu.
-            campaign.carryInventory();
-            campaign.wrapIfFinished();
+            boolean two = session.two();
+            if (!two) {
+                campaign.carryInventory();
+                campaign.wrapIfFinished();
+            }
+            LinkException.Reason lost = session.lost();
             crosshair = session.viewer().crosshairColour;
             fullView = session.viewer().view().fullScreen();
             session.closeSound();
             session = null;
             mode = Mode.MENU;
             menu.reopen();
+            if (lost != null) {
+                menu.notice(reason(lost));
+            }
         }
+    }
+
+    // ------------------------------------------------- a deux
+
+    private Lobby lobby;
+    private AutoCloseable hold;
+    private Supplier<AutoCloseable> radio = () -> null;
+
+    /** @param open ce que la plateforme doit tenir ouvert pour que l'autre joueur trouve le maitre */
+    public void radio(Supplier<AutoCloseable> open) {
+        radio = open;
+    }
+
+    /** Cherche l'autre joueur, une image de menu apres l'autre. */
+    private void meet(boolean master) {
+        Match match;
+        try {
+            if (lobby == null) {
+                hold = master ? radio.get() : null;
+                lobby = master ? Lobby.host(menu.masterLevel()) : Lobby.join();
+            }
+            match = lobby.poll();
+        } catch (LinkException e) {
+            leaveLobby();
+            menu.notice(reason(e.reason()));
+            return;
+        }
+        if (match != null) {
+            leaveLobby();
+            enter(new Session(match, speaker));
+        }
+    }
+
+    private void leaveLobby() {
+        if (lobby != null) {
+            lobby.close();
+            lobby = null;
+        }
+        if (hold != null) {
+            try {
+                hold.close();
+            } catch (Exception e) {
+                System.err.println("[2 joueurs] " + e.getMessage());
+            }
+            hold = null;
+        }
+    }
+
+    private static String reason(LinkException.Reason why) {
+        return switch (why) {
+            case PEER_LEFT -> "  THE OTHER PLAYER  \n   LEFT THE GAME    ";
+            case INCOMPATIBLE -> "  THE OTHER PLAYER  \nHAS ANOTHER VERSION ";
+            default -> "     CONNECTION     \n        LOST        ";
+        };
+    }
+
+    /** Aucun top n'est du : une partie a deux peut quand meme attendre des nouvelles de l'autre. */
+    boolean idle() {
+        return mode == Mode.GAME && session != null && session.catchUp();
     }
 
     /**
@@ -239,7 +309,11 @@ public final class Shell {
 
     /** Le niveau lui-meme, une fois le recit passe. */
     private void entrer() {
-        session = new Session(campaign, speaker);
+        enter(new Session(campaign, speaker));
+    }
+
+    private void enter(Session opened) {
+        session = opened;
         session.viewer().simpleWalls(simpleWalls);
         session.viewer().gouraudFlats(gouraudFlats);
         session.viewer().crosshairColour = crosshair;

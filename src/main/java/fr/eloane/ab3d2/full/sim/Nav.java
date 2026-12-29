@@ -75,16 +75,13 @@ public final class Nav {
         return link & 0x7f;
     }
 
-    /** Pour les verifications : repose la graine, afin de rejouer une scene isolee. */
+    /** Repose le generateur : les deux programmes d'une partie a deux tirent les memes des. */
     void seed(int graine) {
         rand1 = graine & 0xFFFF;
     }
 
-    /**
-     * Pour les verifications : l'etat courant du generateur, qui prouve qu'on a tire le MEME
-     * NOMBRE de des dans le meme ordre.
-     */
-    int etat() {
+    /** L'etat du generateur ; le meme de part et d'autre si l'on a tire autant de des. */
+    int state() {
         return rand1;
     }
 
